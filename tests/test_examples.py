@@ -9,10 +9,12 @@ import unittest
 from itertools import combinations, pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from dsl_diagram import DiagramError, render
-from dsl_diagram.model import Rect
+from dsl_diagram.elbow import ElbowTransit
+from dsl_diagram.model import Passage, PassageCandidate, Rect, RouteConflict, Side
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 
@@ -155,11 +157,31 @@ class ExampleTests(unittest.TestCase):
         crossed = '\n'.join([f'{k} = component "{k.upper()}"' for k in "abcd"]
                             + ['a -> c "first"', 'b -> d "second"'])
         for body, code, line, related in [(conflict, "PLACEMENT", 17, 16), (crossed, "ROUTE", 6, 5)]:
-            with self.subTest(code=code), self.assertRaises(DiagramError) as caught:
-                self.draw("opening", text=body)
-            diagnostic = caught.exception.diagnostics[0]
-            self.assertEqual((diagnostic.code, diagnostic.span.start), (code, (line, 1)))
-            self.assertIn(related, [ref.span.line for ref in diagnostic.related])
+            with self.subTest(code=code):
+                with self.assertRaises(DiagramError) as caught:
+                    self.draw("opening", text=body)
+                diagnostic = caught.exception.diagnostics[0]
+                self.assertEqual((diagnostic.code, diagnostic.span.start), (code, (line, 1)))
+                self.assertIn(related, [ref.span.line for ref in diagnostic.related])
+
+    def test_transit_failure_points_at_the_message(self):
+        def outside(request):
+            return (Passage(3, (PassageCandidate(((0, 128), (request.bounds.right + 1, 128))),)),)
+
+        def blocked(request):
+            return RouteConflict((3,), "blocked west corridor", Side.WEST)
+
+        for problem, code in [(blocked, "ROUTE"), (outside, "PLUGIN"), (RuntimeError("oops"), "PLUGIN")]:
+            with self.subTest(problem=problem), patch.object(ElbowTransit, "route", side_effect=problem):
+                with self.assertRaises(DiagramError) as caught:
+                    self.draw("opening")
+                diagnostic = caught.exception.diagnostics[0]
+                self.assertEqual((diagnostic.code, diagnostic.span.start), (code, (21, 1)))
+                if code == "ROUTE":
+                    self.assertIn(7, [ref.span.line for ref in diagnostic.related])
+                    self.assertIn("west", diagnostic.message.lower())
+                if isinstance(problem, Exception):
+                    self.assertIs(caught.exception.__cause__, problem)
 
     def test_cli_matches_library_and_preserves_output(self):
         output = self.directory / "result.svg"

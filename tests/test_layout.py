@@ -16,7 +16,6 @@ from dsl_diagram.model import (
     Glyph,
     Palette,
     ProjectConfig,
-    Rect,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,7 +133,7 @@ class OpeningTests(unittest.TestCase):
 
     def test_lower_frames_centre_on_anchors(self):
         scene = render(OPENING, config(693, True))
-        centre = lambda r: r.left + r.width // 2  # noqa: E731
+        centre = lambda r: r.left + r.width // 2
         self.assertEqual(centre(scene.frame((1,)).rect), centre(scene.node("explore").rect))
         self.assertEqual(centre(scene.frame((2,)).rect), centre(scene.node("port").rect))
         self.assertEqual(scene.frame((1,)).rect.top, scene.frame((2,)).rect.top)

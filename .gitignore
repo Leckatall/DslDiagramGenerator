@@ -5,6 +5,8 @@ Testing/
 CMakeUserPresets.json
 .env
 __pycache__/
+*.egg-info/
+/dist/
 
 # IDE and agent tool directories
 .*/

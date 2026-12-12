@@ -8,6 +8,7 @@ and paint. Coordinates are computed unshifted and normalised at the end.
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass, replace
 
 from . import metrics
@@ -22,6 +23,7 @@ from .model import (
     DrawText,
     Element,
     Frame,
+    Incident,
     Measure,
     MeasureRequest,
     Message,
@@ -40,11 +42,10 @@ from .model import (
     Side,
     SlotPlan,
     SlotRequest,
-    Span,
     Spacing,
+    Span,
     Stage,
     TextBlock,
-    Incident,
 )
 from .providers import call, check_commands, check_measure, check_route, plugin_error
 
@@ -183,7 +184,7 @@ class _Layout:
         self.legs: list[_Leg] = []
         for m in self.d.messages:
             stops = [m.source] + ([m.via] if m.via else []) + [m.target]
-            for n, (a, b) in enumerate(zip(stops, stops[1:])):
+            for n, (a, b) in enumerate(itertools.pairwise(stops)):
                 self.legs.append(self._classify(_Leg(m, a, b, n == 0)))
 
     def _classify(self, leg: _Leg) -> _Leg:
@@ -200,11 +201,9 @@ class _Layout:
             _fail(Code.ROUTE, f"e{leg.msg.key}: no routing rule joins {leg.src!r} and {leg.dst!r}",
                   leg.msg.span, [Related(self.el[leg.dst].span, "unreachable endpoint")],
                   "Make the endpoints adjacent slots or rows.")
-        forward = i < j
-        if across:
-            leg.kind, leg.src_side, leg.dst_side = "h", *((Side.EAST, Side.WEST) if forward else (Side.WEST, Side.EAST))
-        else:
-            leg.kind, leg.src_side, leg.dst_side = "v", *((Side.SOUTH, Side.NORTH) if forward else (Side.NORTH, Side.SOUTH))
+        leg.kind = "h" if across else "v"
+        sides = (Side.EAST, Side.WEST) if across else (Side.SOUTH, Side.NORTH)
+        leg.src_side, leg.dst_side = sides if i < j else sides[::-1]
         leg.frame, leg.gap = frame.key, min(i, j)
         return leg
 
@@ -326,7 +325,7 @@ class _Layout:
                 self._shift_x(item, dx)
                 if axis is None:
                     axis = self._centre2(_key(item))
-            for a, b in zip(row, row[1:]):
+            for a, b in itertools.pairwise(row):
                 ka, kb = _key(children[a]), _key(children[b])
                 if self.X[kb] < self.X[ka] + self.W[ka] + SP.gap:
                     p = self.anchor[b][0]
@@ -465,7 +464,7 @@ class _Layout:
         for leg in self.legs:
             if leg.kind == "v":
                 groups.setdefault((leg.frame, leg.gap, frozenset((leg.src, leg.dst))), []).append(leg)
-        for (fkey, gap, _), legs in groups.items():
+        for legs in groups.values():
             fixed = [l for l in legs if self._transit_of(l)]
             free = [l for l in legs if not self._transit_of(l)]
             for leg in fixed:
@@ -731,7 +730,7 @@ def _move(c: Command, dx: int, dy: int) -> Command:
 def _ink(points: tuple[Point, ...]) -> list[Rect]:
     """Stroke rectangles of every segment plus the terminal head's bounds."""
     rects = [Rect(min(x0, x1) - 1, min(y0, y1) - 1, abs(x1 - x0) + 2, abs(y1 - y0) + 2)
-             for (x0, y0), (x1, y1) in zip(points, points[1:])]
+             for (x0, y0), (x1, y1) in itertools.pairwise(points)]
     _, head = _head(points)
     xs, ys = [x for x, _ in head], [y for _, y in head]
     rects.append(Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
