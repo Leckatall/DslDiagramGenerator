@@ -21,3 +21,13 @@ elbow = "dsl_diagram.elbow:register"
 
 [tool.setuptools]
 packages = ["dsl_diagram"]
+
+[tool.setuptools.package-data]
+dsl_diagram = [
+    "starter_data/starter.diagram",
+    "starter_data/diagram.toml",
+    "starter_data/fonts/Lato-Regular.ttf",
+    "starter_data/fonts/Lato-Bold.ttf",
+    "starter_data/fonts/OFL.txt",
+    "starter_data/fonts/SOURCE.txt",
+]
