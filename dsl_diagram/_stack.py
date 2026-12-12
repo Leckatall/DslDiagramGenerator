@@ -4,30 +4,25 @@ Supported: a ``down`` root holding only ordinary nodes, no frames, transits,
 ``via`` or placements. Messages between adjacent nodes use one or two vertical
 lanes in the gap; messages between nonadjacent nodes use the exterior channel
 on the right, nested by row interval. Use ``supports`` to choose this path.
+Validation, the width check and painting are shared through ``_geometry``.
 """
 
 from __future__ import annotations
 
-import dataclasses
 from collections import defaultdict
 
 from . import metrics
 from . import providers as registry_api
+from ._geometry import Draft, Route, Run
 from .model import (
     Code,
-    Command,
     Diagnostic,
     DiagramError,
-    DrawLine,
-    DrawRect,
-    DrawText,
     Element,
     Fonts,
     Incident,
     MeasureRequest,
     Message,
-    PaintRequest,
-    Point,
     ProjectConfig,
     Rect,
     Registry,
@@ -35,17 +30,12 @@ from .model import (
     ResolvedDiagram,
     Role,
     Scene,
-    SceneEdge,
-    SceneNode,
     Side,
     Spacing,
-    Span,
     Stage,
-    TextBlock,
 )
 
 S = Spacing()
-LABEL_BASELINE = 15  # below the top of a 20 px label line
 ATTACH_STEP = 24  # between horizontal attachments on one side
 
 
@@ -147,25 +137,15 @@ def layout(
         for m in bypasses:
             lane_x[m.key] = channel + S.vertical_lane * depth[m.key]
         width = max(lane_x.values()) + S.horizontal_lane
-    if width > config.width:
-        witnesses = [Related(max(nodes, key=lambda n: (sizes[n.id][0], -row[n.id])).span, "widest box")]
+
+    def witnesses() -> list[Related]:
+        found = [Related(max(nodes, key=lambda n: (sizes[n.id][0], -row[n.id])).span, "widest box")]
         if messages:
             m = max(messages, key=lambda m: (labels[m.key].width, -m.key))
-            witnesses.append(Related(m.span, f"widest label, e{m.key}"))
-        _width_error(diagram, config, width, witnesses)
+            found.append(Related(m.span, f"widest label, e{m.key}"))
+        return found
 
-    # Scene.
-    scene_nodes = []
-    for n in nodes:
-        rect = rects[n.id]
-        request = PaintRequest(n.id, n.span, Rect(0, 0, rect.width, rect.height), titles[n.id])
-        commands = registry_api.call(n.provider, providers[n.provider], "paint", request, n.span, element=n.id)
-        commands = registry_api.check_commands(n.provider, commands, request.bounds, n.span)
-        scene_nodes.append(
-            SceneNode(n.id, n.role, n.provider, rect, tuple(_move(c, rect.x, rect.y) for c in commands), n.span)
-        )
-
-    edges = []
+    routes = []
     for m in messages:
         block = labels[m.key]
         source, target = rects[m.source], rects[m.target]
@@ -185,9 +165,11 @@ def layout(
             tip = (target.right, target.top + ys[1])
             points = (start, (lane, start[1]), (lane, tip[1]), tip)
             left, top = source.right + S.lane_text, start[1] - S.lane_text - block.height
-        edges.append(_edge(m, points, block, left, top, providers))
+        label = Rect(left, top, block.width, block.height)
+        routes.append(Route(m, (Run(m.source, m.target, points),), points, label))
 
-    return Scene(width, height, (), tuple(scene_nodes), tuple(edges))
+    draft = Draft(diagram, rects, titles, {}, labels, routes, [Rect(0, 0, width, height)])
+    return draft.scene(config, providers, witnesses)
 
 
 # ---------------------------------------------------------------------------
@@ -238,23 +220,6 @@ def _depths(bypasses: list[Message], span: dict[int, tuple[int, int]]) -> dict[i
     return depth
 
 
-def _width_error(diagram: ResolvedDiagram, config: ProjectConfig, width: int, witnesses: list[Related]) -> None:
-    option = config.overrides.get("width")
-    origin = config.value_spans.get("width")
-    related = [] if option or origin is None else [Related(origin, f"cap {config.width} set here")]
-    raise DiagramError(
-        Diagnostic(
-            Code.WIDTH,
-            f"requested width {config.width}, minimum {width} for this stack and its labels",
-            Stage.LAYOUT,
-            Span(diagram.source, 1, 1, 1, 2),
-            tuple(related + witnesses),
-            f"Increase the width to {width} or shorten the limiting text.",
-            option,
-        )
-    )
-
-
 # ---------------------------------------------------------------------------
 # Geometry helpers
 # ---------------------------------------------------------------------------
@@ -276,50 +241,3 @@ def _incidents(id: str, messages, row, labels) -> tuple[Incident, ...]:
             Incident(m.key, side if m.target == id else None, side if m.source == id else None, labels[m.key])
         )
     return tuple(found)
-
-
-def _move(command: Command, dx: int, dy: int) -> Command:
-    if isinstance(command, DrawRect):
-        return dataclasses.replace(command, rect=command.rect.translate(dx, dy))
-    if isinstance(command, DrawLine):
-        return dataclasses.replace(command, points=tuple((x + dx, y + dy) for x, y in command.points))
-    if isinstance(command, DrawText):
-        return dataclasses.replace(command, x=command.x + dx, y=command.y + dy)
-    raise TypeError(type(command).__name__)
-
-
-def _edge(m: Message, points: tuple[Point, ...], block: TextBlock, left: int, top: int, providers: Registry) -> SceneEdge:
-    (px, py), (tx, ty) = points[-2], points[-1]
-    dx, dy = (tx > px) - (tx < px), (ty > py) - (ty < py)
-    base = (tx - dx * S.head_length, ty - dy * S.head_length)
-    half = S.head_width // 2
-    head = (
-        (tx, ty),
-        (base[0] - dy * half, base[1] - dx * half),
-        (base[0] + dy * half, base[1] + dx * half),
-    )
-    end = (tx - dx * (S.head_length - S.stroke), ty - dy * (S.head_length - S.stroke))
-    shaft = points[:-1] + (end,)
-    lines = tuple(
-        DrawText(
-            left,
-            top + i * block.line_height + (block.line_height - 20) // 2 + LABEL_BASELINE,
-            line,
-            block.line_widths[i],
-            block.size_px,
-        )
-        for i, line in enumerate(block.lines)
-    )
-    return SceneEdge(
-        key=m.key,
-        source=m.source,
-        target=m.target,
-        points=points,
-        shaft=shaft,
-        head=head,
-        label=lines,
-        label_rect=Rect(left, top, block.width, block.height),
-        dash=getattr(providers[m.provider], "dash", ()),
-        via=None,
-        span=m.span,
-    )

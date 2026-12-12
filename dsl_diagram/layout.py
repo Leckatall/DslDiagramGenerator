@@ -2,8 +2,9 @@
 
 Plain vertical stacks (only ordinary root leaves, no placements) are delegated
 to ``_stack``. Everything else is built here in five passes: rows and leg
-topology, provider measurement, widths and x, the y sweep, then lanes, routes
-and paint. Coordinates are computed unshifted and normalised at the end.
+topology, provider measurement, widths and x, the y sweep, then lanes and
+routes. Coordinates are computed unshifted; ``_geometry.Draft`` validates,
+checks the width cap, normalises and paints for both paths.
 """
 
 from __future__ import annotations
@@ -12,22 +13,18 @@ import itertools
 from dataclasses import dataclass, replace
 
 from . import metrics
+from ._geometry import Draft, Route, Run, merge
 from .model import (
     Code,
-    Command,
     Diagnostic,
     DiagramError,
     Direction,
-    DrawLine,
-    DrawRect,
-    DrawText,
     Element,
     Frame,
     Incident,
     Measure,
     MeasureRequest,
     Message,
-    PaintRequest,
     Point,
     Rect,
     Related,
@@ -36,24 +33,25 @@ from .model import (
     RouteConflict,
     RouteRequest,
     Scene,
-    SceneEdge,
-    SceneFrame,
-    SceneNode,
     Side,
     SlotPlan,
     SlotRequest,
     Spacing,
     Span,
     Stage,
-    TextBlock,
 )
-from .providers import call, check_commands, check_measure, check_route, plugin_error
+from .providers import call, check_measure, check_route, plugin_error
 
 SP = Spacing()
 NONE_MEASURE = Measure(0, 0)
 
 
 def layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
+    return _layout_once(diagram, config, fonts, providers)
+
+
+def _layout_once(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
+    """One complete layout with the given inputs; never retries."""
     from . import _stack
 
     if _stack.supports(diagram):
@@ -73,20 +71,6 @@ def _first_leaf(item: Element | Frame) -> Element:
     while isinstance(item, Frame):
         item = item.children[0]
     return item
-
-
-def _merge(points: list[Point]) -> tuple[Point, ...]:
-    out: list[Point] = []
-    for p in points:
-        if out and out[-1] == p:
-            continue
-        if len(out) >= 2:
-            (ax, ay), (bx, by) = out[-2], out[-1]
-            if (ax == bx == p[0]) or (ay == by == p[1]):
-                out[-1] = p
-                continue
-        out.append(p)
-    return tuple(out)
 
 
 @dataclass
@@ -118,7 +102,6 @@ class _Layout:
         self.plans: dict[str, SlotPlan] = {}
         self.titles: dict = {}
         self.gap_top: dict = {}
-        self.label_rects: dict[int, Rect] = {}
 
     def _paths(self, frame: Frame) -> None:
         for i, child in enumerate(frame.children):
@@ -138,8 +121,7 @@ class _Layout:
         self._place_rows_x()
         self._place_rows_y()
         self._lanes()
-        edges = self._routes()
-        return self._scene(edges)
+        return self._draft(self._routes()).scene(self.config, self.reg, self._width_related)
 
     # -- rows (C.2, C.3) --------------------------------------------------
 
@@ -606,142 +588,31 @@ class _Layout:
                 found[passage.edge] = tuple((x + r.left, y + r.top) for x, y in pts)
         return found
 
-    def _routes(self) -> list[SceneEdge]:
+    def _routes(self) -> list[Route]:
         passages = self._passages()
-        edges = []
+        routes = []
         for m in self.d.messages:
             legs = [l for l in self.legs if l.msg is m]
             pts: list[Point] = []
+            runs = []
             for n, leg in enumerate(legs):
-                pts.append(self._attach(leg, leg.src, leg.src_side))
+                a, b = self._attach(leg, leg.src, leg.src_side), self._attach(leg, leg.dst, leg.dst_side)
+                runs.append(Run(leg.src, leg.dst, (a, b)))
+                pts += [a, b]
                 if n == 0 and m.via:
-                    pts.append(self._attach(leg, leg.dst, leg.dst_side))
                     pts.extend(passages.get(m.key, ()))
-                    continue
-                pts.append(self._attach(leg, leg.dst, leg.dst_side))
-            points = _merge(pts)
             owner = next(l for l in legs if l.first)
-            rect = self._label_rect(owner)
-            self.label_rects[m.key] = rect
-            edges.append((m, points, rect))
-        self._validate(edges)
-        return edges
-
-    def _validate(self, edges) -> None:
-        leaves = {e.id: self._rect(e.id) for e in self.d.elements}
-        for m, points, rect in edges:
-            own = {m.source, m.target, m.via}
-            for e, r in leaves.items():
-                if e != m.via and rect.overlaps(r):
-                    _fail(Code.ROUTE, f"e{m.key}: label overlaps {e!r}", m.span, [Related(self.el[e].span, "box")])
-                if e in own:
-                    continue
-                if any(seg.overlaps(r) for seg in _ink(points)):
-                    _fail(Code.ROUTE, f"e{m.key}: path enters unrelated box {e!r}", m.span,
-                          [Related(self.el[e].span, "obstruction")])
-            for m2, points2, r2 in edges:
-                if any(rect.overlaps(seg) for seg in _ink(points2)):
-                    _fail(Code.ROUTE, f"e{m.key}: label touches the path of e{m2.key}", m.span,
-                          [Related(m2.span, "other message")])
-                if m2.key <= m.key:
-                    continue
-                if rect.overlaps(r2):
-                    _fail(Code.ROUTE, f"e{m.key}: label overlaps the label of e{m2.key}", m.span,
-                          [Related(m2.span, "other message")])
-                if any(a.overlaps(b) for a in _ink(points) for b in _ink(points2)):
-                    _fail(Code.ROUTE, f"e{m.key}: path crosses or touches e{m2.key}", m.span,
-                          [Related(m2.span, "other message")])
+            routes.append(Route(m, tuple(runs), merge(pts), self._label_rect(owner)))
+        return routes
 
     # -- scene --------------------------------------------------------------
 
-    def _scene(self, edges) -> Scene:
-        rects = [self._rect(_key(f)) for f in self.d.frames() if not f.is_root]
-        rects += [self._rect(e.id) for e in self.d.elements] + [r for _, _, r in edges]
-        xs = [x for _, pts, _ in edges for x, _ in pts]
-        min_x = min([r.left for r in rects] + xs)
-        min_y = min([r.top for r in rects])
-        width = max([r.right for r in rects] + xs) - min_x
-        height = max(r.bottom for r in rects) - min_y
-        self._check_width(width)
-        dx, dy = -min_x, -min_y
+    def _draft(self, routes: list[Route]) -> Draft:
+        keys = [_key(f) for f in self.d.frames() if not f.is_root] + [e.id for e in self.d.elements]
+        return Draft(self.d, {k: self._rect(k) for k in keys}, self.titles, self.measures, self.labels, routes)
 
-        def paint(name: str, element: str, span, k, title: TextBlock) -> tuple[Command, ...]:
-            local = Rect(0, 0, self.W[k], self.H[k])
-            cmds = check_commands(name, call(name, self.reg[name], "paint",
-                                             PaintRequest(element, span, local, title), span, element=element),
-                                  local, span)
-            ox, oy = self.X[k] + dx, self.Y[k] + dy
-            return tuple(_move(c, ox, oy) for c in cmds)
-
-        frames = tuple(
-            SceneFrame(f.key, self._rect(f.key).translate(dx, dy),
-                       paint(f.provider, f.title.display, f.span, f.key, self.titles[f.key]), f.span)
-            for f in self.d.frames() if not f.is_root
-        )
-        nodes = tuple(
-            SceneNode(e.id, e.role, e.provider, self._rect(e.id).translate(dx, dy),
-                      paint(e.provider, e.id, e.span, e.id, self.titles[e.id]), e.span)
-            for e in self.d.elements
-        )
-        scene_edges = []
-        for m, points, rect in edges:
-            pts = tuple((x + dx, y + dy) for x, y in points)
-            shaft, head = _head(pts)
-            label = self.labels[m.key]
-            r = rect.translate(dx, dy)
-            texts = tuple(
-                DrawText(r.left, r.top + n * label.line_height + (label.line_height - 20) // 2 + 15,
-                         line, w, label.size_px, label.bold)
-                for n, (line, w) in enumerate(zip(label.lines, label.line_widths))
-            )
-            dash = tuple(getattr(self.reg[m.provider], "dash", ()))
-            scene_edges.append(SceneEdge(m.key, m.source, m.target, pts, shaft, head, texts, r, dash, m.via, m.span))
-        return Scene(width, height, frames, nodes, tuple(scene_edges))
-
-    def _check_width(self, width: int) -> None:
-        cap = self.config.width
-        if width <= cap:
-            return
-        first = self.d.root.children[0]
-        option = self.config.overrides.get("width")
+    def _width_related(self) -> list[Related]:
         related = [Related(self.d.root.children[i].span, "item in a limiting row") for row in self.rows for i in row
                    if len(row) > 1 or i == 0]
         related += [Related(l.msg.label.span, "label corridor") for l in self.legs if l.label == "gap"]
-        if option is None and "width" in self.config.value_spans:
-            related.append(Related(self.config.value_spans["width"], "width cap"))
-        origin = f" set by {option}" if option else ""
-        span = first.span
-        raise DiagramError(Diagnostic(
-            Code.WIDTH, f"requested width {cap}{origin} is below the minimum {width}", Stage.LAYOUT,
-            Span(span.source, span.line, span.column, span.line, span.column + 1) if span else None,
-            tuple(related), f"Increase the width to {width} or shorten the limiting text.", option))
-
-
-def _move(c: Command, dx: int, dy: int) -> Command:
-    if isinstance(c, DrawRect):
-        return DrawRect(c.rect.translate(dx, dy), c.fill, c.stroke, c.radius, c.dash)
-    if isinstance(c, DrawLine):
-        return DrawLine(tuple((x + dx, y + dy) for x, y in c.points), c.stroke, c.dash)
-    if isinstance(c, DrawText):
-        return DrawText(c.x + dx, c.y + dy, c.text, c.width, c.size_px, c.bold, c.anchor, c.fill)
-    return c
-
-
-def _ink(points: tuple[Point, ...]) -> list[Rect]:
-    """Stroke rectangles of every segment plus the terminal head's bounds."""
-    rects = [Rect(min(x0, x1) - 1, min(y0, y1) - 1, abs(x1 - x0) + 2, abs(y1 - y0) + 2)
-             for (x0, y0), (x1, y1) in itertools.pairwise(points)]
-    _, head = _head(points)
-    xs, ys = [x for x, _ in head], [y for _, y in head]
-    rects.append(Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
-    return rects
-
-
-def _head(points: tuple[Point, ...]):
-    (px, py), (tx, ty) = points[-2], points[-1]
-    ux = (tx > px) - (tx < px)
-    uy = (ty > py) - (ty < py)
-    base = (tx - SP.head_length * ux, ty - SP.head_length * uy)
-    half = SP.head_width // 2
-    shaft = points[:-1] + (base,)
-    return shaft, ((tx, ty), (base[0] - half * uy, base[1] + half * ux), (base[0] + half * uy, base[1] - half * ux))
+        return related
