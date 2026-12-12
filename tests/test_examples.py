@@ -1,0 +1,178 @@
+"""Integration checks for generated diagrams with the reference font profile."""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import unittest
+from itertools import combinations, pairwise
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
+
+from dsl_diagram import DiagramError, render
+from dsl_diagram.model import Rect
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
+
+
+def source(name):
+    return (EXAMPLES / f"{name}.diagram").read_text(encoding="utf-8")
+
+
+def bounds(points):
+    xs, ys = zip(*points)
+    return Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+
+
+def separate(a, b):
+    return (a.right < b.left or b.right < a.left or
+            a.bottom < b.top or b.bottom < a.top)
+
+
+class ExampleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        metrics = json.loads((EXAMPLES / "metrics.json").read_text(encoding="utf-8"))
+        default = EXAMPLES / "fonts"
+        if not default.exists() and "WINDIR" in os.environ:
+            default = Path(os.environ["WINDIR"]) / "Fonts"
+        fonts = Path(os.environ.get("DSL_DIAGRAM_FONTS", default)).resolve()
+        for name, record in metrics.items():
+            path = fonts / f"{name}.ttf"
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != record["sha256"]:
+                raise unittest.SkipTest(f"Set DSL_DIAGRAM_FONTS to the reference fonts (missing or different {name})")
+        tmp = TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.directory = Path(tmp.name)
+        for name in ("build.toml", "chess.toml"):
+            config = (EXAMPLES / name).read_text(encoding="utf-8")
+            (cls.directory / name).write_text(
+                config.replace("fonts/", fonts.as_posix() + "/"), encoding="utf-8"
+            )
+
+    def draw(self, name, *, text=None, **options):
+        build = name == "build"
+        return render(
+            text if text is not None else source(name), source=f"{name}.diagram",
+            config=self.directory / ("build.toml" if build else "chess.toml"),
+            providers=[] if build else ["elbow"], instance=name, alt="Check < & >",
+            numbered=name in ("opening", "board-move"), **options,
+        )
+
+    def check_routes(self, scene):
+        page = Rect(0, 0, scene.width, scene.height)
+        boxes = {node.id: node.rect for node in scene.nodes}
+        labels = [edge.label_rect for edge in scene.edges]
+        routes = []
+        for rect in [*boxes.values(), *labels]:
+            self.assertTrue(page.contains(rect), rect)
+        for a, b in combinations(labels, 2):
+            self.assertTrue(separate(a, b), (a, b))
+        for edge in scene.edges:
+            self.assertEqual(edge.head[0], edge.points[-1])
+            for key, (x, y) in [(edge.source, edge.points[0]), (edge.target, edge.points[-1])]:
+                box = boxes[key]
+                self.assertTrue(
+                    (x in (box.left, box.right) and box.top < y < box.bottom)
+                    or (y in (box.top, box.bottom) and box.left < x < box.right), edge
+                )
+            first = bounds(edge.points[:2])
+            label = edge.label_rect
+            if first.width:
+                self.assertTrue(first.left <= label.left < label.right <= first.right)
+            else:
+                self.assertTrue(first.top <= label.top < label.bottom <= first.bottom)
+            for key, box in boxes.items():
+                if key != edge.via:
+                    self.assertTrue(separate(label, box), (label, box))
+            route = [bounds(edge.head)]
+            for segment in pairwise(edge.points):
+                line = bounds(segment)
+                self.assertNotEqual(line.width == 0, line.height == 0)
+                for key, box in boxes.items():
+                    if key != edge.via:
+                        self.assertFalse(line.overlaps(box), (line, box))
+                route.append(line)
+            for part in route:
+                for other in [*labels, *routes]:
+                    self.assertTrue(separate(part, other), (part, other))
+            routes.extend(route)
+
+    def test_examples(self):
+        for name, count in [("build", 1), ("flat", 2), ("pair", 2), ("board-move", 6),
+                            ("shared", 7), ("opening", 7)]:
+            with self.subTest(name=name):
+                result = self.draw(name)
+                scene = result.geometry
+                self.assertEqual([e.key for e in scene.edges], list(range(1, count + 1)))
+                self.check_routes(scene)
+                svg = ET.fromstring(result.svg)
+                self.assertEqual(svg.find("{*}title").text, "Check < & >")
+                self.assertEqual(len(svg.findall(".//{*}polygon")), count)
+                if name == "build":
+                    self.assertIn("CLI & SDK", "".join(svg.itertext()))
+                    self.assertIn('emit "a<b"', "".join(svg.itertext()))
+
+    def test_opening_width_and_reflow(self):
+        scene = self.draw("opening", width=692).geometry
+        self.assertEqual(scene.width, 692)
+        self.assertEqual(scene, self.draw("opening", width=693).geometry)
+        with self.assertRaises(DiagramError) as caught:
+            self.draw("opening", width=691)
+        self.assertEqual(caught.exception.diagnostics[0].code, "WIDTH")
+        self.assertIn("692", str(caught.exception))
+        changed = source("opening").replace("Announces position", "Announces a new position")
+        longer = self.draw("opening", text=changed, width=691).geometry
+        self.check_routes(longer)
+        self.assertEqual(len(longer.edge(1).label), 3)
+        self.assertGreater(longer.height, scene.height)
+
+    def test_opening_transit_and_identity(self):
+        scene = self.draw("opening").geometry
+        port = scene.node("port").rect
+        for key in (3, 4):
+            edge = scene.edge(key)
+            self.assertEqual(edge.via, "port")
+            self.assertEqual(len(edge.points), 3)
+            x, y = edge.points[1]
+            self.assertTrue(port.left < x < port.right and port.top + 40 < y < port.bottom)
+        self.assertGreater(scene.edge(3).points[1][0], scene.edge(4).points[1][0])
+        self.assertLess(scene.edge(3).points[1][1], scene.edge(4).points[1][1])
+        # Change element IDs only, keeping the provider alias in "port = port".
+        renamed = source("opening")
+        for node in scene.nodes:
+            for pattern in ("{} = ", "{} under ", "under {}\n", "{} -> ", "-> {} ", "via {}\n"):
+                renamed = renamed.replace(pattern.format(node.id), pattern.format("x_" + node.id))
+        other = self.draw("opening", text=renamed).geometry
+        self.assertEqual([n.id for n in other.nodes], ["x_" + n.id for n in scene.nodes])
+        self.assertEqual([e.points for e in scene.edges], [e.points for e in other.edges])
+        self.assertEqual([n.rect for n in scene.nodes], [n.rect for n in other.nodes])
+
+    def test_invalid_placement_and_interleaved_bypasses(self):
+        conflict = source("opening").replace("adapter under port", "adapter under explore")
+        crossed = '\n'.join([f'{k} = component "{k.upper()}"' for k in "abcd"]
+                            + ['a -> c "first"', 'b -> d "second"'])
+        for body, code, line, related in [(conflict, "PLACEMENT", 17, 16), (crossed, "ROUTE", 6, 5)]:
+            with self.subTest(code=code), self.assertRaises(DiagramError) as caught:
+                self.draw("opening", text=body)
+            diagnostic = caught.exception.diagnostics[0]
+            self.assertEqual((diagnostic.code, diagnostic.span.start), (code, (line, 1)))
+            self.assertIn(related, [ref.span.line for ref in diagnostic.related])
+
+    def test_cli_matches_library_and_preserves_output(self):
+        output = self.directory / "result.svg"
+        args = [
+            sys.executable, "-m", "dsl_diagram.cli", "-", "--config", str(self.directory / "chess.toml"),
+            "--alt", "Check < & >", "--instance", "opening", "--provider", "elbow", "-o", str(output),
+        ]
+        body = source("opening").encode()
+        subprocess.run(args + ["--width", "692"], input=body, capture_output=True, check=True)
+        expected = self.draw("opening", width=692).svg
+        self.assertEqual(output.read_text(encoding="utf-8"), expected)
+        failure = subprocess.run(args + ["--width", "691"], input=body, capture_output=True, check=False)
+        self.assertEqual(failure.returncode, 1)
+        self.assertEqual(failure.stdout, b"")
+        self.assertIn(b"WIDTH", failure.stderr)
+        self.assertEqual(output.read_text(encoding="utf-8"), expected)
