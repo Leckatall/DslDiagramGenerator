@@ -1,0 +1,15 @@
+/build/
+build-*/
+cmake-*/
+Testing/
+CMakeUserPresets.json
+.env
+__pycache__/
+
+# IDE and agent tool directories
+.*/
+!.github/
+
+# AI files
+CLAUDE.md
+AGENTS.md
