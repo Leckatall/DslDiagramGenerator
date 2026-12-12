@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
-from dsl_diagram import DiagramError, render
+from dsl_diagram import DiagramError, _advice, render
 from dsl_diagram.elbow import ElbowTransit
 from dsl_diagram.model import Passage, PassageCandidate, Rect, RouteConflict, Side
 
@@ -118,13 +118,24 @@ class ExampleTests(unittest.TestCase):
                     self.assertIn('emit "a<b"', "".join(svg.itertext()))
 
     def test_opening_width_and_reflow(self):
-        scene = self.draw("opening", width=692).geometry
-        self.assertEqual(scene.width, 692)
+        with patch.object(_advice, "search", side_effect=AssertionError("advice on success")):
+            scene = self.draw("opening", width=692).geometry
+        self.assertEqual((scene.width, scene.height), (692, 755))
         self.assertEqual(scene, self.draw("opening", width=693).geometry)
         with self.assertRaises(DiagramError) as caught:
             self.draw("opening", width=691)
-        self.assertEqual(caught.exception.diagnostics[0].code, "WIDTH")
+        diagnostic = caught.exception.diagnostics[0]
+        self.assertEqual(diagnostic.code, "WIDTH")
         self.assertIn("692", str(caught.exception))
+        self.assertIn(19, [r.span.line for r in diagnostic.related if r.span.source == "opening.diagram"])
+        self.assertIn("wrap_px = 105 (now 112)", diagnostic.fix)
+        self.assertIn("683 x 775 px", diagnostic.fix)
+        suggested = self.directory / "suggested.toml"
+        suggested.write_text((self.directory / "chess.toml").read_text(encoding="utf-8")
+                             .replace("wrap_px = 112", "wrap_px = 105"), encoding="utf-8")
+        fitted = render(source("opening"), source="opening.diagram", config=suggested, providers=["elbow"],
+                        instance="opening", alt="Check < & >", numbered=True, width=691).geometry
+        self.assertEqual((fitted.width, fitted.height), (683, 775))
         changed = source("opening").replace("Announces position", "Announces a new position")
         longer = self.draw("opening", text=changed, width=691).geometry
         self.check_routes(longer)
@@ -197,4 +208,5 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(failure.returncode, 1)
         self.assertEqual(failure.stdout, b"")
         self.assertIn(b"WIDTH", failure.stderr)
+        self.assertIn(b"wrap_px = 105", failure.stderr)
         self.assertEqual(output.read_text(encoding="utf-8"), expected)
