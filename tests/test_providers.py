@@ -14,6 +14,10 @@ from dsl_diagram import elbow, metrics, providers
 from dsl_diagram.model import (
     Code,
     DiagramError,
+    DrawLine,
+    DrawPolygon,
+    DrawRect,
+    DrawText,
     FontMetrics,
     Fonts,
     Glyph,
@@ -22,10 +26,10 @@ from dsl_diagram.model import (
     Measure,
     MeasureRequest,
     Message,
+    PaintRequest,
     Palette,
     Passage,
     PassageCandidate,
-    PaintRequest,
     ProjectConfig,
     ProviderDescriptor,
     Rect,
@@ -38,10 +42,6 @@ from dsl_diagram.model import (
     Spacing,
     Span,
     Text,
-    DrawPolygon,
-    DrawRect,
-    DrawLine,
-    DrawText,
 )
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "docs" / "examples"
@@ -69,17 +69,17 @@ def span(line=1, column=1, end=None, source="test.diagram") -> Span:
 
 
 def config(**changes) -> ProjectConfig:
-    values = dict(
-        path=EXAMPLES / "chess.toml", width=693, numbered=True, font="Arial",
-        regular=FONT_DIR / "arial.ttf", bold=FONT_DIR / "arialbd.ttf",
-        title_px=16, label_px=15, wrap_px=112,
-        kinds={"layer": "frame", "group": "frame", "component": "box",
+    values = {
+        "path": EXAMPLES / "chess.toml", "width": 693, "numbered": True, "font": "Arial",
+        "regular": FONT_DIR / "arial.ttf", "bold": FONT_DIR / "arialbd.ttf",
+        "title_px": 16, "label_px": 15, "wrap_px": 112,
+        "kinds": {"layer": "frame", "group": "frame", "component": "box",
                "port": "elbow.transit", "call": "solid", "notification": "dashed"},
-        light=PALETTE, dark=PALETTE,
-        key_spans={"regular": span(4, 1, 8, "chess.toml"), "bold": span(5, 1, 5, "chess.toml"),
+        "light": PALETTE, "dark": PALETTE,
+        "key_spans": {"regular": span(4, 1, 8, "chess.toml"), "bold": span(5, 1, 5, "chess.toml"),
                    "font": span(3, 1, 5, "chess.toml")},
-        value_spans={"kinds.port": span(14, 8, 23, "chess.toml")},
-    )
+        "value_spans": {"kinds.port": span(14, 8, 23, "chess.toml")},
+    }
     values.update(changes)
     return ProjectConfig(**values)
 
@@ -490,7 +490,9 @@ class ElbowTests(unittest.TestCase):
         self.assertEqual(by["e3.west.entry"].use, SlotUse.ENTRY)
         self.assertEqual(by["e4.west.exit"].low, 112)
 
-    def route(self, labels=None, forbidden=(Rect(0, 0, 154, 40),), slots=None):
+    def route(self, labels=None, forbidden=None, slots=None):
+        if forbidden is None:
+            forbidden = (Rect(0, 0, 154, 40),)
         slots = slots or {"e3.west.entry": 128, "e3.south.exit": 138, "e4.west.exit": 144, "e4.south.entry": 114}
         labels = {3: Rect(8, 80, 66, 40)} if labels is None else labels
         return PORT.route(RouteRequest("port", span(7), Rect(0, 0, 154, 232), slots, labels, forbidden))

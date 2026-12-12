@@ -79,19 +79,17 @@ def _read_source(source: str) -> tuple[str, str | None]:
 
 def _write_atomic(path: Path, data: bytes) -> None:
     """Replace ``path`` only once the complete file is on disk."""
+    temp = None
     try:
-        handle = tempfile.NamedTemporaryFile(
+        with tempfile.NamedTemporaryFile(
             dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False
-        )
-    except OSError as exc:
-        raise _io_error(f"Cannot write {path}: {exc.strerror or exc}", "--output")
-    temp = Path(handle.name)
-    try:
-        with handle:
+        ) as handle:
+            temp = Path(handle.name)
             handle.write(data)
         os.replace(temp, path)
     except OSError as exc:
-        temp.unlink(missing_ok=True)
+        if temp is not None:
+            temp.unlink(missing_ok=True)
         raise _io_error(f"Cannot write {path}: {exc.strerror or exc}", "--output")
 
 

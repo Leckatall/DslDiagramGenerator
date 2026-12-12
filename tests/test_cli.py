@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 import dsl_diagram
@@ -83,7 +84,7 @@ class FakeStages:
         self._enter("render_svg", scene, config, alt=alt, instance=instance)
         return f'<svg width="{scene.width}" id="{instance}"><title>{alt}</title></svg>'
 
-    TARGETS = {
+    TARGETS: ClassVar = {
         "language": ("load_config", "parse", "resolve"),
         "metrics": ("load_fonts",),
         "providers": ("load_registry",),

@@ -41,7 +41,7 @@ from .model import (
     Stage,
 )
 
-__all__ = ["render_svg", "instance_prefix"]
+__all__ = ["instance_prefix", "render_svg"]
 
 SVG_NS = "http://www.w3.org/2000/svg"
 STROKE = Spacing().stroke
@@ -180,11 +180,11 @@ def _style(prefix: str, config: ProjectConfig) -> str:
     rules = [
         f"{root} {{{variables(light)}}}",
         f"@media (prefers-color-scheme:dark) {{{root} {{{variables(dark)}}}}}",
-        f"{root} text {{font-family:{_css_string(config.font)},sans-serif;"
+        (f"{root} text {{font-family:{_css_string(config.font)},sans-serif;"
         "font-kerning:none;font-variant-ligatures:none;"
-        'font-feature-settings:"kern" 0,"liga" 0;fill:var(--ink)}',
-        f"{root} rect, {root} path, {root} polyline "
-        f"{{stroke:var(--line);stroke-width:{STROKE};fill:none}}",
+        'font-feature-settings:"kern" 0,"liga" 0;fill:var(--ink)}'),
+        (f"{root} rect, {root} path, {root} polyline "
+        f"{{stroke:var(--line);stroke-width:{STROKE};fill:none}}"),
         f"{root} polygon {{stroke:none;fill:var(--line)}}",
     ]
     for token in Paint:
@@ -330,8 +330,8 @@ def render_svg(scene: Scene, config: ProjectConfig, *, alt: str, instance: str) 
         raise ValueError("scene size must be positive")
     title_id = f"{prefix}-title"
     out = [
-        f'<svg xmlns="{SVG_NS}" id="{prefix}" width="{width}" height="{height}"'
-        f' viewBox="0 0 {width} {height}" role="img" aria-labelledby="{title_id}">',
+        (f'<svg xmlns="{SVG_NS}" id="{prefix}" width="{width}" height="{height}"'
+        f' viewBox="0 0 {width} {height}" role="img" aria-labelledby="{title_id}">'),
         f'<title id="{title_id}">{_escape(alt, "alt text")}</title>',
         f"<style>\n{_style(prefix, config)}\n</style>",
         f'<rect width="{width}" height="{height}" style="stroke:none;fill:var(--paper)"/>',

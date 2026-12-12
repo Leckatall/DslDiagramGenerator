@@ -34,7 +34,7 @@ from .model import (
     Text,
 )
 
-__all__ = ["Document", "parse", "resolve", "load_config", "RESERVED"]
+__all__ = ["RESERVED", "Document", "load_config", "parse", "resolve"]
 
 RESERVED = frozenset({"via", "under", "across", "down"})
 DEFAULT_MESSAGE_KIND = "call"
@@ -317,8 +317,7 @@ def parse(text: str, source: str) -> Document:
     errors: list[Diagnostic] = []
     parsed: list[tuple[str, object]] = []
     for number, line in enumerate(text.split("\n"), start=1):
-        if line.endswith("\r"):
-            line = line[:-1]
+        line = line.removesuffix("\r")
         try:
             tokens = _tokenize(line, number, source)
             if tokens:

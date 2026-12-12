@@ -67,9 +67,9 @@ class FakeRender:
 
     def __call__(self, text, *, source, config, providers, instance, alt,
                  width=None, numbered=None):
-        self.calls.append(dict(text=text, source=source, config=config,
-                               providers=providers, instance=instance, alt=alt,
-                               width=width, numbered=numbered))
+        self.calls.append({"text": text, "source": source, "config": config,
+                               "providers": providers, "instance": instance, "alt": alt,
+                               "width": width, "numbered": numbered})
         if self.fail:
             raise self.fail(source)
         return RenderResult(render_svg(SCENE, CONFIG, alt=alt, instance=instance), SCENE)

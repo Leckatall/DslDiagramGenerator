@@ -55,7 +55,7 @@ class _Track:
     pocket: Rect | None  # west-entry label pocket at the minimum track
 
 
-def band_height(title: TextBlock, spacing: Spacing = Spacing()) -> int:
+def band_height(title: TextBlock, spacing: Spacing) -> int:
     """Title band including its bottom divider."""
     return max(spacing.frame_header, title.height + spacing.frame_title_padding)
 
@@ -189,7 +189,7 @@ class ElbowTransit:
 
     def paint(self, request: PaintRequest) -> tuple[Command, ...]:
         b, t = request.bounds, request.title
-        band = band_height(t)
+        band = band_height(t, Spacing())
         top = (band - t.line_height) // 2
         return (
             DrawRect(b, Paint.FILL, Paint.LINE, RADIUS),

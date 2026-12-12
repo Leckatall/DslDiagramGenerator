@@ -14,8 +14,8 @@ from pathlib import Path
 
 from .model import (
     Code,
-    DiagramError,
     Diagnostic,
+    DiagramError,
     FontMetrics,
     Fonts,
     Glyph,
@@ -106,7 +106,7 @@ def _parse_face(data: bytes, path: str, family: str, bold: bool) -> FontMetrics:
         hmtx = font["hmtx"]
         units = font["head"].unitsPerEm
         hhea = font["hhea"]
-        glyf = font["glyf"] if "glyf" in font else None
+        glyf = font.get("glyf", None)
         glyphs: dict[int, Glyph] = {}
         y_max = y_min = 0
         bounds_cache: dict[str, tuple[int, int, int, int] | None] = {}

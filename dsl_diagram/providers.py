@@ -9,6 +9,7 @@ supply an import path.
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Callable, Iterable, Sequence
 from importlib import metadata
@@ -19,8 +20,8 @@ from .model import (
     Anchor,
     Code,
     Command,
-    DiagramError,
     Diagnostic,
+    DiagramError,
     DrawLine,
     DrawPolygon,
     DrawRect,
@@ -233,7 +234,7 @@ def load_registry(
         try:
             loaded = matches[0].load()
             descriptor = loaded() if callable(loaded) else loaded
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - plugin factories can raise arbitrary exceptions
             cause = cause or exc
             fail(name, f"failed to load: {type(exc).__name__}: {exc}", "Fix or reinstall the package.")
             continue
@@ -356,7 +357,7 @@ def check_route(name: str, result: object, bounds: Rect, span: Span | None) -> R
             pts = candidate.points
             if len(pts) < 2:
                 raise DiagramError(plugin_error(name, "route", span, f"e{passage.edge} path has fewer than two points"))
-            for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            for (x0, y0), (x1, y1) in itertools.pairwise(pts):
                 if (x0 != x1) == (y0 != y1):
                     raise DiagramError(
                         plugin_error(name, "route", span, f"e{passage.edge} segment {(x0, y0)}→{(x1, y1)} is not orthogonal")

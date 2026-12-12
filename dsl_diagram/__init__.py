@@ -17,7 +17,7 @@ from .model import (
     Stage,
 )
 
-__all__ = ["render", "DiagramError", "Diagnostic", "RenderResult", "Scene"]
+__all__ = ["Diagnostic", "DiagramError", "RenderResult", "Scene", "render"]
 __version__ = "1.0.0"
 
 DEFAULT_CONFIG = "diagram.toml"
@@ -200,7 +200,8 @@ def _pipeline(
         _load_project(path, options["config"]), width, numbered, options
     )
 
-    from . import language, layout, metrics, providers as registries, svg
+    from . import language, layout, metrics, svg
+    from . import providers as registries
 
     fonts = metrics.load_fonts(project)
     registry = registries.load_registry(names, project, option=options["providers"])
