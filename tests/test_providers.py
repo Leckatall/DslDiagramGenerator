@@ -5,6 +5,8 @@ built from metrics.json; real-face tests run only when the files exist."""
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -43,6 +45,7 @@ from dsl_diagram.model import (
 )
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "docs" / "examples"
+FONT_DIR = Path(os.environ.get("DSL_DIAGRAM_FONTS") or EXAMPLES / "fonts")
 PROFILE = json.loads((EXAMPLES / "metrics.json").read_text(encoding="utf-8"))
 CODES = [*range(0x20, 0x7F), 0x2192]
 PALETTE = Palette("#ffffff", "#eeeeee", "#000000", "#333333")
@@ -68,7 +71,7 @@ def span(line=1, column=1, end=None, source="test.diagram") -> Span:
 def config(**changes) -> ProjectConfig:
     values = dict(
         path=EXAMPLES / "chess.toml", width=693, numbered=True, font="Arial",
-        regular=EXAMPLES / "fonts/arial.ttf", bold=EXAMPLES / "fonts/arialbd.ttf",
+        regular=FONT_DIR / "arial.ttf", bold=FONT_DIR / "arialbd.ttf",
         title_px=16, label_px=15, wrap_px=112,
         kinds={"layer": "frame", "group": "frame", "component": "box",
                "port": "elbow.transit", "call": "solid", "notification": "dashed"},
@@ -136,6 +139,18 @@ class WrapTests(unittest.TestCase):
 
     def test_paren_after_non_letter_is_not_a_break(self):
         self.assertEqual(metrics.wrap("", "a 1(b)", 1, len), ("a", "1(b)"))
+
+    def test_wrap_streams_fragments(self):
+        measured: list[str] = []
+
+        def measure(s):
+            measured.append(s)
+            return len(s)
+
+        lines = metrics.wrap("", " ".join(["word"] * 50), 9, measure)
+        self.assertEqual(lines, ("word word",) * 25)
+        self.assertEqual(len(measured), 49)  # one per fragment after the first
+        self.assertTrue(all(len(s) <= 14 for s in measured))
 
     def test_unnumbered_build_label_is_literal(self):
         block = metrics.measure_label(message(1, 'emit "a<b"'), BUILD, CONSOLAS)
@@ -220,6 +235,27 @@ class FontLoadingTests(unittest.TestCase):
             self.assertEqual(face.sha256, PROFILE[name]["sha256"])
             self.assertEqual([face.glyphs[c].advance for c in CODES], PROFILE[name]["advances"])
         self.assertEqual(metrics.measure_title(text("OpeningExplorer"), cfg, fonts).width, 130)
+
+    def test_parse_is_cached_by_content_and_failures_are_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.ttf"
+            bad.write_bytes(b"not a font")
+            before = metrics._parse_face.cache_info().currsize
+            for _ in range(2):
+                with self.assertRaises(metrics._FaceError):
+                    metrics.load_face(bad, family="Arial", bold=False)
+            self.assertEqual(metrics._parse_face.cache_info().currsize, before)
+            cfg = config()
+            if not (cfg.regular.exists() and cfg.bold.exists()):
+                self.skipTest("test faces are not provisioned")
+            face = Path(tmp) / "face.ttf"
+            face.write_bytes(cfg.regular.read_bytes())
+            first = metrics.load_face(face, family="Arial", bold=False)
+            self.assertIs(metrics.load_face(face, family="Arial", bold=False), first)
+            face.write_bytes(cfg.bold.read_bytes())  # replaced file is reparsed
+            self.assertTrue(metrics.load_face(face, family="Arial", bold=True).bold)
+            with self.assertRaises(metrics._FaceError):
+                metrics.load_face(face, family="Arial", bold=False)
 
     def test_wrong_family_is_rejected(self):
         cfg = config(font="Helvetica")

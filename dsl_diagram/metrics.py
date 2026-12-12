@@ -7,6 +7,7 @@ ligatures and complex shaping are never applied. No metrics are substituted.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import unicodedata
 from pathlib import Path
@@ -82,6 +83,13 @@ def load_face(path: Path, *, family: str, bold: bool) -> FontMetrics:
         data = Path(path).read_bytes()
     except OSError as exc:
         raise _FaceError(f"cannot read the file ({exc.strerror or exc})") from exc
+    return _parse_face(data, str(path), family, bold)
+
+
+@functools.lru_cache(maxsize=8)
+def _parse_face(data: bytes, path: str, family: str, bold: bool) -> FontMetrics:
+    """Parse and check a face. Keyed by the file's bytes, so a replaced file
+    is parsed again; failures raise and are never cached."""
     try:
         from fontTools.ttLib import TTFont  # deferred: only real faces need it
     except ImportError as exc:  # pragma: no cover - environment dependent
@@ -214,30 +222,34 @@ def wrap(prefix: str, text: str, target: int, measure) -> tuple[str, ...]:
     first fragment. An indivisible fragment wider than the target stands
     alone."""
     full = prefix + text
-    start = len(prefix)
-    breaks = [
-        i
-        for i in range(start, len(full))
-        if full[i] == " "
-        or (full[i] == "(" and i > start and full[i - 1].isalpha())
-    ]
     lines: list[str] = []
-    begin = 0
-    while True:
-        if measure(full[begin:]) <= target:
-            lines.append(full[begin:])
-            break
-        candidates = [b for b in breaks if b > begin and full[begin:b]]
-        if not candidates:
-            lines.append(full[begin:])
-            break
-        fitting = [b for b in candidates if measure(full[begin:b]) <= target]
-        cut = fitting[-1] if fitting else candidates[0]
-        lines.append(full[begin:cut])
-        begin = cut + 1 if full[cut] == " " else cut
-        if begin >= len(full):
-            break
+    line_start = line_end = None  # current line as a slice of ``full``
+    for begin, end in _fragments(full, len(prefix)):
+        if line_start is None:
+            line_start, line_end = begin, end
+        elif measure(full[line_start:end]) <= target:
+            line_end = end
+        else:  # overflow: close the line, the fragment opens the next one
+            lines.append(full[line_start:line_end])
+            line_start, line_end = begin, end
+    if line_start is not None:
+        lines.append(full[line_start:line_end])
     return tuple(lines)
+
+
+def _fragments(full: str, start: int):
+    """Yield ``(begin, end)`` of each unbreakable fragment, in order. A space
+    break is dropped; a ``(`` break after a letter opens the next fragment.
+    No break occurs before ``start`` (the number prefix)."""
+    begin = 0
+    for i in range(start, len(full)):
+        char = full[i]
+        if char == " " or (char == "(" and i > start and full[i - 1].isalpha()):
+            if i > begin:
+                yield begin, i
+            begin = i + 1 if char == " " else i
+    if len(full) > begin:
+        yield begin, len(full)
 
 
 def _check_text(text: Text, face: FontMetrics) -> None:
