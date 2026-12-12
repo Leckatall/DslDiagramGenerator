@@ -33,6 +33,28 @@ exposed three problems.
 3. A separate left-to-right arrangement was about 1,400 px wide. Scaling it into the
    693 px documentation column reduced the labels to about 7.4 px.
 
+### Reproducing the hidden step
+
+This two-node example isolates the overlap from the chess extension and its renderer.
+Save it as `overlap.dot` and run `dot -Tjson overlap.dot`. Compare the `lp` fields
+of the two edges, which give their label centres.
+
+```dot
+digraph G {
+    newrank=true
+    a
+    subgraph cluster_group { b }
+    { rank=same; a; b }
+    a -> b [label="2: request"]
+    b -> a [label="5: result"]
+}
+```
+
+On the Windows installation of Graphviz 13.1.1 tested here, both labels landed at
+`89.5,45.25`. Replacing `subgraph cluster_group { b }` with `b` separated the centres
+to `89.5,34.04` and `89.5,11.54`. The useful regression test is that the labels have
+separate, readable space even with a group boundary between the endpoints.
+
 ## What the prototypes established
 
 ELK placed the three columns in the intended order when the App container was laid out
@@ -59,7 +81,8 @@ Other projects need to choose their own width.
 
 ## Evidence and scope
 
-The links above point to committed files. The measurements come from the chess project's
+The links above point to committed files. Apart from the two-node reproduction, the
+measurements come from the chess project's
 local design records, reviewed on 12 December 2026. They describe individual experiments.
 The experimental extension and these records were local to the chess checkout at review time.
 
