@@ -4,6 +4,8 @@ Describe a flow in text and render it to a standalone SVG or embed it in a
 Sphinx page. The project configuration defines the vocabulary, fonts, width
 limit and light and dark palettes.
 
+The [maintainer handbook](docs/handbook/README.md) follows a diagram from source to SVG.
+
 ## Render your first diagram
 
 Use Python 3.11 or newer. From this checkout, in a virtual environment, run

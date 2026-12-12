@@ -1,0 +1,163 @@
+# Opening Explorer, from two lines to two arrows
+
+[Handbook](README.md) · [Architecture](README.md#how-a-render-fits-together) · [Language and model](model.md)
+
+In [Opening Explorer](../examples/opening.diagram), a change of chess
+position starts a seven-message lookup. Follow the request to the service
+and its reply. Both arrows turn inside the same box. How can you tell
+which part of the renderer chose those turns?
+
+## Read the exchange
+
+These are [lines 21 and 22](../examples/opening.diagram#L21-L22).
+
+```text
+results -> adapter "explore(position)" via port
+adapter -> results "explored(position)" notification via port
+```
+
+```mermaid
+sequenceDiagram
+    participant R as ExplorerSession
+    participant A as LichessExplorerService
+    R->>A: 3. explore(position)
+    A-->>R: 4. explored(position)
+```
+
+There are two participants in this exchange. The third name, `port`, tells
+the renderer where to take each arrow on its way between them. Look back at
+[line 7](../examples/opening.diagram#L7), `port = port "OpeningExplorer"`.
+The first `port` names this element. The second selects a kind, which
+[chess.toml](../examples/chess.toml#L10-L16) maps to `elbow.transit`.
+The name printed on the box is `OpeningExplorer`.
+
+The [parser](../../dsl_diagram/language.py#L80-L86) keeps the endpoints,
+label, optional kind, `via` and source location together. The
+[resolver](../../dsl_diagram/language.py#L471-L509) looks up the names and
+numbers messages in source order. We use **e3** and **e4** for the resulting
+integer keys 3 and 4.
+
+| Source | Parsed kind | Resolved kind and style | Route in message order |
+| --- | --- | --- | --- |
+| 21 | omitted | `call` → `solid` | `results` → `port` → `adapter` |
+| 22 | `notification` | `notification` → `dashed` | `adapter` → `port` → `results` |
+
+Numbering in the picture is a separate choice. With `numbered = true`,
+[`measure_label`](../../dsl_diagram/metrics.py#L196-L217) includes the
+number when measuring the text. For e3 the first line reads `3. explore`
+and the second reads `(position)`.
+
+## Find the bend
+
+The frames and placements take this example through
+[`_Layout.run`](../../dsl_diagram/layout.py#L132-L142).
+[`_topology`](../../dsl_diagram/layout.py#L183-L189) splits each route at
+`port` into two legs. [The first leg gets the label](../../dsl_diagram/layout.py#L242-L264).
+For e3 that leg runs right into the port, which reserves space for the
+label inside it. For e4 it runs up from the service, with the label on
+its left.
+
+![Four views of the boxes, routes, labels and lane axes for the two arrows](figures/passage.svg)
+
+*Read across each row. In the last panel, the upper horizontal line turns
+further to the right. That puts the reply inside the request's bend and
+keeps the arrows apart.*
+
+Layout chooses where the arrows meet the port's left and bottom edges.
+[`ElbowTransit.route`](../../dsl_diagram/elbow.py#L142-L189) joins those
+points inside the port. It works in local coordinates, with zero at the
+port's top left. In the reference render that corner is at **(496, 178)**
+on the page. Values of x increase to the right and y increases downwards.
+
+The lane axes in the figure mark the centres of the vertical lines.
+The [elbow slots](providers.md#the-elbow-in-local-coordinates) put e3
+16 px from the port's right edge and e4 another 24 px inwards. The
+[layout sweep](layout.md#how-opening-explorer-combines-the-rules)
+leaves room for the request label and puts the reply 16 px below
+the request's horizontal line.
+
+| Edge | Bend inside the port | Complete route in scene coordinates, including the tip |
+| --- | --- | --- |
+| e3 | (138, 128) | (468, 306) → **(634, 306)** → (634, 547) |
+| e4 | (114, 144) | (610, 547) → **(610, 322)** → (468, 322) |
+
+For e3, add 138 to 496 and 128 to 178. That gives the page bend at
+(634, 306). [`_passages` and `_routes`](../../dsl_diagram/layout.py#L556-L628)
+translate the provider's points, join them to the outside legs and remove
+redundant points along straight lines. Each message now has one continuous
+route. The [identity test](../../tests/test_examples.py#L134-L153) renames
+the elements and checks that the boxes and routes stay put.
+
+## Match the scene to the SVG
+
+Search the generated SVG for `data-edge="3"`. The group also carries
+`data-source="results"`, `data-target="adapter"` and `data-via="port"`.
+Here are the two shapes inside it, before the label.
+
+```xml
+<polyline class="shaft stroke-line fill-none" points="468,306 634,306 634,537"/>
+<polygon class="head fill-line" points="634,547 629,537 639,537"/>
+```
+
+Why does the line stop at 537? The last 10 px belong to the arrowhead.
+[`_edge`](../../dsl_diagram/svg.py#L271-L291) writes the shortened
+`shaft` as a polyline and the `head` as a polygon. Its first vertex is
+the tip at y = 547. The same split on e4 leaves the shaft ending at
+x = 478 and the tip at x = 468. Look for `stroke-dasharray="7 4"` on
+that return shaft. In a plain stack the shaft stops 8 px before the
+tip, overlapping the head by 2 px. [The two paths](decisions.md#why-keep-two-layout-paths)
+calculate this separately.
+
+## Why a longer label fits a narrower page
+
+The [width test](../../tests/test_examples.py#L120-L132) tries the original
+at 693 and 692 px. Both give the same 692 × 755 scene. At 691 px the
+renderer raises `WIDTH`. Now insert two words in the
+[first message](../examples/opening.diagram#L19), changing
+`Announces position change` to `Announces a new position change`.
+The same 691 px limit succeeds.
+
+Two settings explain this. [`wrap_px = 112`](../examples/chess.toml#L1-L8)
+sets the target for each line of label text. [`wrap`](../../dsl_diagram/metrics.py#L219-L239)
+takes as much as fits at each permitted break. The page `width` is a cap
+checked [after placement](../../dsl_diagram/layout.py#L657-L665).
+Lowering it alone never asks the wrapper to try shorter lines.
+
+| First label, in line order | Measured line widths | Label box |
+| --- | --- | --- |
+| `1. Announces` / `position change` | 92, **106** px | 106 × 40 px |
+| `1. Announces a` / `new position` / `change` | **105**, 84, 50 px | 105 × 60 px |
+
+The widest line sets the label width. Here e1 sets the gap between
+ExplorePosition and the Sessions frame. With [16 px of clearance](../../dsl_diagram/model.py#L666),
+the gap shrinks from 122 to 121 px. The Sessions frame, the port and
+the Data frame all move one pixel left with their contents. The extra
+line pushes both bends down 20 px. You can check
+the effect on e3 alone, whose bend moves from (634, 306) to (633, 326).
+
+![Original scene above the longer three-line version, with the first label highlighted](figures/reflow.svg)
+
+*The generated scenes measure 692 × 755 and 691 × 775 px with the reference
+fonts. The [design sketches](../examples/README.md#inputs-and-observed-results)
+measure 692 × 760 and 691 × 780 px. Use the generated scenes for coordinate
+comparisons. The test checks the extra line and increase in height without
+fixing either height to an exact value.*
+
+## Reproduce the checks
+
+After [installation](../../README.md#render-your-first-diagram), run this
+from the repository root.
+
+```sh
+python -m unittest discover -s tests -p test_examples.py -v
+```
+
+Look for `test_opening_transit_and_identity` and `test_opening_width_and_reflow`.
+If the class is skipped, [the setup](../../tests/test_examples.py#L36-L55)
+needs the regular and bold Arial and Consolas files matching
+[`metrics.json`](../examples/metrics.json). Set `DSL_DIAGRAM_FONTS` to their
+directory. The tests prepare temporary configurations for those paths.
+
+Continue with [layout](layout.md) for the spacing calculation,
+[providers](providers.md) for the turn inside the port or [output](output.md)
+for the SVG and its hosts.
