@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="sketch-build" width="208" height="172" viewBox="0 0 208 172" role="img" aria-labelledby="sketch-build-name">
+<title id="sketch-build-name">Compile emits a CLI &amp; SDK artifact.</title>
+<style>
+#sketch-build {--paper:#fffaf0;--fill:#ffebc2;--ink:#422306;--line:#83400a}
+@media (prefers-color-scheme:dark) {#sketch-build {--paper:#20172a;--fill:#432d52;--ink:#ffeecb;--line:#ffc275}}
+#sketch-build text {font:16px Consolas,sans-serif;font-kerning:none;font-variant-ligatures:none;fill:var(--ink)}
+#sketch-build .title {font-weight:700;font-size:18px}
+#sketch-build rect, #sketch-build path, #sketch-build polyline {stroke:var(--line);stroke-width:2;fill:none}
+#sketch-build .frame {stroke-dasharray:4 4}
+#sketch-build .box, #sketch-build .port {fill:var(--fill)}
+#sketch-build .notice {stroke-dasharray:7 4}
+#sketch-build polygon {fill:var(--line)}
+</style>
+<rect width="208" height="172" style="stroke:none;fill:var(--paper)"/>
+<rect class="box" x="57" y="1" width="94" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="104" y="36">Compile</text>
+<rect class="box" x="48" y="113" width="112" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="104" y="148">CLI &amp; SDK</text>
+<g data-edge="1"><polyline class="call" points="104,60 104,104"/><polygon points="104,112 99,102 109,102"/><text><tspan x="8" y="91">emit &quot;a&lt;b&quot;</tspan></text></g>
+</svg>

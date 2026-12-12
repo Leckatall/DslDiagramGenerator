@@ -1,0 +1,25 @@
+layer "App" across {
+    explore = component "ExplorePosition"
+    group "Sessions" down {
+        session = component "Session"
+        results = component "ExplorerSession"
+    }
+    port = port "OpeningExplorer"
+}
+layer "Presentation" {
+    vm = component "ExplorerViewModel"
+    table = component "ExplorerTableModel"
+}
+layer "Data" {
+    adapter = component "LichessExplorerService"
+}
+vm under explore
+adapter under port
+
+session -> explore "Announces position change" notification
+explore -> results "explore(position)"
+results -> adapter "explore(position)" via port
+adapter -> results "explored(position)" notification via port
+results -> explore "resultReady(position)" notification
+explore -> vm "Publishes current result" notification
+vm -> table "Updates move table"

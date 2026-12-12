@@ -1,0 +1,13 @@
+explorer = component "ExplorerViewModel"
+explore = component "ExplorePosition"
+vm = component "BoardViewModel"
+play = component "PlayOnBoard"
+session = component "Session"
+
+explorer -> explore "Play a listed move"
+explore -> session "Play the move"
+vm -> play "Undo"
+play -> session "Undo the last move"
+session -> play "positionChanged" notification
+play -> vm "positionChanged" notification
+session -> explore "positionChanged" notification

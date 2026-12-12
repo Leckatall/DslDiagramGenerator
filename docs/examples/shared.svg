@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="sketch-shared" width="366" height="544" viewBox="0 0 366 544" role="img" aria-labelledby="sketch-shared-name">
+<title id="sketch-shared-name">ExplorePosition and PlayOnBoard update the same Session. Position changes return to both features and reach BoardViewModel.</title>
+<style>
+#sketch-shared {--paper:#ffffff;--fill:#e5f4ef;--ink:#143e32;--line:#294e6d}
+@media (prefers-color-scheme:dark) {#sketch-shared {--paper:#111923;--fill:#193c37;--ink:#e1fff2;--line:#a4d6ff}}
+#sketch-shared text {font:15px Arial,sans-serif;font-kerning:none;font-variant-ligatures:none;fill:var(--ink)}
+#sketch-shared .title {font-weight:700;font-size:16px}
+#sketch-shared rect, #sketch-shared path, #sketch-shared polyline {stroke:var(--line);stroke-width:2;fill:none}
+#sketch-shared .frame {stroke-dasharray:4 4}
+#sketch-shared .box, #sketch-shared .port {fill:var(--fill)}
+#sketch-shared .notice {stroke-dasharray:7 4}
+#sketch-shared polygon {fill:var(--line)}
+</style>
+<rect width="366" height="544" style="stroke:none;fill:var(--paper)"/>
+<rect class="box" x="56" y="1" width="170" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="141" y="36">ExplorerViewModel</text>
+<rect class="box" x="69" y="133" width="144" height="66" rx="8"/>
+<text class="title" text-anchor="middle" x="141" y="172">ExplorePosition</text>
+<rect class="box" x="65" y="233" width="152" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="141" y="268">BoardViewModel</text>
+<rect class="box" x="79" y="345" width="124" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="141" y="380">PlayOnBoard</text>
+<rect class="box" x="94" y="477" width="94" height="66" rx="8"/>
+<text class="title" text-anchor="middle" x="141" y="516">Session</text>
+<g data-edge="1"><polyline class="call" points="141,60 141,124"/><polygon points="141,132 136,122 146,122"/><text><tspan x="52" y="91">Play a listed</tspan> <tspan x="52" y="111">move</tspan></text></g>
+<g data-edge="2"><polyline class="call" points="214,160 350,160 350,528 197,528"/><polygon points="189,528 199,523 199,533"/><text><tspan x="222" y="147">Play the move</tspan></text></g>
+<g data-edge="3"><polyline class="call" points="129,292 129,336"/><polygon points="129,344 124,334 134,334"/><text><tspan x="85" y="323">Undo</tspan></text></g>
+<g data-edge="4"><polyline class="call" points="129,404 129,468"/><polygon points="129,476 124,466 134,466"/><text><tspan x="32" y="435">Undo the last</tspan> <tspan x="32" y="455">move</tspan></text></g>
+<g data-edge="5"><polyline class="notice" points="153,476 153,412"/><polygon points="153,404 158,414 148,414"/><text><tspan x="161" y="445">positionChanged</tspan></text></g>
+<g data-edge="6"><polyline class="notice" points="153,344 153,300"/><polygon points="153,292 158,302 148,302"/><text><tspan x="161" y="323">positionChanged</tspan></text></g>
+<g data-edge="7"><polyline class="notice" points="189,504 326,504 326,184 222,184"/><polygon points="214,184 224,179 224,189"/><text><tspan x="197" y="491">positionChanged</tspan></text></g>
+</svg>

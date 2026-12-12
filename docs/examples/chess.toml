@@ -1,0 +1,28 @@
+width = 693
+numbered = true
+font = "Arial"
+regular = "fonts/arial.ttf"
+bold = "fonts/arialbd.ttf"
+title_px = 16
+label_px = 15
+wrap_px = 112
+
+[kinds]
+layer = "frame"
+group = "frame"
+component = "box"
+port = "elbow.transit"
+call = "solid"
+notification = "dashed"
+
+[light]
+paper = "#ffffff"
+fill = "#e5f4ef"
+ink = "#143e32"
+line = "#294e6d"
+
+[dark]
+paper = "#111923"
+fill = "#193c37"
+ink = "#e1fff2"
+line = "#a4d6ff"

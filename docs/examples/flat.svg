@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="sketch-flat" width="307" height="160" viewBox="0 0 307 160" role="img" aria-labelledby="sketch-flat-name">
+<title id="sketch-flat-name">A sends a request to B and B sends the result back.</title>
+<style>
+#sketch-flat {--paper:#ffffff;--fill:#e5f4ef;--ink:#143e32;--line:#294e6d}
+@media (prefers-color-scheme:dark) {#sketch-flat {--paper:#111923;--fill:#193c37;--ink:#e1fff2;--line:#a4d6ff}}
+#sketch-flat text {font:15px Arial,sans-serif;font-kerning:none;font-variant-ligatures:none;fill:var(--ink)}
+#sketch-flat .title {font-weight:700;font-size:16px}
+#sketch-flat rect, #sketch-flat path, #sketch-flat polyline {stroke:var(--line);stroke-width:2;fill:none}
+#sketch-flat .frame {stroke-dasharray:4 4}
+#sketch-flat .box, #sketch-flat .port {fill:var(--fill)}
+#sketch-flat .notice {stroke-dasharray:7 4}
+#sketch-flat polygon {fill:var(--line)}
+</style>
+<rect width="307" height="160" style="stroke:none;fill:var(--paper)"/>
+<rect class="frame" x="1" y="1" width="305" height="158" rx="8"/>
+<text class="title" text-anchor="start" x="16" y="26">Exchange</text>
+<rect class="box" x="17" y="41" width="94" height="102" rx="8"/>
+<text class="title" text-anchor="middle" x="64" y="98">A</text>
+<rect class="box" x="196" y="41" width="94" height="102" rx="8"/>
+<text class="title" text-anchor="middle" x="243" y="98">B</text>
+<g data-edge="1"><polyline class="call" points="112,84 187,84"/><polygon points="195,84 185,89 185,79"/><text><tspan x="120" y="71">2: request</tspan></text></g>
+<g data-edge="2"><polyline class="call" points="195,128 120,128"/><polygon points="112,128 122,123 122,133"/><text><tspan x="120" y="115">5: result</tspan></text></g>
+</svg>

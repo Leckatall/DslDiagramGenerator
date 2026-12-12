@@ -1,0 +1,3 @@
+source = job "Compile"
+output = artifact "CLI & SDK"
+source -> output "emit \"a<b\""

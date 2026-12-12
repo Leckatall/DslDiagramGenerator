@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="sketch-long" width="691" height="780" viewBox="0 0 691 780" role="img" aria-labelledby="sketch-long-name">
+<title id="sketch-long-name">Session announces a move. ExplorePosition asks ExplorerSession for statistics. The request and reply pass through OpeningExplorer to Data and back. The result reaches the view model and table.</title>
+<style>
+#sketch-long {--paper:#ffffff;--fill:#e5f4ef;--ink:#143e32;--line:#294e6d}
+@media (prefers-color-scheme:dark) {#sketch-long {--paper:#111923;--fill:#193c37;--ink:#e1fff2;--line:#a4d6ff}}
+#sketch-long text {font:15px Arial,sans-serif;font-kerning:none;font-variant-ligatures:none;fill:var(--ink)}
+#sketch-long .title {font-weight:700;font-size:16px}
+#sketch-long rect, #sketch-long path, #sketch-long polyline {stroke:var(--line);stroke-width:2;fill:none}
+#sketch-long .frame {stroke-dasharray:4 4}
+#sketch-long .box, #sketch-long .port {fill:var(--fill)}
+#sketch-long .notice {stroke-dasharray:7 4}
+#sketch-long polygon {fill:var(--line)}
+</style>
+<rect width="691" height="780" style="stroke:none;fill:var(--paper)"/>
+<rect class="frame" x="17" y="1" width="647" height="458" rx="8"/>
+<text class="title" text-anchor="start" x="32" y="26">App</text>
+<rect class="box" x="33" y="41" width="144" height="386" rx="8"/>
+<text class="title" text-anchor="middle" x="105" y="240">ExplorePosition</text>
+<rect class="frame" x="300" y="41" width="182" height="402" rx="8"/>
+<text class="title" text-anchor="start" x="315" y="66">Sessions</text>
+<rect class="box" x="316" y="81" width="150" height="98" rx="8"/>
+<text class="title" text-anchor="middle" x="391" y="136">Session</text>
+<rect class="box" x="316" y="197" width="150" height="230" rx="8"/>
+<text class="title" text-anchor="middle" x="391" y="318">ExplorerSession</text>
+<rect class="port" x="496" y="197" width="152" height="230" rx="8"/>
+<text class="title" text-anchor="middle" x="572" y="222">OpeningExplorer</text>
+<path class="divider" d="M495 236h154"/>
+<rect class="frame" x="1" y="533" width="208" height="246" rx="8"/>
+<text class="title" text-anchor="start" x="16" y="558">Presentation</text>
+<rect class="box" x="20" y="573" width="170" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="105" y="608">ExplorerViewModel</text>
+<rect class="box" x="17" y="705" width="176" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="105" y="740">ExplorerTableModel</text>
+<rect class="frame" x="454" y="533" width="236" height="114" rx="8"/>
+<text class="title" text-anchor="start" x="469" y="558">Data</text>
+<rect class="box" x="470" y="573" width="204" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="572" y="608">LichessExplorerService</text>
+<g data-edge="1"><polyline class="notice" points="315,164 186,164"/><polygon points="178,164 188,159 188,169"/><text><tspan x="186" y="111">1. Announces a</tspan> <tspan x="186" y="131">new position</tspan> <tspan x="186" y="151">change</tspan></text></g>
+<g data-edge="2"><polyline class="call" points="178,260 307,260"/><polygon points="315,260 305,265 305,255"/><text><tspan x="186" y="227">2. explore</tspan> <tspan x="186" y="247">(position)</tspan></text></g>
+<g data-edge="3"><polyline class="call" points="467,324 633,324 633,564"/><polygon points="633,572 628,562 638,562"/><text><tspan x="503" y="291">3. explore</tspan> <tspan x="503" y="311">(position)</tspan></text></g>
+<g data-edge="4"><polyline class="notice" points="609,572 609,340 475,340"/><polygon points="467,340 477,335 477,345"/><text><tspan x="526" y="491">4. explored</tspan> <tspan x="526" y="511">(position)</tspan></text></g>
+<g data-edge="5"><polyline class="notice" points="315,412 186,412"/><polygon points="178,412 188,407 188,417"/><text><tspan x="186" y="379">5. resultReady</tspan> <tspan x="186" y="399">(position)</tspan></text></g>
+<g data-edge="6"><polyline class="notice" points="162,428 162,564"/><polygon points="162,572 157,562 167,562"/><text><tspan x="66" y="491">6. Publishes</tspan> <tspan x="66" y="511">current result</tspan></text></g>
+<g data-edge="7"><polyline class="call" points="175,632 175,696"/><polygon points="175,704 170,694 180,694"/><text><tspan x="93" y="663">7. Updates</tspan> <tspan x="93" y="683">move table</tspan></text></g>
+</svg>

@@ -1,0 +1,25 @@
+width = 360
+numbered = false
+font = "Consolas"
+regular = "fonts/consola.ttf"
+bold = "fonts/consolab.ttf"
+title_px = 18
+label_px = 16
+wrap_px = 140
+
+[kinds]
+job = "box"
+artifact = "box"
+call = "solid"
+
+[light]
+paper = "#fffaf0"
+fill = "#ffebc2"
+ink = "#422306"
+line = "#83400a"
+
+[dark]
+paper = "#20172a"
+fill = "#432d52"
+ink = "#ffeecb"
+line = "#ffc275"

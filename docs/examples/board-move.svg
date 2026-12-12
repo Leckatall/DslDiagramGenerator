@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="sketch-board-move" width="316" height="456" viewBox="0 0 316 456" role="img" aria-labelledby="sketch-board-move-name">
+<title id="sketch-board-move-name">A board click reaches the session through the view model and PlayOnBoard. The position change travels back to rebuild the view.</title>
+<style>
+#sketch-board-move {--paper:#ffffff;--fill:#e5f4ef;--ink:#143e32;--line:#294e6d}
+@media (prefers-color-scheme:dark) {#sketch-board-move {--paper:#111923;--fill:#193c37;--ink:#e1fff2;--line:#a4d6ff}}
+#sketch-board-move text {font:15px Arial,sans-serif;font-kerning:none;font-variant-ligatures:none;fill:var(--ink)}
+#sketch-board-move .title {font-weight:700;font-size:16px}
+#sketch-board-move rect, #sketch-board-move path, #sketch-board-move polyline {stroke:var(--line);stroke-width:2;fill:none}
+#sketch-board-move .frame {stroke-dasharray:4 4}
+#sketch-board-move .box, #sketch-board-move .port {fill:var(--fill)}
+#sketch-board-move .notice {stroke-dasharray:7 4}
+#sketch-board-move polygon {fill:var(--line)}
+</style>
+<rect width="316" height="456" style="stroke:none;fill:var(--paper)"/>
+<rect class="box" x="70" y="1" width="176" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="158" y="36">BoardGraphicsView</text>
+<rect class="box" x="82" y="133" width="152" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="158" y="168">BoardViewModel</text>
+<rect class="box" x="96" y="265" width="124" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="158" y="300">PlayOnBoard</text>
+<rect class="box" x="111" y="397" width="94" height="58" rx="8"/>
+<text class="title" text-anchor="middle" x="158" y="432">Session</text>
+<g data-edge="1"><polyline class="notice" points="146,60 146,124"/><polygon points="146,132 141,122 151,122"/><text><tspan x="26" y="91">1. squareClicked</tspan> <tspan x="26" y="111">(e4)</tspan></text></g>
+<g data-edge="2"><polyline class="call" points="146,192 146,256"/><polygon points="146,264 141,254 151,254"/><text><tspan x="31" y="223">2. playMove(e2,</tspan> <tspan x="31" y="243">e4)</tspan></text></g>
+<g data-edge="3"><polyline class="call" points="146,324 146,388"/><polygon points="146,396 141,386 151,386"/><text><tspan x="57" y="355">3. playMove</tspan> <tspan x="57" y="375">(e2e4)</tspan></text></g>
+<g data-edge="4"><polyline class="notice" points="170,396 170,332"/><polygon points="170,324 175,334 165,334"/><text><tspan x="178" y="365">4. positionChanged</tspan></text></g>
+<g data-edge="5"><polyline class="notice" points="170,264 170,200"/><polygon points="170,192 175,202 165,202"/><text><tspan x="178" y="233">5. positionChanged</tspan></text></g>
+<g data-edge="6"><polyline class="notice" points="170,132 170,68"/><polygon points="170,60 175,70 165,70"/><text><tspan x="178" y="91">6. changed →</tspan> <tspan x="178" y="111">rebuild</tspan></text></g>
+</svg>

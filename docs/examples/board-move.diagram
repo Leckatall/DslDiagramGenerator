@@ -1,0 +1,11 @@
+view = component "BoardGraphicsView"
+vm = component "BoardViewModel"
+play = component "PlayOnBoard"
+session = component "Session"
+
+view -> vm "squareClicked(e4)" notification
+vm -> play "playMove(e2, e4)"
+play -> session "playMove(e2e4)"
+session -> play "positionChanged" notification
+play -> vm "positionChanged" notification
+vm -> view "changed → rebuild" notification
