@@ -1,10 +1,15 @@
-"""Layout: anchored rows, across sweeps, lanes and transit routes (spec C, E, F).
+"""Layout: anchored rows, across sweeps, lanes, bypasses and transit routes
+(spec C, E, F).
 
-Plain vertical stacks (only ordinary root leaves, no placements) are delegated
-to ``_stack``. Everything else is built here in five passes: rows and leg
-topology, provider measurement, widths and x, the y sweep, then lanes and
-routes. Coordinates are computed unshifted; ``_geometry.Draft`` validates,
-checks the width cap, normalises and paints for both paths.
+One pipeline lays out every diagram in five passes: rows and leg topology,
+provider measurement, widths and x, the y sweep, then lanes and routes.
+Legs are classified by their containing arrangement before measurement:
+``h`` between adjacent across slots, ``v`` between adjacent rows and ``b``
+bypassing rows between nonadjacent siblings of one ``down`` arrangement.
+A down frame's width is measured from the inside out about its alignment
+axis, so its lane labels and bypass channels reserve space before padding
+and ancestor placement. Coordinates are computed unshifted;
+``_geometry.Draft`` validates, checks the width cap, normalises and paints.
 """
 
 from __future__ import annotations
@@ -12,8 +17,8 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass, replace
 
-from . import metrics
-from ._geometry import Draft, Route, Run, merge
+from . import _stack, metrics
+from ._geometry import Blocked, Draft, Route, Run, merge
 from .model import (
     Code,
     Diagnostic,
@@ -51,12 +56,29 @@ def layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
 
 
 def _layout_once(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
-    """One complete layout with the given inputs; never retries."""
-    from . import _stack
+    """One complete layout of the given inputs, without width advice.
 
-    if _stack.supports(diagram):
-        return _stack.layout(diagram, config, fonts, providers)
-    return _Layout(diagram, config, fonts, providers).run()
+    Bypasses prefer the right channel. When the placed geometry blocks a
+    right bypass, lay out again from scratch with that bypass mirrored to
+    the left. Mirroring only grows, so the search is bounded and depends on
+    ordinals, never names. If no mirror helps, report the conflict of the
+    preferred construction."""
+    mirror: frozenset[int] = frozenset()
+    first: Blocked | None = None
+    while True:
+        attempt = _Layout(diagram, config, fonts, providers, mirror)
+        try:
+            return attempt.run()
+        except Blocked as err:
+            first = first or err
+            k = next((k for k in err.edges if k in attempt.right_bypasses), None)
+            if k is None:
+                raise first from None
+            mirror |= {k}
+        except DiagramError:
+            if first is None:
+                raise
+            raise first from None
 
 
 def _fail(code: Code, message: str, span: Span | None, related=(), fix: str = "") -> None:
@@ -79,18 +101,21 @@ class _Leg:
     src: str
     dst: str
     first: bool
-    kind: str = ""  # "h" across adjacent slots, "v" across adjacent rows
+    kind: str = ""  # "h" adjacent slots, "v" adjacent rows, "b" bypass in a down arrangement
     frame: tuple = ()
     gap: int = 0  # index of the upper or left slot of the crossed gap
     src_side: Side | None = None
     dst_side: Side | None = None
-    pos: int = 0  # track y for "h", lane x for "v"
-    label: str = ""  # "gap", "pocket", "left", "right" or "" when not owned
+    pos: int = 0  # track y for "h", lane x for "v" and "b"
+    label: str = ""  # "gap", "pocket", "left", "right", "lead" or "" when not owned
+    span: tuple[int, int] = (0, 0)  # source and target row indices of a bypass
+    depth: int = 0  # bypass lane index outward from the stack
 
 
 class _Layout:
-    def __init__(self, diagram: ResolvedDiagram, config, fonts, providers):
+    def __init__(self, diagram: ResolvedDiagram, config, fonts, providers, mirror=frozenset()):
         self.d, self.config, self.fonts, self.reg = diagram, config, fonts, providers
+        self.mirror = mirror  # bypass ordinals routed in the left channel
         self.el = {e.id: e for e in diagram.elements}
         self.path: dict[str, tuple[int, ...]] = {}
         self._paths(diagram.root)
@@ -98,10 +123,13 @@ class _Layout:
         self.Y: dict = {}
         self.W: dict = {}
         self.H: dict = {}
+        self.axis: dict = {}  # down frame key -> axis offset from its left
         self.measures: dict = {}
         self.plans: dict[str, SlotPlan] = {}
         self.titles: dict = {}
         self.gap_top: dict = {}
+        self.offset: dict[tuple[int, str], int] = {}  # (edge, element) -> bypass attachment
+        self.reserved: list[Rect] = []
 
     def _paths(self, frame: Frame) -> None:
         for i, child in enumerate(frame.children):
@@ -116,8 +144,10 @@ class _Layout:
         self._rows()
         self._topology()
         self._measure()
+        self._attachments()
         self._ownership()
-        self._width(self.d.root)
+        for item in self.d.root.children:
+            self._width(item)
         self._place_rows_x()
         self._place_rows_y()
         self._lanes()
@@ -168,6 +198,18 @@ class _Layout:
             stops = [m.source] + ([m.via] if m.via else []) + [m.target]
             for n, (a, b) in enumerate(itertools.pairwise(stops)):
                 self.legs.append(self._classify(_Leg(m, a, b, n == 0)))
+        groups: dict = {}
+        for leg in self.legs:
+            if leg.kind == "b":
+                groups.setdefault((leg.frame, leg.src_side), []).append(leg)
+        for legs in groups.values():
+            msgs = [l.msg for l in legs]
+            span = {l.msg.key: tuple(sorted(l.span)) for l in legs}
+            _stack._check_interleaving(msgs, span)
+            depth = _stack._depths(msgs, span)
+            for leg in legs:
+                leg.depth = depth[leg.msg.key]
+        self.right_bypasses = {l.msg.key for l in self.legs if l.kind == "b" and l.src_side is Side.EAST}
 
     def _classify(self, leg: _Leg) -> _Leg:
         p, q = self.path[leg.src], self.path[leg.dst]
@@ -179,6 +221,11 @@ class _Layout:
             i, j, across = self.row_of[p[0]], self.row_of[q[0]], False
         else:
             i, j, across = p[n], q[n], frame.direction is Direction.ACROSS
+        if abs(i - j) > 1 and not across and self._bypassable(leg, frame, p, q):
+            side = Side.WEST if leg.msg.key in self.mirror else Side.EAST
+            leg.kind, leg.frame, leg.gap, leg.span = "b", frame.key, min(i, j), (i, j)
+            leg.src_side = leg.dst_side = side
+            return leg
         if abs(i - j) != 1:
             _fail(Code.ROUTE, f"e{leg.msg.key}: no routing rule joins {leg.src!r} and {leg.dst!r}",
                   leg.msg.span, [Related(self.el[leg.dst].span, "unreachable endpoint")],
@@ -188,6 +235,16 @@ class _Layout:
         leg.src_side, leg.dst_side = sides if i < j else sides[::-1]
         leg.frame, leg.gap = frame.key, min(i, j)
         return leg
+
+    def _bypassable(self, leg: _Leg, frame: Frame, p: tuple, q: tuple) -> bool:
+        """Spec E: an exterior bypass joins two ordinary leaves that are
+        direct children of one down arrangement, each alone in its row."""
+        n = len(frame.key)
+        if len(p) != n + 1 or len(q) != n + 1 or leg.msg.via:
+            return False
+        if any(self.el[e].role is Role.TRANSIT for e in (leg.src, leg.dst)):
+            return False
+        return not frame.is_root or all(len(self.rows[self.row_of[x[0]]]) == 1 for x in (p, q))
 
     # -- measurement (D, H) -----------------------------------------------
 
@@ -221,6 +278,24 @@ class _Layout:
             req = MeasureRequest(f.title.display, f.span, title, SP, ())
             self.measures[f.key] = check_measure(name, call(name, self.reg[name], "measure", req, f.span), f.span)
 
+    def _attachments(self) -> None:
+        """Bypass attachment offsets on each box side, and the box heights
+        they need (spec E: reverse order on the lower box)."""
+        self.minh = {e.id: self.measures[e.id].min_height for e in self.d.elements}
+        ends: dict = {}
+        for leg in self.legs:
+            if leg.kind != "b":
+                continue
+            i, j = leg.span
+            h = self.labels[leg.msg.key].height
+            ends.setdefault((leg.src, leg.src_side), []).append((leg.msg.key, leg.depth, j > i, True, h))
+            ends.setdefault((leg.dst, leg.dst_side), []).append((leg.msg.key, leg.depth, i > j, False, h))
+        for (e, _side), found in ends.items():
+            offsets, last = _stack.attachments(found)
+            for k, offset in offsets.items():
+                self.offset[(k, e)] = offset
+            self.minh[e] = max(self.minh[e], last + SP.corner)
+
     def _ownership(self) -> None:
         """Assign each label to its first leg: gap, transit pocket or lane side."""
         for leg in self.legs:
@@ -232,7 +307,7 @@ class _Layout:
                 pocket = any(c.edge == k and c.pocket for c in m.corridors)
                 leg.label = "pocket" if pocket else "gap"
             else:
-                leg.label = "left"
+                leg.label = "lead" if leg.kind == "b" else "left"
         self.hgap: dict = {}
         self.vlabel: dict = {}
         for leg in self.legs:
@@ -240,7 +315,7 @@ class _Layout:
             if leg.kind == "h":
                 w = self.labels[leg.msg.key].width + SP.label_gap if leg.label == "gap" else SP.gap
                 self.hgap[gap] = max(self.hgap.get(gap, SP.gap), w)
-            else:
+            elif leg.kind == "v":
                 h = self.labels[leg.msg.key].height if leg.label else 0
                 self.vlabel[gap] = max(self.vlabel.get(gap, 0), h)
 
@@ -258,12 +333,54 @@ class _Layout:
             self.W[k] = m.min_width
             return m.min_width
         ws = [self._width(c) for c in item.children]
+        pad = m.padding
         if item.direction is Direction.ACROSS:
             inner = sum(ws) + sum(self.hgap.get((k, i), SP.gap) for i in range(len(ws) - 1))
-        else:
-            inner = max(ws)
-        self.W[k] = max(inner + m.padding.left + m.padding.right, m.min_width)
+            self.W[k] = max(inner + pad.left + pad.right, m.min_width)
+            return self.W[k]
+        left, right = self._extents(item)
+        self.W[k] = max(left + right + pad.left + pad.right, m.min_width)
+        content = self.W[k] - pad.left - pad.right
+        self.axis[k] = pad.left + left + (content - left - right) // 2
         return self.W[k]
+
+    def _extents(self, f: Frame) -> tuple[int, int]:
+        """Reach of a down frame's content left and right of its alignment
+        axis: children, lane labels and bypass channels. Places the subtree
+        provisionally about x = 0; final placement translates it."""
+        for c in f.children:
+            self._place_x(c, -self._half(c))
+        self._lanes_in(f)
+        lo, hi = self._content_x(f)
+        for leg in self.legs:
+            if leg.kind == "b" and leg.frame == f.key:
+                if leg.src_side is Side.EAST:
+                    hi = max(hi, leg.pos + SP.stroke // 2)
+                else:
+                    lo = min(lo, leg.pos - SP.stroke // 2)
+        return -lo, hi
+
+    def _half(self, item) -> int:
+        """Distance from a centred child's left edge to the axis."""
+        return (self.W[_key(item)] + 1) // 2
+
+    def _content_x(self, f: Frame) -> tuple[int, int]:
+        """Horizontal extent of a down arrangement's children and the
+        labels of its row-to-row lanes."""
+        keys = [_key(c) for c in f.children]
+        lo = min(self.X[k] for k in keys)
+        hi = max(self.X[k] + self.W[k] for k in keys)
+        for leg in self.legs:
+            if leg.kind == "v" and leg.frame == f.key and leg.label:
+                x0, x1 = self._label_x(leg)
+                lo, hi = min(lo, x0), max(hi, x1)
+        return lo, hi
+
+    def _label_x(self, leg: _Leg) -> tuple[int, int]:
+        w = self.labels[leg.msg.key].width
+        if leg.label == "right":
+            return leg.pos + SP.lane_text, leg.pos + SP.lane_text + w
+        return leg.pos - SP.lane_text - w, leg.pos - SP.lane_text
 
     def _place_x(self, item, left: int) -> None:
         k = _key(item)
@@ -277,9 +394,9 @@ class _Layout:
                 self._place_x(c, x)
                 x += self.W[_key(c)] + self.hgap.get((k, i), SP.gap)
         else:
-            twice = 2 * (left + pad.left) + self.W[k] - pad.left - pad.right
+            axis = left + self.axis[k]
             for c in item.children:
-                self._place_x(c, (twice - self.W[_key(c)]) // 2)
+                self._place_x(c, axis - self._half(c))
 
     def _shift_x(self, item, dx: int) -> None:
         self.X[_key(item)] += dx
@@ -331,8 +448,8 @@ class _Layout:
         m = self.measures[k]
         self.Y[k] = top
         if isinstance(item, Element):
-            self.H[k] = m.min_height
-            return top + m.min_height
+            self.H[k] = self.minh[k]
+            return top + self.minh[k]
         if item.direction is Direction.ACROSS:
             bottom = self._sweep(item, top + m.padding.top)
         else:
@@ -377,7 +494,7 @@ class _Layout:
         last: dict[str, int] = {}
 
         def close(e: str) -> int:
-            self.H[e] = max(self.measures[e].min_height, last.get(e, 0) + SP.corner - self.Y[e])
+            self.H[e] = max(self.minh[e], last.get(e, 0) + SP.corner - self.Y[e])
             return self.Y[e] + self.H[e]
 
         def advance(si: int, mi: int) -> None:
@@ -441,11 +558,21 @@ class _Layout:
     def _rect(self, k) -> Rect:
         return Rect(self.X[k], self.Y[k], self.W[k], self.H[k])
 
+    def _xspan(self, k) -> tuple[int, int]:
+        return self.X[k], self.X[k] + self.W[k]
+
     def _lanes(self) -> None:
+        for f in self.d.frames():
+            if f.direction is Direction.DOWN:
+                self._lanes_in(f)
+
+    def _lanes_in(self, f: Frame) -> None:
+        """Lane x for the row-to-row legs and bypasses of one down
+        arrangement. Uses x placement only."""
         groups: dict = {}
         for leg in self.legs:
-            if leg.kind == "v":
-                groups.setdefault((leg.frame, leg.gap, frozenset((leg.src, leg.dst))), []).append(leg)
+            if leg.kind == "v" and leg.frame == f.key:
+                groups.setdefault((leg.gap, frozenset((leg.src, leg.dst))), []).append(leg)
         for legs in groups.values():
             fixed = [l for l in legs if self._transit_of(l)]
             free = [l for l in legs if not self._transit_of(l)]
@@ -463,11 +590,14 @@ class _Layout:
                 self._check_lane(leg, fixed=True)
             if not free:
                 continue
-            if len(free) > 2:
-                _fail(Code.ROUTE, "more than two parallel lanes between one pair", free[2].msg.span)
             free.sort(key=lambda l: l.msg.key)
-            a, b = self._rect(free[0].src), self._rect(free[0].dst)
-            lo, hi = max(a.left, b.left) + SP.corner, min(a.right, b.right) - SP.corner
+            if len(free) > 2:
+                _fail(Code.ROUTE, f"e{free[2].msg.key} is a third message between the same adjacent rows; "
+                      "v1 supports two parallel lanes per pair", free[2].msg.span,
+                      [Related(l.msg.span, f"e{l.msg.key} here") for l in free[:2]],
+                      "Route the message through another node or remove it.")
+            (al, ar), (bl, br) = self._xspan(free[0].src), self._xspan(free[0].dst)
+            lo, hi = max(al, bl) + SP.corner, min(ar, br) - SP.corner
             span = SP.vertical_lane * (len(free) - 1)
             start = (lo + hi - span) // 2
             for n, leg in enumerate(free):
@@ -481,6 +611,27 @@ class _Layout:
                 if not lo <= leg.pos <= hi:
                     _fail(Code.ROUTE, f"e{leg.msg.key}: no lane clears the frame titles within the shared span",
                           leg.msg.span, fix="Widen the boxes or shorten the frame title.")
+        self._channels(f)
+
+    def _channels(self, f: Frame) -> None:
+        """Spec E: bypass lanes beyond the whole arrangement and its lane
+        labels, past each source label, nested outward by depth. The right
+        channel is preferred; mirrored bypasses use the left."""
+        legs = [l for l in self.legs if l.kind == "b" and l.frame == f.key]
+        if not legs:
+            return
+        lo, hi = self._content_x(f)
+        right, left = hi + SP.horizontal_lane, lo - SP.horizontal_lane
+        for leg in legs:
+            reach = self.labels[leg.msg.key].width + 2 * SP.lane_text
+            x0, x1 = self._xspan(leg.src)
+            if leg.src_side is Side.EAST:
+                right = max(right, x1 + reach)
+            else:
+                left = min(left, x0 - reach)
+        for leg in legs:
+            step = SP.vertical_lane * leg.depth
+            leg.pos = right + step if leg.src_side is Side.EAST else left - step
 
     def _transit_of(self, leg: _Leg) -> str | None:
         for e in (leg.src, leg.dst):
@@ -505,8 +656,8 @@ class _Layout:
 
     def _check_lane(self, leg: _Leg, fixed: bool) -> None:
         other = leg.dst if self.el[leg.src].role is Role.TRANSIT else leg.src
-        r = self._rect(other)
-        if not r.left + SP.corner <= leg.pos <= r.right - SP.corner or self._header_clear(leg):
+        x0, x1 = self._xspan(other)
+        if not x0 + SP.corner <= leg.pos <= x1 - SP.corner or self._header_clear(leg):
             _fail(Code.ROUTE, f"e{leg.msg.key}: transit lane x {leg.pos} does not reach {other!r} clear of corners "
                   "and frame titles", leg.msg.span, [Related(self.el[other].span, "endpoint")],
                   "Anchor the endpoint's item under the transit.")
@@ -530,6 +681,10 @@ class _Layout:
             return Rect(self.X[k] + self.W[k] + SP.lane_text, leg.pos - SP.lane_text - lab.height, lab.width, lab.height)
         if leg.label == "pocket":
             return Rect(self.X[leg.dst] + SP.pocket_end, leg.pos - SP.lane_text - lab.height, lab.width, lab.height)
+        if leg.label == "lead":
+            (x, y), _ = self._bypass_points(leg)[:2]
+            left = x + SP.lane_text if leg.src_side is Side.EAST else x - SP.lane_text - lab.width
+            return Rect(left, y - SP.lane_text - lab.height, lab.width, lab.height)
         top = self.gap_top[(leg.frame, leg.gap)] + SP.corner
         if leg.label == "right":
             return Rect(leg.pos + SP.lane_text, top, lab.width, lab.height)
@@ -596,20 +751,36 @@ class _Layout:
             pts: list[Point] = []
             runs = []
             for n, leg in enumerate(legs):
-                a, b = self._attach(leg, leg.src, leg.src_side), self._attach(leg, leg.dst, leg.dst_side)
-                runs.append(Run(leg.src, leg.dst, (a, b)))
-                pts += [a, b]
+                if leg.kind == "b":
+                    run = self._bypass_points(leg)
+                    if leg.frame == ():  # keep the page edge clear of the channel
+                        x = leg.pos if leg.src_side is Side.EAST else leg.pos - SP.horizontal_lane
+                        self.reserved.append(Rect(x, run[1][1], SP.horizontal_lane, 0))
+                else:
+                    run = (self._attach(leg, leg.src, leg.src_side), self._attach(leg, leg.dst, leg.dst_side))
+                runs.append(Run(leg.src, leg.dst, run))
+                pts += run
                 if n == 0 and m.via:
                     pts.extend(passages.get(m.key, ()))
             owner = next(l for l in legs if l.first)
             routes.append(Route(m, tuple(runs), merge(pts), self._label_rect(owner)))
         return routes
 
+    def _bypass_points(self, leg: _Leg) -> tuple[Point, ...]:
+        """Out from the source side, along the channel, in to the target."""
+        ends = []
+        for e in (leg.src, leg.dst):
+            x0, x1 = self._xspan(e)
+            ends.append((x1 if leg.src_side is Side.EAST else x0, self.Y[e] + self.offset[(leg.msg.key, e)]))
+        (xs, ys), (xt, yt) = ends
+        return ((xs, ys), (leg.pos, ys), (leg.pos, yt), (xt, yt))
+
     # -- scene --------------------------------------------------------------
 
     def _draft(self, routes: list[Route]) -> Draft:
         keys = [_key(f) for f in self.d.frames() if not f.is_root] + [e.id for e in self.d.elements]
-        return Draft(self.d, {k: self._rect(k) for k in keys}, self.titles, self.measures, self.labels, routes)
+        return Draft(self.d, {k: self._rect(k) for k in keys}, self.titles, self.measures, self.labels, routes,
+                     self.reserved)
 
     def _width_related(self) -> list[Related]:
         related = [Related(self.d.root.children[i].span, "item in a limiting row") for row in self.rows for i in row
