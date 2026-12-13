@@ -18,6 +18,7 @@ import itertools
 from dataclasses import dataclass, replace
 
 from . import _stack, metrics
+from ._advice import advise
 from ._geometry import Blocked, Draft, Route, Run, merge
 from .model import (
     Code,
@@ -52,7 +53,16 @@ NONE_MEASURE = Measure(0, 0)
 
 
 def layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
-    return _layout_once(diagram, config, fonts, providers)
+    """Lay out ``diagram``. A ``WIDTH`` failure gains verified ``wrap_px``
+    advice when a trial layout fits; trials use ``_layout_once`` and never
+    advise again."""
+    try:
+        return _layout_once(diagram, config, fonts, providers)
+    except DiagramError as error:
+        if not any(d.code is Code.WIDTH for d in error.diagnostics):
+            raise
+        advised = advise(error, diagram, config, fonts, providers, _layout_once)
+        raise advised from advised.__cause__
 
 
 def _layout_once(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
@@ -95,6 +105,23 @@ def _first_leaf(item: Element | Frame) -> Element:
     return item
 
 
+def _union(*groups) -> tuple[Related, ...]:
+    return tuple(dict.fromkeys(r for g in groups for r in g))
+
+
+def _bounds(items) -> tuple[int, int, tuple, tuple]:
+    """Horizontal reach of ``(left, right, causes)`` items, with the causes of
+    the items that set each end."""
+    lo = min(a for a, _, _ in items)
+    hi = max(b for _, b, _ in items)
+    return (lo, hi, _union(*(c for a, _, c in items if a == lo)),
+            _union(*(c for _, b, c in items if b == hi)))
+
+
+def _cite(text, why: str) -> tuple[Related, ...]:
+    return (Related(text.span, why),)
+
+
 @dataclass
 class _Leg:
     msg: Message
@@ -124,6 +151,8 @@ class _Layout:
         self.W: dict = {}
         self.H: dict = {}
         self.axis: dict = {}  # down frame key -> axis offset from its left
+        self.why: dict = {}  # item key -> source spans that set its width
+        self.channel_why: dict[int, tuple] = {}  # bypass edge -> spans that set its lane
         self.measures: dict = {}
         self.plans: dict[str, SlotPlan] = {}
         self.titles: dict = {}
@@ -151,7 +180,7 @@ class _Layout:
         self._place_rows_x()
         self._place_rows_y()
         self._lanes()
-        return self._draft(self._routes()).scene(self.config, self.reg, self._width_related)
+        return self._draft(self._routes()).scene(self.config, self.reg, self._limits)
 
     # -- rows (C.2, C.3) --------------------------------------------------
 
@@ -309,12 +338,20 @@ class _Layout:
             else:
                 leg.label = "lead" if leg.kind == "b" else "left"
         self.hgap: dict = {}
+        self.hgap_why: dict = {}  # gap -> labels at its width
         self.vlabel: dict = {}
         for leg in self.legs:
             gap = (leg.frame, leg.gap)
             if leg.kind == "h":
-                w = self.labels[leg.msg.key].width + SP.label_gap if leg.label == "gap" else SP.gap
-                self.hgap[gap] = max(self.hgap.get(gap, SP.gap), w)
+                if leg.label != "gap":
+                    self.hgap.setdefault(gap, SP.gap)
+                    continue
+                w, was = self.labels[leg.msg.key].width + SP.label_gap, self.hgap.get(gap, SP.gap)
+                cite = _cite(leg.msg.label, "limiting label")
+                if w > was:
+                    self.hgap[gap], self.hgap_why[gap] = w, cite
+                elif w == was:
+                    self.hgap_why[gap] = _union(self.hgap_why.get(gap, ()), cite)
             elif leg.kind == "v":
                 h = self.labels[leg.msg.key].height if leg.label else 0
                 self.vlabel[gap] = max(self.vlabel.get(gap, 0), h)
@@ -331,50 +368,61 @@ class _Layout:
         m = self.measures[k]
         if isinstance(item, Element):
             self.W[k] = m.min_width
+            # the title limits only a box its text widens past the provider minimum
+            titled = self.titles[k].width + SP.box_padding >= m.min_width - 1
+            self.why[k] = _cite(item.title, "limiting box title") if titled else _cite(item, "box at minimum width")
             return m.min_width
         ws = [self._width(c) for c in item.children]
         pad = m.padding
         if item.direction is Direction.ACROSS:
             inner = sum(ws) + sum(self.hgap.get((k, i), SP.gap) for i in range(len(ws) - 1))
-            self.W[k] = max(inner + pad.left + pad.right, m.min_width)
+            why = _union(*(self.why[_key(c)] for c in item.children),
+                         *(self.hgap_why.get((k, i), ()) for i in range(len(ws) - 1)))
+            self._set_width(item, inner + pad.left + pad.right, why)
             return self.W[k]
-        left, right = self._extents(item)
-        self.W[k] = max(left + right + pad.left + pad.right, m.min_width)
+        left, right, lwhy, rwhy = self._extents(item)
+        self._set_width(item, left + right + pad.left + pad.right, _union(lwhy, rwhy))
         content = self.W[k] - pad.left - pad.right
         self.axis[k] = pad.left + left + (content - left - right) // 2
         return self.W[k]
 
-    def _extents(self, f: Frame) -> tuple[int, int]:
+    def _set_width(self, f: Frame, need: int, why: tuple) -> None:
+        """A frame is as wide as its content needs or its title header,
+        whichever is wider; record which set it."""
+        least = self.measures[f.key].min_width
+        self.W[f.key] = max(need, least)
+        title = _cite(f.title, "limiting frame title") if f.title else ()
+        self.why[f.key] = title if least > need else _union(why, title) if least == need else why
+
+    def _extents(self, f: Frame) -> tuple[int, int, tuple, tuple]:
         """Reach of a down frame's content left and right of its alignment
-        axis: children, lane labels and bypass channels. Places the subtree
-        provisionally about x = 0; final placement translates it."""
+        axis, and the spans that set each: children, lane labels and bypass
+        channels with their stroke. Places the subtree provisionally about
+        x = 0; final placement translates it."""
         for c in f.children:
             self._place_x(c, -self._half(c))
         self._lanes_in(f)
-        lo, hi = self._content_x(f)
-        for leg in self.legs:
-            if leg.kind == "b" and leg.frame == f.key:
-                if leg.src_side is Side.EAST:
-                    hi = max(hi, leg.pos + SP.stroke // 2)
-                else:
-                    lo = min(lo, leg.pos - SP.stroke // 2)
-        return -lo, hi
+        lo, hi, lwhy, rwhy = _bounds(self._reach(f))
+        return -lo, hi, lwhy, rwhy
+
+    def _reach(self, f: Frame) -> list[tuple[int, int, tuple]]:
+        """Everything a down arrangement places beside its axis."""
+        half = SP.stroke // 2
+        return self._content(f) + [(l.pos - half, l.pos + half, self.channel_why[l.msg.key]) for l in self.legs
+                                   if l.kind == "b" and l.frame == f.key]
 
     def _half(self, item) -> int:
         """Distance from a centred child's left edge to the axis."""
         return (self.W[_key(item)] + 1) // 2
 
-    def _content_x(self, f: Frame) -> tuple[int, int]:
-        """Horizontal extent of a down arrangement's children and the
-        labels of its row-to-row lanes."""
-        keys = [_key(c) for c in f.children]
-        lo = min(self.X[k] for k in keys)
-        hi = max(self.X[k] + self.W[k] for k in keys)
+    def _content(self, f: Frame) -> list[tuple[int, int, tuple]]:
+        """A down arrangement's children and the labels of its row-to-row
+        lanes, as ``(left, right, causes)``."""
+        items = [(*self._xspan(_key(c)), self.why[_key(c)]) for c in f.children]
         for leg in self.legs:
             if leg.kind == "v" and leg.frame == f.key and leg.label:
-                x0, x1 = self._label_x(leg)
-                lo, hi = min(lo, x0), max(hi, x1)
-        return lo, hi
+                items.append((*self._label_x(leg), _cite(leg.msg.label, "limiting label")))
+        return items
 
     def _label_x(self, leg: _Leg) -> tuple[int, int]:
         w = self.labels[leg.msg.key].width
@@ -620,18 +668,24 @@ class _Layout:
         legs = [l for l in self.legs if l.kind == "b" and l.frame == f.key]
         if not legs:
             return
-        lo, hi = self._content_x(f)
+        lo, hi, lwhy, rwhy = _bounds(self._content(f))
         right, left = hi + SP.horizontal_lane, lo - SP.horizontal_lane
         for leg in legs:
             reach = self.labels[leg.msg.key].width + 2 * SP.lane_text
             x0, x1 = self._xspan(leg.src)
+            cite = _union(self.why[leg.src], _cite(leg.msg.label, "limiting label"))
             if leg.src_side is Side.EAST:
-                right = max(right, x1 + reach)
-            else:
-                left = min(left, x0 - reach)
+                if x1 + reach >= right:
+                    rwhy = cite if x1 + reach > right else _union(rwhy, cite)
+                    right = x1 + reach
+            elif x0 - reach <= left:
+                lwhy = cite if x0 - reach < left else _union(lwhy, cite)
+                left = x0 - reach
         for leg in legs:
             step = SP.vertical_lane * leg.depth
-            leg.pos = right + step if leg.src_side is Side.EAST else left - step
+            east = leg.src_side is Side.EAST
+            leg.pos = right + step if east else left - step
+            self.channel_why[leg.msg.key] = _union(rwhy if east else lwhy, _cite(leg.msg, "bypass"))
 
     def _transit_of(self, leg: _Leg) -> str | None:
         for e in (leg.src, leg.dst):
@@ -755,9 +809,8 @@ class _Layout:
             for n, leg in enumerate(legs):
                 if leg.kind == "b":
                     run = self._bypass_points(leg)
-                    if leg.frame == ():  # keep the page edge clear of the channel
-                        x = leg.pos if leg.src_side is Side.EAST else leg.pos - SP.horizontal_lane
-                        self.reserved.append(Rect(x, run[1][1], SP.horizontal_lane, 0))
+                    # the channel's stroke counts toward the bounds; nothing beyond it
+                    self.reserved.append(Rect(leg.pos - SP.stroke // 2, run[1][1], SP.stroke, 0))
                 else:
                     run = (self._attach(leg, leg.src, leg.src_side), self._attach(leg, leg.dst, leg.dst_side))
                 runs.append(Run(leg.src, leg.dst, run))
@@ -784,8 +837,26 @@ class _Layout:
         return Draft(self.d, {k: self._rect(k) for k in keys}, self.titles, self.measures, self.labels, routes,
                      self.reserved)
 
-    def _width_related(self) -> list[Related]:
-        related = [Related(self.d.root.children[i].span, "item in a limiting row") for row in self.rows for i in row
-                   if len(row) > 1 or i == 0]
-        related += [Related(l.msg.label.span, "label corridor") for l in self.legs if l.label == "gap"]
-        return related
+    def _limits(self) -> list[Related]:
+        """The source spans that set the placed drawing's left and right
+        ends: titles, labels and channels measured inside each root item,
+        plus the anchors that offset the items reaching opposite ends."""
+        children = self.d.root.children
+        _, _, left, right = _bounds(self._reach(self.d.root))
+        items = [(*self._xspan(_key(c)), (i,)) for i, c in enumerate(children)]
+        _, _, first, last = _bounds(items)
+        offsets: list[tuple] = []
+        if set(first) != set(last) or len(first) > 1:
+            # Anchored items at the ends sit where their anchors' centres put
+            # them, so whatever spaces those anchors also sets the width.
+            todo, seen = [*first, *last], set()
+            while todo:
+                i = todo.pop()
+                if i in seen or i not in self.anchor:
+                    continue
+                seen.add(i)
+                p, anchor = self.anchor[i]
+                host = self.path[anchor][0]
+                offsets += [_cite(p, "anchor"), self.why[_key(children[host])]]
+                todo.append(host)
+        return list(_union(left, right, *offsets))
