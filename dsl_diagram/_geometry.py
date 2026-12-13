@@ -345,8 +345,9 @@ def check_width(d: ResolvedDiagram, config: ProjectConfig, width: int,
     span = (Span(first.source, first.line, first.column, first.line, first.column + 1) if first
             else Span(d.source, 1, 1, 1, 2))
     raise DiagramError(Diagnostic(
-        Code.WIDTH, f"requested width {cap}{origin} is below the minimum {width}", Stage.LAYOUT,
-        span, tuple(cited), f"Increase the width to {width} or shorten the limiting text.", option))
+        Code.WIDTH, f"requested width {cap}{origin} is {width - cap} px short: "
+        f"this arrangement measures {width} px", Stage.LAYOUT,
+        span, tuple(cited), f"Increase the width to {width}, or shorten or rewrap the cited text.", option))
 
 
 def move(c: Command, dx: int, dy: int) -> Command:
