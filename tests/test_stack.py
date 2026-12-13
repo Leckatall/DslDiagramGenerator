@@ -225,11 +225,12 @@ class GroupedBypassTests(unittest.TestCase):
         self.assertIn(12, [r.span.line for r in diagnostic.related])
 
     def test_bypass_ignores_element_names(self):
-        renamed = SHARED + SHARED_MESSAGES
+        original = nest(SHARED, 1) + SHARED_MESSAGES
+        renamed = original
         for name in ("explorer", "explore", "vm", "play", "session"):
             renamed = renamed.replace(f"{name} ", f"z{name} ")
-        a = render(parse(nest(SHARED + SHARED_MESSAGES, 1)))
-        b = render(parse(nest(renamed, 1)))
+        a = render(parse(original))
+        b = render(parse(renamed))
         self.assertEqual([e.points for e in a.edges], [e.points for e in b.edges])
 
 
