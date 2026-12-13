@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import cached_property
 
 from .model import (
     Code,
@@ -172,12 +173,16 @@ class Route:
     points: tuple[Point, ...]
     label: Rect
 
+    @cached_property
+    def painted(self) -> list[Rect]:
+        """The same stroke and head bounds drive collision checks and page size."""
+        return ink(self.points)
+
 
 @dataclass
 class Draft:
     """Unshifted geometry. ``rects``, ``titles`` and ``measures`` are keyed
-    by element ID and non-root frame key. ``reserved`` lists spaces a route
-    construction keeps clear that count toward the bounds."""
+    by element ID and non-root frame key."""
 
     diagram: ResolvedDiagram
     rects: dict
@@ -185,7 +190,6 @@ class Draft:
     measures: dict[object, Measure]
     labels: dict[int, TextBlock]
     routes: list[Route]
-    reserved: list[Rect] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.frames: list[Frame] = [f for f in self.diagram.frames() if not f.is_root]
@@ -212,21 +216,19 @@ class Draft:
             for (a, first), (b, second) in itertools.combinations(children, 2):
                 if first.overlaps(second):
                     fail(Code.ROUTE, "Sibling items overlap", b.span, [Related(a.span, "other item")])
-        painted = {r.msg.key: ink(r.points) for r in self.routes}
         for route in self.routes:
             m = route.msg
-            parts = painted[m.key]
-            self._check_frames(route, parts)
+            self._check_frames(route)
             self._check_label(route, leaves)
             own = {m.source, m.target, m.via}
             for e, r in leaves.items():
-                if e not in own and any(seg.overlaps(r) for seg in parts):
+                if e not in own and any(seg.overlaps(r) for seg in route.painted):
                     fail(Code.ROUTE, f"e{m.key}: path enters unrelated box {e!r}", m.span,
                          [Related(self.diagram.element(e).span, "obstruction")], edges=(m.key,))
             for other in self.routes:
                 m2 = other.msg
                 pair = (m.key, m2.key) if m2.key != m.key else (m.key,)
-                if any(route.label.overlaps(seg) for seg in painted[m2.key]):
+                if any(route.label.overlaps(seg) for seg in other.painted):
                     fail(Code.ROUTE, f"e{m.key}: label touches the path of e{m2.key}", m.span,
                          [Related(m2.span, "other message")], edges=pair)
                 if m2.key <= m.key:
@@ -234,18 +236,18 @@ class Draft:
                 if route.label.overlaps(other.label):
                     fail(Code.ROUTE, f"e{m.key}: label overlaps the label of e{m2.key}", m.span,
                          [Related(m2.span, "other message")], edges=pair)
-                if any(a.overlaps(b) for a in parts for b in painted[m2.key]):
+                if any(a.overlaps(b) for a in route.painted for b in other.painted):
                     fail(Code.ROUTE, f"e{m.key}: path crosses or touches e{m2.key}", m.span,
                          [Related(m2.span, "other message")], edges=pair)
 
-    def _check_frames(self, route: Route, parts: list[Rect]) -> None:
+    def _check_frames(self, route: Route) -> None:
         """Spec F: each run crosses a frame border only to leave an ancestor of
         its source or enter an ancestor of its target, once and transversely,
         and never touches an unrelated frame or any frame title."""
         m = route.msg
         for f in self.frames:
             r, title = self.rects[f.key], f.title.display
-            head = parts[-1]
+            head = route.painted[-1]
             if grow(r, CLEAR).overlaps(head) and not grow(r, -CLEAR).contains(head):
                 fail(Code.ROUTE, f"e{m.key}: arrowhead touches frame {title!r}", m.span,
                      [Related(f.span, "frame")], edges=(m.key,))
@@ -255,7 +257,8 @@ class Draft:
                 if n == (leaves != enters):
                     continue
                 if not leaves and not enters:
-                    fail(Code.ROUTE, f"e{m.key}: path crosses unrelated frame {title!r}", m.span,
+                    contact = "touches" if n is None else "crosses"
+                    fail(Code.ROUTE, f"e{m.key}: path {contact} unrelated frame {title!r}", m.span,
                          [Related(f.span, "obstruction")],
                          "Move the endpoints so a supported route avoids the frame, or regroup the elements.",
                          edges=(m.key,))
@@ -265,7 +268,7 @@ class Draft:
                 fail(Code.ROUTE, f"e{m.key}: path {why} the border of frame {title!r} and {rule}", m.span,
                      [Related(f.span, "frame")], edges=(m.key,))
             for p in self.protected(f):
-                if any(seg.overlaps(p) for seg in parts):
+                if any(seg.overlaps(p) for seg in route.painted):
                     fail(Code.ROUTE, f"e{m.key}: path touches the title of frame {title!r}", m.span,
                          [Related(f.span, "frame title")], "Widen the boxes or shorten the frame title.",
                          edges=(m.key,))
@@ -301,13 +304,14 @@ class Draft:
         """Validate, check the width cap, translate to the origin and paint."""
         self.validate()
         d = self.diagram
-        rects = [self.rects[f.key] for f in self.frames] + [self.rects[e.id] for e in d.elements]
-        rects += [r.label for r in self.routes] + self.reserved
-        points = [p for r in self.routes for p in (*r.points, *arrow(r.points)[1])]
-        min_x = min([r.left for r in rects] + [x for x, _ in points])
-        min_y = min([r.top for r in rects] + [y for _, y in points])
-        width = max([r.right for r in rects] + [x for x, _ in points]) - min_x
-        height = max([r.bottom for r in rects] + [y for _, y in points]) - min_y
+        rects = list(self.rects.values())
+        for route in self.routes:
+            rects.append(route.label)
+            rects.extend(route.painted)
+        min_x = min(r.left for r in rects)
+        min_y = min(r.top for r in rects)
+        width = max(r.right for r in rects) - min_x
+        height = max(r.bottom for r in rects) - min_y
         check_width(d, config, width, related)
         dx, dy = -min_x, -min_y
 

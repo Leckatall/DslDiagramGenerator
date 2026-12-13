@@ -158,7 +158,6 @@ class _Layout:
         self.titles: dict = {}
         self.gap_top: dict = {}
         self.offset: dict[tuple[int, str], int] = {}  # (edge, element) -> bypass attachment
-        self.reserved: list[Rect] = []
 
     def _paths(self, frame: Frame) -> None:
         for i, child in enumerate(frame.children):
@@ -809,8 +808,6 @@ class _Layout:
             for n, leg in enumerate(legs):
                 if leg.kind == "b":
                     run = self._bypass_points(leg)
-                    # the channel's stroke counts toward the bounds; nothing beyond it
-                    self.reserved.append(Rect(leg.pos - SP.stroke // 2, run[1][1], SP.stroke, 0))
                 else:
                     run = (self._attach(leg, leg.src, leg.src_side), self._attach(leg, leg.dst, leg.dst_side))
                 runs.append(Run(leg.src, leg.dst, run))
@@ -834,8 +831,7 @@ class _Layout:
 
     def _draft(self, routes: list[Route]) -> Draft:
         keys = [_key(f) for f in self.d.frames() if not f.is_root] + [e.id for e in self.d.elements]
-        return Draft(self.d, {k: self._rect(k) for k in keys}, self.titles, self.measures, self.labels, routes,
-                     self.reserved)
+        return Draft(self.d, {k: self._rect(k) for k in keys}, self.titles, self.measures, self.labels, routes)
 
     def _limits(self) -> list[Related]:
         """The source spans that set the placed drawing's left and right

@@ -4,6 +4,7 @@ import re
 import unittest
 
 import test_frame_safety as fs
+import test_layout as base
 
 from dsl_diagram.model import Code, DiagramError
 
@@ -59,6 +60,12 @@ class CompositionTests(unittest.TestCase):
         fs.check(self, d, scene)
         centre = lambda k: 2 * scene.node(k).rect.left + scene.node(k).rect.width
         self.assertEqual(centre("a"), centre("top"))
+
+    def test_valid_mirror_at_a_narrow_cap_reports_width(self):
+        _, scene = fs.build(MIRROR)
+        with self.assertRaises(DiagramError) as caught:
+            fs.build(MIRROR, base.config(scene.width - 1))
+        self.assertEqual(caught.exception.diagnostics[0].code, Code.WIDTH)
 
     def test_repeatable_and_rename_invariant(self):
         text = wrapped(1)
