@@ -184,7 +184,7 @@ There are gaps worth testing in an extension.
   Test repeatability separately by comparing identical requests.
 * A `SlotPlan` can carry `equalities` and `min_separation`. The current
   layout does not solve them. Check the actual slot offsets yourself.
-* [Passage selection](../../dsl_diagram/layout.py#L769-L799) uses the first
+* [Passage selection](../../dsl_diagram/layout.py#L770-L799) uses the first
   candidate's points. The core places the label. A returned rectangle
   must match the reserved pocket.
   A conflict's requested extra space goes into the diagnostic. There is

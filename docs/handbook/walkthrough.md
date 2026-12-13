@@ -138,8 +138,9 @@ the effect on e3 alone, whose bend moves from (634, 306) to (633, 326).
 *The generated scenes measure 692 × 755 and 691 × 775 px with the reference
 fonts. The [design sketches](../examples/README.md#inputs-and-observed-results)
 measure 692 × 760 and 691 × 780 px. Use the generated scenes for coordinate
-comparisons. The test checks the extra line and increase in height without
-fixing either height to an exact value.*
+comparisons. For the longer message the [test](../../tests/test_examples.py#L139-L143)
+checks that e1 takes three lines and the drawing grows taller. The exact
+height of 775 px here is a measurement.*
 
 ## Keep the original words
 
@@ -149,6 +150,9 @@ reports a shortfall of 1 px. Follow the related location at
 `wrap_px = 105` in a copy of [chess.toml](../examples/chess.toml#L8).
 With the same cap, the result is **683 × 775**. Only e1 rewraps.
 The total across the seven labels rises from 14 lines to 15.
+The [reference test](../../tests/test_examples.py#L120-L138) checks exact
+dimensions for both the original (692 × 755) and this suggested setting
+(683 × 775).
 
 How does the renderer know the change fits? On `WIDTH` the
 [advice search](../../dsl_diagram/_advice.py#L77-L129) tries up to eight

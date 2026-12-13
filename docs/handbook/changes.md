@@ -34,6 +34,7 @@ use the environment variable or the examples font directory. That
 difference can explain three skipped checks. The tests use this variable
 for their fixtures. A real render still reads the paths in its TOML.
 
+The reference run at `6cf84d8` passed all 257 tests without skips.
 The separate command `python docs/examples/check.py` checks the
 [hand-drawn studies](../examples/check.py#L1-L14). Use
 `test_examples.py` to exercise the renderer.
@@ -41,7 +42,7 @@ The separate command `python docs/examples/check.py` checks the
 ## Find the first wrong value
 
 For a quick inspection without installing fonts, the layout tests
-provide [a small in-memory profile](../../tests/test_layout.py#L30-L55).
+provide [a small in-memory profile](../../tests/test_layout.py#L31-L56).
 Run this from the repository root in a Python session.
 
 ```python

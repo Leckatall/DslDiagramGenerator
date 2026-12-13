@@ -83,7 +83,7 @@ arrow tips differ.
 | Source of geometry | Scene size | e3 tip |
 | --- | --- | --- |
 | [Measured sketch in section J](../spec.md#j-trace-one-edge) and [the gallery](../examples/opening.svg) | 692 × 760 | (634, 552) |
-| [Layout test fixture](../../tests/test_layout.py#L30-L55) with `config(693, True)` | 692 × 752 | (634, 544) |
+| [Layout test fixture](../../tests/test_layout.py#L31-L56) with `config(693, True)` | 692 × 752 | (634, 544) |
 | [Reference font render](walkthrough.md#find-the-bend) | 692 × 755 | (634, 547) |
 
 The layout fixture copies advance widths and sets vertical face metrics

@@ -8,7 +8,7 @@ lane. A vertical jump over another row may need a bypass.
 
 The chess examples use the [reference fonts](../examples/metrics.json) and
 [chess configuration](../examples/chess.toml). As in [the example
-tests](../../tests/test_examples.py#L56-L64), Shared and Pair have
+tests](../../tests/test_examples.py#L57-L64), Shared and Pair have
 numbering off. Opening Explorer has numbering on.
 Coordinates are in CSS pixels, measured rightwards and downwards. The
 [spacing record](../../dsl_diagram/model.py#L653-L676) gives the constants.
@@ -41,7 +41,10 @@ retries with that bypass on the left. To block both sides, insert
 `w -> b "in"` after the messages. Expect `ROUTE` even on a wide page.
 
 The [composition tests](../../tests/test_composition.py) cover both
-versions. The retry mirrors implicated bypasses in message order.
+versions. If the left route works but exceeds the cap by a pixel,
+the [narrow case](../../tests/test_composition.py#L64-L68) gives `WIDTH`.
+
+The retry mirrors implicated bypasses in message order.
 It cannot detour between separate stacks, skip a horizontal slot or
 untangle [interleaving spans](../examples/errors.md#layout-and-source-maps).
 
@@ -84,7 +87,7 @@ allow room for both bypass leads. Take the largest of these values.
 | e2 from the right of `explore` | 182 + 96 + 16 = 294 |
 | e7 from the right of `session` | 157 + 113 + 16 = 286 |
 
-So e7 runs at x = 294 and e2 at 318. The outer stroke reaches x = 319,
+So e7 runs at x = 294 and e2 at 318. The [outer stroke](../../tests/test_stack.py#L190-L196) reaches x = 319,
 giving **319 × 544**. At ExplorePosition e2 leaves
 above e7. At Session e2 arrives below e7. Reversing the order lets
 the two routes nest. Boxes can grow taller to fit these attachments.
@@ -108,7 +111,7 @@ invisible root the comparison uses row numbers.
 A horizontal leg must span exactly one slot boundary. Its endpoint
 must be a direct leaf or a member of a down frame containing only
 leaves. A deeper endpoint can fail during
-[the vertical sweep](../../dsl_diagram/layout.py#L512-L533).
+[the vertical sweep](../../dsl_diagram/layout.py#L512-L534).
 
 ### Reserve width from the inside out
 
@@ -131,7 +134,7 @@ the container's padding and minimum width.
 ### Place the horizontal lines
 
 A **track** is the y coordinate of a horizontal leg. The
-[sweep](../../dsl_diagram/layout.py#L534-L597) visits legs by the later
+[sweep](../../dsl_diagram/layout.py#L535-L597) visits legs by the later
 stack member they need, breaking ties by message key. A aligns with
 its sole stacked neighbour B. Both start at y = 82.
 
