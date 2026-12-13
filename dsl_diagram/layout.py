@@ -45,7 +45,7 @@ from .model import (
     Span,
     Stage,
 )
-from .providers import call, check_measure, check_route, plugin_error
+from .providers import call, check_measure, check_passage, check_route, plugin_error
 
 SP = Spacing()
 NONE_MEASURE = Measure(0, 0)
@@ -75,8 +75,8 @@ def _layout_once(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
             if k is None:
                 raise first from None
             mirror |= {k}
-        except DiagramError:
-            if first is None:
+        except DiagramError as error:
+            if first is None or error.diagnostics[0].code != Code.ROUTE:
                 raise
             raise first from None
 
@@ -723,6 +723,8 @@ class _Layout:
                         if edge not in got or not got[edge].candidates:
                             raise DiagramError(plugin_error(t.provider, "route", first.span,
                                                             f"no passage candidate for e{edge}", element=t.id))
+                        check_passage(t.provider, edge, got[edge].candidates[0], req, self.plans[t.id],
+                                      self.d.messages[edge - 1].span)
             except DiagramError as err:
                 d = err.diagnostics[0]
                 if d.code is not Code.PLUGIN:

@@ -202,19 +202,31 @@ class Draft:
 
     def validate(self) -> None:
         leaves = {e.id: self.rects[e.id] for e in self.diagram.elements}
+        for frame in self.diagram.frames():
+            children = [(c, self.rects[c.key if isinstance(c, Frame) else c.id]) for c in frame.children]
+            if not frame.is_root:
+                for child, rect in children:
+                    if not self.rects[frame.key].contains(rect):
+                        fail(Code.ROUTE, "Item extends outside its frame", child.span,
+                             [Related(frame.span, "containing frame")])
+            for (a, first), (b, second) in itertools.combinations(children, 2):
+                if first.overlaps(second):
+                    fail(Code.ROUTE, "Sibling items overlap", b.span, [Related(a.span, "other item")])
+        painted = {r.msg.key: ink(r.points) for r in self.routes}
         for route in self.routes:
-            self._check_frames(route)
-            self._check_label(route, leaves)
             m = route.msg
+            parts = painted[m.key]
+            self._check_frames(route, parts)
+            self._check_label(route, leaves)
             own = {m.source, m.target, m.via}
             for e, r in leaves.items():
-                if e not in own and any(seg.overlaps(r) for seg in ink(route.points)):
+                if e not in own and any(seg.overlaps(r) for seg in parts):
                     fail(Code.ROUTE, f"e{m.key}: path enters unrelated box {e!r}", m.span,
                          [Related(self.diagram.element(e).span, "obstruction")], edges=(m.key,))
             for other in self.routes:
                 m2 = other.msg
                 pair = (m.key, m2.key) if m2.key != m.key else (m.key,)
-                if any(route.label.overlaps(seg) for seg in ink(other.points)):
+                if any(route.label.overlaps(seg) for seg in painted[m2.key]):
                     fail(Code.ROUTE, f"e{m.key}: label touches the path of e{m2.key}", m.span,
                          [Related(m2.span, "other message")], edges=pair)
                 if m2.key <= m.key:
@@ -222,17 +234,21 @@ class Draft:
                 if route.label.overlaps(other.label):
                     fail(Code.ROUTE, f"e{m.key}: label overlaps the label of e{m2.key}", m.span,
                          [Related(m2.span, "other message")], edges=pair)
-                if any(a.overlaps(b) for a in ink(route.points) for b in ink(other.points)):
+                if any(a.overlaps(b) for a in parts for b in painted[m2.key]):
                     fail(Code.ROUTE, f"e{m.key}: path crosses or touches e{m2.key}", m.span,
                          [Related(m2.span, "other message")], edges=pair)
 
-    def _check_frames(self, route: Route) -> None:
+    def _check_frames(self, route: Route, parts: list[Rect]) -> None:
         """Spec F: each run crosses a frame border only to leave an ancestor of
         its source or enter an ancestor of its target, once and transversely,
         and never touches an unrelated frame or any frame title."""
         m = route.msg
         for f in self.frames:
             r, title = self.rects[f.key], f.title.display
+            head = parts[-1]
+            if grow(r, CLEAR).overlaps(head) and not grow(r, -CLEAR).contains(head):
+                fail(Code.ROUTE, f"e{m.key}: arrowhead touches frame {title!r}", m.span,
+                     [Related(f.span, "frame")], edges=(m.key,))
             for run in route.runs:
                 leaves, enters = self._within(run.src, f), self._within(run.dst, f)
                 n = crossings(run.points, r)
@@ -249,7 +265,7 @@ class Draft:
                 fail(Code.ROUTE, f"e{m.key}: path {why} the border of frame {title!r} and {rule}", m.span,
                      [Related(f.span, "frame")], edges=(m.key,))
             for p in self.protected(f):
-                if any(seg.overlaps(p) for seg in ink(route.points)):
+                if any(seg.overlaps(p) for seg in parts):
                     fail(Code.ROUTE, f"e{m.key}: path touches the title of frame {title!r}", m.span,
                          [Related(f.span, "frame title")], "Widen the boxes or shorten the frame title.",
                          edges=(m.key,))

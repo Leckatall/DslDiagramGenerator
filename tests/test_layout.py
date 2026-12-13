@@ -197,6 +197,18 @@ class _Faulty(ElbowTransit):
             raise RuntimeError("boom")
         if self.mode == "outside":
             return (Passage(3, (PassageCandidate(((0, 0), (9999, 0))),)),)
+        if self.mode in ("detached", "divider", "reverse", "pocket"):
+            request_path, reply = super().route(request)
+            original, = request_path.candidates
+            entry, (x, y), end = original.points
+            points = {
+                "detached": ((1, y), (x, y), end),
+                "divider": (entry, (8, y), (8, 5), (x, 5), end),
+                "reverse": (entry, (12, y), (6, y), (x, y), end),
+                "pocket": original.points,
+            }[self.mode]
+            label = original.label.translate(1, 0) if self.mode == "pocket" else original.label
+            return Passage(3, (PassageCandidate(points, label),)), reply
         return (Passage(3, ()), Passage(4, ()))
 
 
@@ -222,6 +234,11 @@ class ProviderFailureTests(unittest.TestCase):
 
     def test_empty_candidates(self):
         self.failure("empty")
+
+    def test_in_bounds_passage_must_respect_allocated_geometry(self):
+        for mode in ("detached", "divider", "reverse", "pocket"):
+            with self.subTest(mode=mode):
+                self.failure(mode)
 
 
 class RowTests(unittest.TestCase):

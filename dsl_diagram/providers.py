@@ -32,6 +32,7 @@ from .model import (
     Paint,
     PaintRequest,
     Passage,
+    PassageCandidate,
     ProjectConfig,
     Provider,
     ProviderDescriptor,
@@ -41,8 +42,11 @@ from .model import (
     RouteConflict,
     RouteRequest,
     RouteResult,
+    Side,
     SlotPlan,
     SlotRequest,
+    SlotUse,
+    Spacing,
     Span,
     Stage,
     TextBlock,
@@ -370,6 +374,39 @@ def check_route(name: str, result: object, bounds: Rect, span: Span | None) -> R
             if candidate.label and not bounds.contains(candidate.label):
                 raise DiagramError(plugin_error(name, "route", span, f"e{passage.edge} label lies outside {bounds}"))
     return result
+
+
+def check_passage(name: str, edge: int, candidate: PassageCandidate, request: RouteRequest,
+                  plan: SlotPlan, span: Span) -> None:
+    """Check the chosen passage against its allocated entry, exit and label pocket."""
+    def invalid(detail: str) -> None:
+        raise DiagramError(plugin_error(name, "route", span, f"e{edge} {detail}", element=request.element))
+
+    bounds, points = request.bounds, candidate.points
+    ends = {}
+    for slot in plan.slots:
+        if slot.edge == edge:
+            offset = request.slots[slot.name]
+            ends[slot.use] = {
+                Side.WEST: (0, offset), Side.EAST: (bounds.width, offset),
+                Side.NORTH: (offset, 0), Side.SOUTH: (offset, bounds.height),
+            }[slot.side]
+    if points[0] != ends.get(SlotUse.ENTRY) or points[-1] != ends.get(SlotUse.EXIT):
+        invalid("passage does not join its assigned entry and exit")
+    label = request.labels.get(edge)
+    if candidate.label is not None and candidate.label != label:
+        invalid("passage moves the reserved label")
+    if label and any(label.overlaps(r) for r in request.forbidden):
+        invalid("label overlaps a protected region")
+    stroke = Spacing().stroke
+    for (x, y), (u, v) in itertools.pairwise(points):
+        segment = Rect(min(x, u) - stroke // 2, min(y, v) - stroke // 2,
+                       abs(x - u) + stroke, abs(y - v) + stroke)
+        if any(segment.overlaps(r) for r in request.forbidden):
+            invalid("passage crosses a protected region")
+    for (x, y), (u, v), (a, b) in zip(points, points[1:], points[2:]):
+        if (u - x) * (a - u) + (v - y) * (b - v) < 0:
+            invalid("passage doubles back")
 
 
 def check_commands(name: str, commands: object, bounds: Rect, span: Span | None) -> tuple[Command, ...]:
