@@ -43,12 +43,11 @@ flowchart TD
     T["Diagram text"] --> A
     A -->|Document| R["Resolve names and kinds"]
     C -. "project and providers" .-> R
-    R -->|ResolvedDiagram| D{"Does _stack.supports accept it?"}
-    D -->|Yes| S["_stack.layout"]
-    D -->|No| G["_Layout.run"]
+    R -->|ResolvedDiagram| D["_Layout.run"]
     C -. "fonts, project and providers" .-> D
-    S --> M["Scene"]
-    G --> M
+    D --> G["Draft.scene validates routes and checks width"]
+    G --> M["Scene"]
+    G -->|WIDTH| W["Check alternative wraps for advice"]
     M --> V["render_svg"]
     M -->|geometry| O["RenderResult"]
     V -->|svg| O
@@ -62,19 +61,16 @@ and looks up kinds in the project's vocabulary. For example,
 `notification` to `dashed`. The author can use a word that describes the
 interaction while the renderer knows how to draw it.
 
-**The model takes one of two routes through layout.**
-[`layout`](../../dsl_diagram/layout.py#L56-L61) chooses before placing anything.
+**Layout classifies each leg.** [`_Layout.run`](../../dsl_diagram/layout.py)
+groups items into rows and splits messages at transits. The common frame
+and the positions of the endpoints determine which legs use a gap and
+which can [bypass a stack](layout.md#when-a-bypass-fits).
+[`_stack`](../../dsl_diagram/_stack.py) orders bypass lanes and attachments.
 
-| What the diagram contains | Where to look |
-| --- | --- |
-| Only ordinary nodes at the root, no placements and no `via` | [`_stack.supports` and `_stack.layout`](../../dsl_diagram/_stack.py#L52-L190) place a vertical stack. Adjacent messages use the gaps. Longer jumps go round the right side. |
-| A frame, a transit element, a placement or a `via` | [`_Layout.run`](../../dsl_diagram/layout.py#L132-L142) groups items into rows, splits messages into legs, measures labels, allocates space and joins the routes. Opening Explorer takes this path. |
-
-The stack can route a message past intervening boxes by nesting bypasses
-on the right. The general path requires adjacent legs. [The worked
-examples](layout.md) show why adding a frame can change which arrows fit.
-
-**Both paths produce a drawing you can inspect.** A
+**Geometry is checked before output.** [`Draft.scene`](../../dsl_diagram/_geometry.py)
+checks the routes, measures the drawing and applies the cap. On `WIDTH`,
+[advice](walkthrough.md#keep-the-original-words) can explain how to fit
+the diagram. On success, the
 [`Scene`](../../dsl_diagram/model.py#L618-L644) holds the boxes, text and
 arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L298) serialises.
 The SVG also uses the project's palettes and font family. The Python

@@ -2,72 +2,92 @@
 
 [Handbook](README.md) · [Model](model.md) · [Next – Providers](providers.md)
 
-Start by asking whether an arrow has to skip a box. In a plain stack,
-the renderer can take it round the outside. Put the same three boxes
-in a frame and that option disappears. A frame can therefore change
-whether a diagram renders at all.
+Follow the endpoints to their last common frame. The direction of that
+frame tells you whether to look for a horizontal track or a vertical
+lane. A vertical jump over another row may need a bypass.
 
-[`layout`](../../dsl_diagram/layout.py#L56-L61) makes one choice. If every
-root child is an ordinary node and there are no placements or `via`
-messages, it uses the stack. Everything else goes through `_Layout.run`.
-Failure in one path ends the render. The other path is never a retry.
-
-The examples use the [reference fonts](../examples/metrics.json) and
+The chess examples use the [reference fonts](../examples/metrics.json) and
 [chess configuration](../examples/chess.toml). As in [the example
 tests](../../tests/test_examples.py#L56-L64), Shared and Pair have
 numbering off. Opening Explorer has numbering on.
 Coordinates are in CSS pixels, measured rightwards and downwards. The
 [spacing record](../../dsl_diagram/model.py#L653-L676) gives the constants.
 
+## When a bypass fits
+
+A bypass joins two ordinary nodes separated by at least one row.
+Both must be direct children of the same down frame, or both must be
+at the root and each alone in its row. The message must be direct.
+A `via` message needs a supported route for each adjacent leg.
+
+Try this with the chess configuration and `--provider elbow --unnumbered`.
+
+```text
+group "Row" across {
+    group "Stack" down {
+        a = component "A"
+        b = component "B"
+        c = component "C"
+    }
+    e = component "East"
+}
+a -> c "skip"
+b -> e "out"
+```
+
+The right bypass from A to C would cross B's link to East. Layout
+retries with that bypass on the left. To block both sides, insert
+`w = component "West"` just before `group "Stack"` and append
+`w -> b "in"` after the messages. Expect `ROUTE` even on a wide page.
+
+The [composition tests](../../tests/test_composition.py) cover both
+versions. The retry mirrors implicated bypasses in message order.
+It cannot detour between separate stacks, skip a horizontal slot or
+untangle [interleaving spans](../examples/errors.md#layout-and-source-maps).
+
 ## A stack with two bypasses
 
-Read [shared.diagram](../examples/shared.diagram) down the page. Number
-the rows from zero. The two messages of interest are e2 and e7.
+Read [shared.diagram](../examples/shared.diagram) down the page, starting
+with row zero. Both e2 and e7 span rows 1 to 4, skipping BoardViewModel
+and PlayOnBoard.
 
 ![The request from ExplorePosition takes the outer lane. The reply from Session returns inside it.](figures/stack.svg)
 
-*ExplorePosition and Session occupy rows 1 and 4. Both bypasses skip
-BoardViewModel and PlayOnBoard in rows 2 and 3.*
-
 ### Make room between neighbours
 
-[`_stack.layout`](../../dsl_diagram/_stack.py#L61-L179) puts adjacent
-messages in the gap between their rows. A gap gets 32 px plus the height
-of its tallest label. A single vertical line sits on the common centre.
-Two sit 12 px either side, in message order, with their labels on the
-outside. A third gives `ROUTE`.
+A gap carrying vertical messages gets 32 px plus the tallest label.
+A single free lane sits at the centre of the usable overlap. Two sit
+12 px either side in message order, with labels on the outside. A third
+free lane for that pair gives `ROUTE`. Frame titles can shift the lanes.
 
-For example, e3 and e6 link `vm` and `play`. Both labels are 20 px high,
-so the gap from y = 292 to 344 is 52 px. The centre is x = 141 and the
-lines are at 129 and 153. The [width calculation](../../dsl_diagram/_stack.py#L125-L149)
-reserves enough room on **both** sides for the widest requirement. Here
-the 113 px label on e6 needs 12 px of offset and 16 px of clearance.
-That gives a radius of 141 and a central band 282 px wide.
+For e3 and e6 both labels are 20 px high, so the gap from y = 292
+to 344 is 52 px. The leftmost label, on e4, needs 89 px plus 8 px
+of clearance and 12 px to the centre. This puts the axis at x = 109
+and the lanes at 97 and 121. The 113 px labels on the right reach
+x = 242. Layout measures each side independently.
+
+In [Build](../examples/build.diagram), with [Consolas](../examples/build.toml),
+the 88 px label and 8 px gap put
+the axis at x = 96. The widest box extends 57 px to the right.
+The drawing fits a 180 px page at **153 × 172** with its original type.
 
 ### Take the long way round
 
-Each bypass covers an interval of rows. Both e2 and e7 cover [1, 4].
-[`_depths`](../../dsl_diagram/_stack.py#L214-L238) puts the earlier
-message outside when the intervals match. A contained interval goes
-inside its enclosing one. Disjoint intervals and those that only share
-an end row can reuse a lane. Interleaving intervals such as [0, 2] and
-[1, 3] would cross on the right, so the second message gets a diagnostic
-citing the first.
-
-The innermost lane must clear the central band and every bypass label
-on its way out of its source. Take the largest of these three numbers.
+[`_depths`](../../dsl_diagram/_stack.py) puts the earlier message outside
+for equal spans. A contained span runs inside its enclosing one. Disjoint
+spans can reuse a lane. The inner lane must clear the adjacent labels and
+allow room for both bypass leads. Take the largest of these values.
 
 | Space to clear | First usable x |
 | --- | --- |
-| Central band | 282 + 16 = 298 |
-| e2 from the right of `explore` | 214 + 96 + 16 = 326 |
-| e7 from the right of `session` | 189 + 113 + 16 = 318 |
+| Adjacent labels | 242 + 16 = 258 |
+| e2 from the right of `explore` | 182 + 96 + 16 = 294 |
+| e7 from the right of `session` | 157 + 113 + 16 = 286 |
 
-So e7 runs at x = 326. One lane further out, e2 runs at 350. Another
-16 px gives a page width of **366 px**. At the upper box e2 leaves
-above e7. At the lower box e2 arrives below e7. Reversing that order
-at one end is what lets the two routes nest. The boxes can grow taller
-to accommodate their attachments. See the [stack tests](../../tests/test_stack.py#L79-L130).
+So e7 runs at x = 294 and e2 at 318. The outer stroke reaches x = 319,
+giving **319 × 544**. At ExplorePosition e2 leaves
+above e7. At Session e2 arrives below e7. Reversing the order lets
+the two routes nest. Boxes can grow taller to fit these attachments.
 
 ## A frame with a nested receiver
 
@@ -78,17 +98,17 @@ the same gap in opposite directions. The digits in `"2: request"` and
 
 ### Find the neighbours
 
-[`_classify`](../../dsl_diagram/layout.py#L190-L208) follows the two
+[`_classify`](../../dsl_diagram/layout.py#L242-L265) follows the two
 paths down the tree to their last common frame. A is at `(0, 0)` and
 B at `(0, 1, 0)`. In Exchange, key `(0,)`, their paths first diverge
 at children 0 and 1. These are adjacent in an `across` frame, so both
 legs are horizontal. A down frame would give a vertical leg. At the
 invisible root the comparison uses row numbers.
 
-A leg must span exactly one step. Even adjacent slots have a limit on
-nesting. A horizontal endpoint must be a direct leaf or a member of a
-down frame containing only leaves. A deeper endpoint can fail during
-[the vertical sweep](../../dsl_diagram/layout.py#L366-L389).
+A horizontal leg must span exactly one slot boundary. Its endpoint
+must be a direct leaf or a member of a down frame containing only
+leaves. A deeper endpoint can fail during
+[the vertical sweep](../../dsl_diagram/layout.py#L512-L533).
 
 ### Reserve width from the inside out
 
@@ -103,14 +123,15 @@ left padding    A    gap    Receiver    right padding
 ```
 
 A ends at x = 112. Receiver begins at 195. Its padding puts B at 211,
-where e1 ends. In general [`_width`](../../dsl_diagram/layout.py#L272-L284)
-adds widths and gaps across, takes the widest child down, then respects
+where e1 ends. In general [`_width`](../../dsl_diagram/layout.py#L365-L394)
+adds widths and gaps across. Down a stack it combines the left and
+right reaches, including labels and channels. Both calculations respect
 the container's padding and minimum width.
 
 ### Place the horizontal lines
 
 A **track** is the y coordinate of a horizontal leg. The
-[sweep](../../dsl_diagram/layout.py#L390-L451) visits legs by the later
+[sweep](../../dsl_diagram/layout.py#L534-L597) visits legs by the later
 stack member they need, breaking ties by message key. A aligns with
 its sole stacked neighbour B. Both start at y = 82.
 
@@ -128,16 +149,16 @@ their partners' lower edges.
 
 ## How Opening Explorer combines the rules
 
-[`_rows`](../../dsl_diagram/layout.py#L146-L179) starts a new row for
+[`_rows`](../../dsl_diagram/layout.py#L186-L221) starts a new row for
 an unanchored item. Anchoring to the last row opens the next one.
 Anchoring to the penultimate row joins the current one. Reaching further
 back fails. In [Opening Explorer](../examples/opening.diagram#L1-L17),
 App occupies row 0. Presentation opens row 1 under `explore`. Data joins
-row 1 under `port`. [Horizontal placement](../../dsl_diagram/layout.py#L311-L335)
+row 1 under `port`. [Horizontal placement](../../dsl_diagram/layout.py#L457-L483)
 aligns the named leaves' centres and rejects overlap or reversed order.
 
 A **lane** is the x coordinate of a vertical leg. For an ordinary pair,
-[`_lanes`](../../dsl_diagram/layout.py#L462-L501) takes the overlap of
+[`_lanes`](../../dsl_diagram/layout.py#L611-L661) takes the overlap of
 the boxes' horizontal spans, trims 16 px from each end and centres one
 or two lanes there. It can shift them right to clear a frame title.
 A transit fixes its lane through a slot. The lane must still reach the
@@ -153,11 +174,10 @@ the other two coordinates.
 
 ## What a successful layout tells you
 
-The general path [checks routes](../../dsl_diagram/layout.py#L630-L653)
-against leaf boxes, labels and one another. It then [checks the
-width](../../dsl_diagram/layout.py#L657-L717) before shifting the drawing
-to the page origin.
-The stack checks width before painting and relies on its construction
-for clearance. Neither path searches for a narrower arrangement after a
-failure. See [the reflow example](walkthrough.md#why-a-longer-label-fits-a-narrower-page)
-and [the limits of collision checks](decisions.md).
+[`Draft.validate`](../../dsl_diagram/_geometry.py) checks the routes
+against boxes, labels, frames and one another. The same stroke and
+head bounds count towards the page size. Each leg keeps its own
+endpoints for [frame checks](decisions.md#which-borders-can-a-leg-cross).
+The drawing moves to the page origin as a unit. The width check measures
+this arrangement. See [the reflow example](walkthrough.md#keep-the-original-words)
+for what happens when the page is too narrow.

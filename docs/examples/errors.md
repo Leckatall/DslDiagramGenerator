@@ -1,6 +1,6 @@
 # Expected diagnostics
 
-These are acceptance inputs for the [proposed renderer](../spec.md).
+These are acceptance inputs for the [v1 contract](../spec.md).
 Each row is an independent test. Locations are 1-based `line:column`.
 Use [chess.toml](chess.toml), the enabled elbow provider, matching fonts and
 a nonblank host alt unless the test changes one of them. Expect no SVG.
@@ -41,10 +41,11 @@ leaves an unresolved reference.
 ## Layout and source maps
 
 * Give [opening.diagram](opening.diagram) a 691 px override. Expect
-  `WIDTH opening.diagram:1:1`, requested 691, minimum 692, identifying the
-  first row, both aligned lower frames and the label corridor on line 19.
-  Cite the option as the cap's origin. Increase the cap to 692 or shorten
-  the limiting text. With the [longer variant](long.svg), 691 already fits.
+  `WIDTH opening.diagram:1:1`. The drawing measures 692 px, 1 px over
+  the cap. Check the cap's origin and the related titles, anchors and
+  limiting label at 19:20. Raise the cap to 692 or try the verified
+  [wrap setting](../handbook/walkthrough.md#keep-the-original-words).
+  With the [longer variant](long.svg), 691 already fits.
 * Replace `adapter` on line 21 with `missing`. Expect
   `UNKNOWN opening.diagram:21:12`, or `UNKNOWN page.md:28:12` for the same
   edit inside [the first fence](page.md). With two additional spaces of
@@ -69,10 +70,10 @@ b -> d "second"
 ```
 
 Expect `ROUTE cross.diagram:6:1` citing 5:1. Two paths on the same exterior
-side would cross. The v1 rule permits one exterior channel per stack.
+side would cross. Layout rejects interleaving before it tries a mirror.
 Swap the declarations of b and c to get two adjacent pairs without changing
-edge ordinals. This is a deliberate support limit, not a claim that the
-graph is impossible to draw.
+edge ordinals. See the [blocked bypass](../handbook/layout.md#when-a-bypass-fits)
+for a case where a mirror helps.
 
 ## Project and host
 

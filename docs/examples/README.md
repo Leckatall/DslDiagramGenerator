@@ -1,9 +1,9 @@
 # Layout studies and acceptance checks
 
 Start with the [v1 contract](../spec.md) and [failure cases](errors.md).
-The SVGs are geometry sketches made for design review. They are evidence of
-feasibility for these inputs. A future renderer can place elements differently
-within the constraints below.
+The linked SVGs are independent layout studies. The render column records
+the renderer at `6cf84d8` with the [reference fonts](metrics.json). The studies
+remain useful for checking how much space a route needs.
 
 ## Inputs and observed results
 
@@ -12,15 +12,15 @@ Use [build.toml](build.toml) with no providers for the last. The host supplies
 alt text describing the flow. The first and fourth examples use the alt text
 in [page.md](page.md). Width is a maximum in CSS px.
 
-| Body | Numbering | Measured sketch | What to follow |
-| --- | --- | --- | --- |
-| [Opening Explorer](opening.diagram) | On | [692 × 760](opening.svg) | Three columns, two lower frames, seven heads |
-| [Opening with longer message](#changed-inputs) | On | [691 × 780](long.svg) | A third line in the first label |
-| [BoardSharedPosition](shared.diagram) | Off | [366 × 544](shared.svg) | Both bypasses clear two unrelated boxes |
-| [Opposing arrows, nested](pair.diagram) | Off | [339 × 216](pair.svg) | Two separate paths and labels across a frame |
-| [Opposing arrows, flat](flat.diagram) | Off | [307 × 160](flat.svg) | Same order without the inner frame |
-| [BoardMove](board-move.diagram) | On | [316 × 456](board-move.svg) | Three downward messages and three upward notifications |
-| [Build pipeline](build.diagram) | Off | [208 × 172](build.svg) | A job produces an artifact, with a distinct typeface and palette |
+| Body | Numbering | Measured sketch | Render | What to follow |
+| --- | --- | --- | --- | --- |
+| [Opening Explorer](opening.diagram) | On | [692 × 760](opening.svg) | 692 × 755 | Three columns, two lower frames, seven heads |
+| [Opening with longer message](#changed-inputs) | On | [691 × 780](long.svg) | 691 × 775 | A third line in the first label |
+| [BoardSharedPosition](shared.diagram) | Off | [366 × 544](shared.svg) | 319 × 544 | Both bypasses clear two unrelated boxes |
+| [Opposing arrows, nested](pair.diagram) | Off | [339 × 216](pair.svg) | 339 × 218 | Two separate paths and labels across a frame |
+| [Opposing arrows, flat](flat.diagram) | Off | [307 × 160](flat.svg) | 307 × 161 | Same order without the inner frame |
+| [BoardMove](board-move.diagram) | On | [316 × 456](board-move.svg) | 282 × 456 | Three downward messages and three upward notifications |
+| [Build pipeline](build.diagram) | Off | [208 × 172](build.svg) | 153 × 172 | A job produces an artifact, with a distinct typeface and palette |
 
 The messages come from the chess project's committed
 [lookup](https://github.com/Leckatall/ChessStrategyReviewTool/blob/341964a38e4ba9b571586fa35289457bc8b9712f/docs/design/features/opening-explorer/workspace.dsl)
@@ -30,6 +30,13 @@ The shared-position view is static. Its statement order here groups the two
 features' commands before notifications. The numbers in the two opposing
 labels are literal text from the [regression case](../chess-diagrams.md).
 No chess checkout is needed.
+
+The [renderer tests](../../tests/test_examples.py) use the original inputs.
+Run `python -m unittest discover -s tests -p test_examples.py -v` after
+[setting up the fonts](../handbook/changes.md#establish-a-baseline).
+The stack widths reflect [independent left and right bounds](../handbook/layout.md#make-room-between-neighbours)
+and the stroke at the outermost bypass. The sketches use symmetric bands.
+For the frame examples, compare the [vertical metrics](../handbook/decisions.md#which-measurements-should-a-test-trust).
 
 ## How to check the evidence
 
@@ -55,6 +62,8 @@ these fixtures. It cannot draw glyphs or cover arbitrary inputs.
 The earlier solver trial described in the case study supplied outer rows
 and three routes' order by hand. Its 693 × 786 result is independent of
 these measurements. Neither experiment establishes general solver coverage.
+
+## How the sketches fit
 
 ### Opening Explorer
 
@@ -145,14 +154,12 @@ boundary of this construction.
 | --- | --- |
 | Prefix all seven element IDs and references with `x_`, preserving kinds and strings | The sketch rerun produced identical SVG geometry. Model IDs and token spans change. |
 | On line 19 replace `Announces position change` with `Announces a new position change` | Measured lines are `1. Announces a`, `new position`, `change`. Maximum width drops to 105. The label corridor shrinks by 1 and height grows by 20. See [long.svg](long.svg). |
-| Set the cap to 692, then 691 on the original | The first fits exactly. The second is below the proved minimum. Expect [WIDTH](errors.md#layout-and-source-maps) with no SVG. This is a deduction, not a recorded CLI run. |
+| Set the cap to 692, then 691 on the original | The first fits exactly. The second is below the proved minimum. Expect [WIDTH](errors.md#layout-and-source-maps) with no SVG. The [renderer test](../../tests/test_examples.py#L120-L143) checks both caps. |
 
 ## Acceptance matrix
 
 Each letter refers to the corresponding requirement in the [specification](../spec.md).
-Use the sketches as witnesses for the layout checks. Host and failure behaviour
-below are tests for an implementation. Exact coordinates can vary where the
-contract admits different solutions.
+These are acceptance criteria. For current limits, see the [handbook](../handbook/decisions.md#where-the-specification-goes-further).
 
 | Requirement | Example and observable pass condition |
 | --- | --- |
@@ -160,14 +167,14 @@ contract admits different solutions.
 | B · Resolution and order | Run the forward-reference control, ID rename and declaration swap in §2. Titles may repeat. Wrong roles, duplicates and invalid endpoints report the indicated spans. Only exchanging message statements exchanges ordinals. |
 | C · Rows | Check the three App slots, two centres and shared lower top. Remove both placements and get three successive root rows. Reject conflicting anchors. |
 | D · Type | Recompute advances with the recorded hashes. Check all seven wraps, BoardMove's long fragment and the changed input. Missing fonts or glyphs fail explicitly. |
-| E · Routes | Check both exchanges, BoardMove and the shared bypasses. Check the interleaving rejection. No shared segments, extra heads or crossings. |
-| F · Constraints | Check frame containment, boundary crossings, text and head clearance, then run the three width cases. Repeated renders and an ID rename preserve points including when candidate lengths tie. |
-| G · Configuration | Render build with only its TOML. Alias `package` as in §4. Compare bounds and both palettes. Reject invalid keys and colours. |
+| E · Routes | Check both exchanges, BoardMove and the shared bypasses. Repeat the [nested bypass](../handbook/layout.md#when-a-bypass-fits) with one and both sides blocked. Reject interleaving, horizontal skips and a third free vertical lane. No shared segments, extra heads or crossings. |
+| F · Constraints | Check [legal and unrelated crossings](../../tests/test_frame_safety.py), text and head clearance. Build fits at 180 and 153 px and fails at 152. Check the Opening caps above. Repeated renders and an ID rename preserve points including when candidate lengths tie. |
+| G · Configuration | Render build with only its TOML. Try the [package alias](../spec.md#4-extend-a-project). Compare bounds and both palettes. Reject invalid keys and colours. |
 | H · Providers | Run [provider failures](errors.md#project-and-host), then register a second name for the same provider. A configuration alias change alone preserves geometry. No text-triggered import. |
 | I · Transit | Check the request's west/south slots and the reverse pair. A longer outbound label must increase its pocket or fail with the required width. One head at each final destination. |
-| J · Pipeline | Inspect the §4 trace at every boundary. The same e3 span survives a forced route failure. Painting dark mode leaves all points unchanged. |
-| K · Diagnostics | Compare every [negative case](errors.md) by code, primary and related spans, fix and absence of partial output. |
-| L · Delivery | Run §6 in a clean environment with locked dependencies. Compare geometry and mapped diagnostics. Exercise stdin/stdout and file replacement. Remove Sphinx for CLI and library. Override a 691 project cap to 693 in each host. |
+| J · Pipeline | Inspect the [e3 trace](../spec.md#j-trace-one-edge) at every boundary. The same e3 span survives a forced route failure. Painting dark mode leaves all points unchanged. |
+| K · Diagnostics | Compare [errors](errors.md) by code and spans. At 691 px verify the [suggested wrap](../handbook/walkthrough.md#keep-the-original-words) by rendering again. Keep the original output intact on failure. |
+| L · Delivery | Copy and render the [starter](../../README.md#render-your-first-diagram) offline after installation. Verify both faces and refusal to overwrite. Run [the host checks](../spec.md#l-hosts). Compare geometry and mapped diagnostics. Exercise stdin/stdout and file replacement. Remove Sphinx for CLI and library. Override a 691 project cap to 693 in each host. |
 | M · SVG | Embed [both fences](page.md), then duplicate the first. Check distinct IDs, local references, accessible names, literal XML text, selector isolation, selectable text and DOM message order. Open standalone with site CSS removed. |
 
 ### Visual review and remaining tests
@@ -182,8 +189,7 @@ assistive technology or a documentation theme will present the result.
 
 * **Author walkthrough.** Copy the first fence, trace 1–7 without reading
   the code, then move the lower frames by editing the placements. Verify a
-  failed edit points into the page. Only the source and reading-order review
-  can be done today.
+  failed edit points into the page. Restore the original and rebuild.
 * **Provider walkthrough.** Bind a new box alias first. Then trace the elbow
   using only title bounds, incident directions, IDs, measured labels and the
   allocated box. Reversing a journey swaps entry and exit. Check that no
@@ -192,7 +198,6 @@ assistive technology or a documentation theme will present the result.
   blocked corridor and another returning an out-of-bounds path. Render one
   page with duplicate blocks under an actual Sphinx theme, toggle the OS
   palette and inspect the accessibility tree. Compare the same font hashes
-  in two SVG viewers for glyph overhang and baseline drift. For the next
-  routing test, put a shorter bypass inside a longer one and verify nested
-  attachment order and clearance. The equal-span example alone cannot
-  establish coverage of every nested span.
+  in two SVG viewers for glyph overhang and baseline drift. For unequal spans, check
+  [the nested bypass test](../../tests/test_stack.py#L150-L156) for
+  attachment order and clearance.

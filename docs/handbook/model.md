@@ -119,10 +119,10 @@ In `adapter under port`, the first name identifies the first leaf of the
 Data frame. The whole frame will move with it. [Resolution](../../dsl_diagram/language.py#L529-L555)
 accepts a root leaf or a top-level down frame, requires the first leaf,
 checks that the anchor belongs to an earlier root item and allows one
-anchor per item. [Row construction](../../dsl_diagram/layout.py#L146-L179)
+anchor per item. [Row construction](../../dsl_diagram/layout.py#L186-L221)
 rechecks several of these rules and decides whether the row is still
 available. Two individually valid placements can still ask for overlapping
-boxes. [Horizontal placement](../../dsl_diagram/layout.py#L328-L335)
+boxes. [Horizontal placement](../../dsl_diagram/layout.py#L457-L483)
 rejects that combination with `PLACEMENT`.
 
 At this point the model can tell you who talks to whom and what belongs

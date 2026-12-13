@@ -6,7 +6,7 @@ Begin with one sentence describing what the reader should see. For
 example, “the reply stays inside the request's bend when I rename the
 service”. That gives you two checks. The bend order must be right on the
 original input and the coordinates must survive the rename. Both appear
-in [the Opening Explorer test](../../tests/test_examples.py#L134-L153).
+in [the Opening Explorer test](../../tests/test_examples.py#L145-L164).
 
 ## Establish a baseline
 
@@ -34,7 +34,6 @@ use the environment variable or the examples font directory. That
 difference can explain three skipped checks. The tests use this variable
 for their fixtures. A real render still reads the paths in its TOML.
 
-At `ca8ed31` the full reference run completed 212 tests without skips.
 The separate command `python docs/examples/check.py` checks the
 [hand-drawn studies](../examples/check.py#L1-L14). Use
 `test_examples.py` to exercise the renderer.
@@ -67,7 +66,7 @@ explains the different heights.
 | --- | --- | --- |
 | Failure before the first line is read | Config path, selected faces and all kind mappings | [Pipeline order](../../dsl_diagram/__init__.py#L193-L214) |
 | A name resolves to the wrong shape | Kind, role and provider in the resolved element | [Model](model.md#what-resolution-adds) |
-| Adding a frame breaks a working arrow | Whether dispatch changed and which two children the leg connects | [Layout](layout.md) |
+| Adding a frame breaks a working arrow | Common frame, row indices and intervening borders | [Layout](layout.md) |
 | `WIDTH` after editing text | Number prefix, measured lines and which gap owns the label | [Reflow](walkthrough.md#why-a-longer-label-fits-a-narrower-page) |
 | `PLUGIN` on a transit | Operation, primary and related spans, then `error.__cause__` | [Provider checks](providers.md#where-to-check-your-own-results) |
 | Correct route but wrong-looking SVG | Shaft, head, rectangle inset, font availability and instance IDs | [Output](output.md#inspect-the-svg) |
@@ -89,7 +88,7 @@ one with the expected error column. Update the [grammar](../spec.md#a-statements
 the tokenizer needs new punctuation. Reserving a word can invalidate
 existing IDs and kind aliases. Carry the span through resolution and
 the [model](../../dsl_diagram/model.py#L284-L362). If the new statement
-affects positioning, review [stack eligibility](../../dsl_diagram/_stack.py#L52-L58).
+affects positioning, review [bypass eligibility](../../dsl_diagram/layout.py#L267-L276).
 
 For a project setting, check the [closed schema](../../dsl_diagram/language.py#L562-L567)
 and [construction of ProjectConfig](../../dsl_diagram/language.py#L649-L714).
@@ -98,32 +97,23 @@ Exercise both example projects and the [configuration tests](../../tests/test_la
 
 ## Tighten a route check
 
-Take the [unrelated-frame example](decisions.md#a-frame-crossing-you-can-reproduce)
-as a candidate regression. The current renderer accepts the crossing.
-A repair could proceed in this order.
+1. Pair a rejected route with a legal one. In the [border example](decisions.md#which-borders-can-a-leg-cross),
+   expect `ROUTE` at the message and a related span for G. Keep the
+   control where entry into L succeeds.
+2. Check the geometry independently. The [frame tests](../../tests/test_frame_safety.py)
+   use the placed rectangles. Repeat a [vertical flow](../../tests/test_composition.py)
+   at the root and inside one and two frames.
+3. Keep each leg's endpoints in [`_routes`](../../dsl_diagram/layout.py#L801-L818).
+   A transit can change ancestry at the bend. Check crossings in
+   [`_check_frames`](../../dsl_diagram/_geometry.py#L243-L274) and label
+   projection on the first segment. Check the [shaft and head](../../dsl_diagram/_geometry.py#L88-L99)
+   against the SVG.
 
-1. Add the small input to [the layout tests](../../tests/test_layout.py).
-   Check the path against G's rectangle. Derive the rectangle from
-   `scene.frame((1, 0)).rect` so the test survives font changes.
-2. Add a control case where the destination is inside G and entry is
-   legitimate. Preserve the [nested exchange](../../tests/test_layout.py#L99-L107).
-3. In [route construction](../../dsl_diagram/layout.py#L609-L653), keep
-   enough information to identify the ancestors of each leg. A `via`
-   message can have different ancestors on either side of the bend.
-   For a detour, generate alternative waypoints in `_routes` before
-   `_merge` combines the segments. Check the first leg still has room
-   for its label and pass the complete route to `_validate`. For rejection,
-   assert `ROUTE` at the message and a related span for the obstruction.
-4. Extend [the integration helper](../../tests/test_examples.py#L66-L103)
-   to check the same property independently. Retain the passing examples
-   with frame crossings that serve an endpoint.
-
-If the change concerns **placement**, review both
-[`_check_placement`](../../dsl_diagram/language.py#L529-L555) and
-[`_rows`](../../dsl_diagram/layout.py#L146-L179). If it concerns
-**arrowheads**, compare [stack construction](../../dsl_diagram/_stack.py#L291-L303)
-and [general construction](../../dsl_diagram/layout.py#L740-L747) before
-changing SVG. Both already supply a finished head.
+For a **width change**, calculate the expected edges before rendering.
+Test the exact cap and its neighbours. Trace the limiting titles, labels,
+channels and anchors through [`_limits`](../../dsl_diagram/layout.py#L836).
+Rerender with any suggested setting and compare dimensions. Keep a case
+where no trial fits and a success that never calls the advice search.
 
 ## Check the boundary you changed
 
@@ -136,8 +126,10 @@ python -m unittest discover -s tests -p test_layout.py -v
 | Change | Focused tests |
 | --- | --- |
 | Syntax, resolution, TOML and spans | [Language](../../tests/test_language.py) |
-| Gaps, nested routes, slots and anchors | [Stack](../../tests/test_stack.py) and [general layout](../../tests/test_layout.py) |
-| Font metrics, registration or provider results | [Providers](../../tests/test_providers.py) and [injected failures](../../tests/test_layout.py#L189-L225) |
+| Gaps, nested routes, slots and anchors | [Stack](../../tests/test_stack.py), [composition](../../tests/test_composition.py) and [layout](../../tests/test_layout.py) |
+| Width and wrap suggestions | [Fitting](../../tests/test_fitting.py) and [advice](../../tests/test_advice.py) |
+| Packaged starter and copy command | [Starter](../../tests/test_starter.py) |
+| Font metrics, registration or provider results | [Providers](../../tests/test_providers.py) and [injected failures](../../tests/test_layout.py#L189-L244) |
 | Markup, IDs, escaping or colour | [SVG](../../tests/test_svg.py) |
 | Host options, file preservation or source mapping | [CLI](../../tests/test_cli.py), [Sphinx](../../tests/test_sphinx.py) and [examples](../../tests/test_examples.py) |
 

@@ -49,10 +49,9 @@ and the second reads `(position)`.
 
 ## Find the bend
 
-The frames and placements take this example through
-[`_Layout.run`](../../dsl_diagram/layout.py#L132-L142).
-[`_topology`](../../dsl_diagram/layout.py#L183-L189) splits each route at
-`port` into two legs. [The first leg gets the label](../../dsl_diagram/layout.py#L242-L264).
+Start in [`_Layout.run`](../../dsl_diagram/layout.py#L171-L183).
+[`_topology`](../../dsl_diagram/layout.py#L223-L240) splits each route at
+`port` into two legs. [The first leg gets the label](../../dsl_diagram/layout.py#L327-L356).
 For e3 that leg runs right into the port, which reserves space for the
 label inside it. For e4 it runs up from the service, with the label on
 its left.
@@ -82,10 +81,10 @@ the request's horizontal line.
 | e4 | (114, 144) | (610, 547) → **(610, 322)** → (468, 322) |
 
 For e3, add 138 to 496 and 128 to 178. That gives the page bend at
-(634, 306). [`_passages` and `_routes`](../../dsl_diagram/layout.py#L556-L628)
+(634, 306). [`_passages` and `_routes`](../../dsl_diagram/layout.py#L746-L818)
 translate the provider's points, join them to the outside legs and remove
 redundant points along straight lines. Each message now has one continuous
-route. The [identity test](../../tests/test_examples.py#L134-L153) renames
+route. The [identity test](../../tests/test_examples.py#L145-L164) renames
 the elements and checks that the boxes and routes stay put.
 
 ## Match the scene to the SVG
@@ -104,13 +103,12 @@ Why does the line stop at 537? The last 10 px belong to the arrowhead.
 `shaft` as a polyline and the `head` as a polygon. Its first vertex is
 the tip at y = 547. The same split on e4 leaves the shaft ending at
 x = 478 and the tip at x = 468. Look for `stroke-dasharray="7 4"` on
-that return shaft. In a plain stack the shaft stops 8 px before the
-tip, overlapping the head by 2 px. [The two paths](decisions.md#why-keep-two-layout-paths)
-calculate this separately.
+that return shaft. [`arrow`](../../dsl_diagram/_geometry.py#L88-L99)
+ends every shaft at the base of its head.
 
 ## Why a longer label fits a narrower page
 
-The [width test](../../tests/test_examples.py#L120-L132) tries the original
+The [width test](../../tests/test_examples.py#L120-L143) tries the original
 at 693 and 692 px. Both give the same 692 × 755 scene. At 691 px the
 renderer raises `WIDTH`. Now insert two words in the
 [first message](../examples/opening.diagram#L19), changing
@@ -120,8 +118,8 @@ The same 691 px limit succeeds.
 Two settings explain this. [`wrap_px = 112`](../examples/chess.toml#L1-L8)
 sets the target for each line of label text. [`wrap`](../../dsl_diagram/metrics.py#L219-L239)
 takes as much as fits at each permitted break. The page `width` is a cap
-checked [after placement](../../dsl_diagram/layout.py#L657-L665).
-Lowering it alone never asks the wrapper to try shorter lines.
+checked [after placement](../../dsl_diagram/_geometry.py#L302-L315).
+Lowering the cap leaves the line breaks in the requested drawing fixed.
 
 | First label, in line order | Measured line widths | Label box |
 | --- | --- | --- |
@@ -142,6 +140,27 @@ fonts. The [design sketches](../examples/README.md#inputs-and-observed-results)
 measure 692 × 760 and 691 × 780 px. Use the generated scenes for coordinate
 comparisons. The test checks the extra line and increase in height without
 fixing either height to an exact value.*
+
+## Keep the original words
+
+At 691 px the [width check](../../dsl_diagram/_geometry.py#L354-L371)
+reports a shortfall of 1 px. Follow the related location at
+`opening.diagram:19:20` to the limiting label. Keep its words and set
+`wrap_px = 105` in a copy of [chess.toml](../examples/chess.toml#L8).
+With the same cap, the result is **683 × 775**. Only e1 rewraps.
+The total across the seven labels rises from 14 lines to 15.
+
+How does the renderer know the change fits? On `WIDTH` the
+[advice search](../../dsl_diagram/_advice.py#L77-L129) tries up to eight
+distinct sets of line breaks. It starts with smaller wrap targets derived
+from the cited labels, then considers other labels. Each trial runs
+layout afresh with the same cap. The first fit supplies the suggestion.
+An unsuccessful search leaves the original error. Other settings may
+still work, and narrower wrapping cannot split a title or a single word.
+
+The failed render writes no SVG and leaves the TOML alone. Changing
+`wrap_px` affects every diagram using that project. Only this diagram
+was checked, so rerender the others before adopting the change.
 
 ## Reproduce the checks
 

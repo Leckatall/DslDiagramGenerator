@@ -49,11 +49,12 @@ alt text from its caller and inherits numbering and width unless overridden.
 
 ![Layout study of the seven steps through App, Presentation and Data](examples/opening.svg)
 
-**Status.** This is a proposed contract for a standalone Python package. The SVG
-above is a measured sketch. [Evidence and acceptance checks](examples/README.md)
-distinguish observations from requirements. The [case study](chess-diagrams.md)
-explains the earlier failures. Implementation, page migration, editors, imports
-from other DSLs, automatic graph arrangement and alternative engines are out of scope.
+**Status.** This specification describes the target behaviour. The SVG
+above is a measured sketch. The [acceptance matrix](examples/README.md)
+compares studies with generated results. See the [handbook](handbook/decisions.md)
+for implementation limits and the [case study](chess-diagrams.md) for
+earlier failures. Page migration, editors, imports from other DSLs,
+automatic graph arrangement and alternative engines are out of scope.
 
 ## 2. Read the source
 
@@ -164,6 +165,11 @@ exclusive strip for a route. The following families define v1 support.
 | Transit to a lower row | Ask the registered provider for its ordered entry and exit slots, label pockets and internal paths. Join the two exterior runs continuously. Only the provider may open a corridor through its shape. |
 | Nonadjacent nodes in one vertical stack | Reserve an exterior channel on the right, beyond the entire stack and its adjacent labels. Travel out, along the stack, then in. Use the left mirror if the right is obstructed. Include the source label in the horizontal lead. |
 
+A vertical bypass joins ordinary nodes directly in the same down frame
+or at the root, each alone in its endpoint row. It cannot use a transit
+or join different stacks. Allow up to two free vertical lanes per adjacent
+pair. See [the nested example](handbook/layout.md#when-a-bypass-fits).
+
 For bypasses, project each pair onto its closed interval of row indices.
 Disjoint intervals can reuse a lane. Containing intervals go outside contained
 ones. For equal spans, earlier messages take outer lanes. On the upper box
@@ -203,7 +209,11 @@ All lengths include strokes. Use integer coordinates for box edges and lanes.
 Compute the smallest integer bounding width for the supported placements,
 wrapped lines, chosen lane rules and provider minima, including overhangs of
 anchored rows. **Width is a cap.** If no topology fits, relax only the cap
-and report the minimum and its contributing constraints. If infeasible
+and report the requested cap, measured width, shortfall and contributing
+source locations. Claim a minimum only when proved. A `WIDTH` diagnostic
+may suggest a smaller project `wrap_px` after verifying this diagram at
+the same cap. Give the resulting size and change in line count. Leave the
+project and requested output untouched. If infeasible
 without the cap, report conflicting statements or an unsupported route,
 never a guessed minimum. Do not emit partial SVG.
 
@@ -337,11 +347,11 @@ map its span, never its underlying cause.
 
 ### L. Hosts
 
-The following names and versions illustrate the proposed interface. A
-project locks the package, adapter extras and providers together, for example
-`dsl-diagram[sphinx]==1.0.0` and `diagram-elbow==1.0.0`, with transitive
-versions and hashes in its lockfile. Omit the extra outside Sphinx. Provision
-the licensed font files under the configured paths and pin their checksums.
+Install the package as in the [quick start](../README.md#render-your-first-diagram).
+The package includes the elbow provider. Enable it for the chess examples.
+Include the Sphinx extra for the page build. Lock dependencies and hashes
+together and provision the [reference fonts](examples/metrics.json)
+under the configured paths.
 Commands below assume the [examples directory](examples/README.md).
 
 ```python

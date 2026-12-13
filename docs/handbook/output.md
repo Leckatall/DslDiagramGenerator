@@ -39,7 +39,7 @@ PLACEMENT opening.diagram:17:1: anchored items in one row would overlap or rever
 
 The primary location tells you which statement triggered the failure.
 The related one explains why. Read them together before changing the
-width. The [integration test](../../tests/test_examples.py#L155-L165)
+width. The [integration test](../../tests/test_examples.py#L166-L176)
 checks the code and both locations.
 
 A [`Diagnostic`](../../dsl_diagram/model.py#L139-L196) carries a code,
@@ -74,7 +74,7 @@ else:
 The diagnostics are sorted by stage, source position and code. The
 [pipeline](../../dsl_diagram/__init__.py#L193-L214) stops at a failing
 stage. A bad font path can hide a syntax error. A route conflict can
-prevent the general layout from reaching its width check. Some stages
+prevent layout from reaching its width check. Some stages
 collect several errors, so keep the whole tuple when reporting a bug.
 
 ### CLI exit status
@@ -89,7 +89,7 @@ collect several errors, so keep the whole tuple when reporting a bug.
 For a file, [`_write_atomic`](../../dsl_diagram/cli.py#L79-L93) writes a
 temporary sibling and replaces the destination after the write completes.
 A failed render can leave a perfectly valid **old** diagram on disk.
-Check the exit status before trusting that file. The [CLI comparison](../../tests/test_examples.py#L186)
+Check the exit status before trusting that file. The [CLI comparison](../../tests/test_examples.py#L197)
 tests a successful render followed by a failed one at a narrower width.
 
 ## Inspect the SVG
