@@ -48,8 +48,20 @@ LABEL_BASELINE = 15  # below the top of a 20 px label line
 CLEAR = SP.stroke  # nearer than this to a frame border counts as contact
 
 
-def fail(code: Code, message: str, span: Span | None, related=(), fix: str = "") -> None:
-    raise DiagramError(Diagnostic(code, message, Stage.LAYOUT, span, tuple(related), fix))
+class Blocked(DiagramError):
+    """A ROUTE conflict found in placed geometry. ``edges`` names the
+    messages involved so a layout can try another supported candidate."""
+
+    def __init__(self, diagnostic: Diagnostic, edges: tuple[int, ...]):
+        super().__init__(diagnostic)
+        self.edges = edges
+
+
+def fail(code: Code, message: str, span: Span | None, related=(), fix: str = "", edges=()) -> None:
+    diagnostic = Diagnostic(code, message, Stage.LAYOUT, span, tuple(related), fix)
+    if edges:
+        raise Blocked(diagnostic, tuple(edges))
+    raise DiagramError(diagnostic)
 
 
 # ---------------------------------------------------------------------------
@@ -198,20 +210,21 @@ class Draft:
             for e, r in leaves.items():
                 if e not in own and any(seg.overlaps(r) for seg in ink(route.points)):
                     fail(Code.ROUTE, f"e{m.key}: path enters unrelated box {e!r}", m.span,
-                         [Related(self.diagram.element(e).span, "obstruction")])
+                         [Related(self.diagram.element(e).span, "obstruction")], edges=(m.key,))
             for other in self.routes:
                 m2 = other.msg
+                pair = (m.key, m2.key) if m2.key != m.key else (m.key,)
                 if any(route.label.overlaps(seg) for seg in ink(other.points)):
                     fail(Code.ROUTE, f"e{m.key}: label touches the path of e{m2.key}", m.span,
-                         [Related(m2.span, "other message")])
+                         [Related(m2.span, "other message")], edges=pair)
                 if m2.key <= m.key:
                     continue
                 if route.label.overlaps(other.label):
                     fail(Code.ROUTE, f"e{m.key}: label overlaps the label of e{m2.key}", m.span,
-                         [Related(m2.span, "other message")])
+                         [Related(m2.span, "other message")], edges=pair)
                 if any(a.overlaps(b) for a in ink(route.points) for b in ink(other.points)):
                     fail(Code.ROUTE, f"e{m.key}: path crosses or touches e{m2.key}", m.span,
-                         [Related(m2.span, "other message")])
+                         [Related(m2.span, "other message")], edges=pair)
 
     def _check_frames(self, route: Route) -> None:
         """Spec F: each run crosses a frame border only to leave an ancestor of
@@ -228,39 +241,42 @@ class Draft:
                 if not leaves and not enters:
                     fail(Code.ROUTE, f"e{m.key}: path crosses unrelated frame {title!r}", m.span,
                          [Related(f.span, "obstruction")],
-                         "Move the endpoints so a supported route avoids the frame, or regroup the elements.")
+                         "Move the endpoints so a supported route avoids the frame, or regroup the elements.",
+                         edges=(m.key,))
                 why = "touches" if n is None else f"crosses {n} times"
                 rule = ("must stay inside it" if leaves and enters
                         else f"may only {'leave' if leaves else 'enter'} it once, transversely")
                 fail(Code.ROUTE, f"e{m.key}: path {why} the border of frame {title!r} and {rule}", m.span,
-                     [Related(f.span, "frame")])
+                     [Related(f.span, "frame")], edges=(m.key,))
             for p in self.protected(f):
                 if any(seg.overlaps(p) for seg in ink(route.points)):
                     fail(Code.ROUTE, f"e{m.key}: path touches the title of frame {title!r}", m.span,
-                         [Related(f.span, "frame title")], "Widen the boxes or shorten the frame title.")
+                         [Related(f.span, "frame title")], "Widen the boxes or shorten the frame title.",
+                         edges=(m.key,))
 
     def _check_label(self, route: Route, leaves: dict) -> None:
         m, label = route.msg, route.label
         for e, r in leaves.items():
             if e != m.via and label.overlaps(r):
                 fail(Code.ROUTE, f"e{m.key}: label overlaps {e!r}", m.span,
-                     [Related(self.diagram.element(e).span, "box")])
+                     [Related(self.diagram.element(e).span, "box")], edges=(m.key,))
         for f in self.frames:
             r = self.rects[f.key]
             inside = grow(r, -CLEAR).contains(label)
             if not inside and grow(r, CLEAR).overlaps(label):
                 fail(Code.ROUTE, f"e{m.key}: label crosses the border of frame {f.title.display!r}", m.span,
-                     [Related(f.span, "frame")])
+                     [Related(f.span, "frame")], edges=(m.key,))
             if any(label.overlaps(p) for p in self.protected(f)):
                 fail(Code.ROUTE, f"e{m.key}: label overlaps the title of frame {f.title.display!r}", m.span,
-                     [Related(f.span, "frame title")])
+                     [Related(f.span, "frame title")], edges=(m.key,))
         (x0, y0), (x1, y1) = route.points[:2]
         if y0 == y1:
             ok = min(x0, x1) <= label.left and label.right <= max(x0, x1)
         else:
             ok = min(y0, y1) <= label.top and label.bottom <= max(y0, y1)
         if not ok:
-            fail(Code.ROUTE, f"e{m.key}: label does not project onto the first segment of its path", m.span)
+            fail(Code.ROUTE, f"e{m.key}: label does not project onto the first segment of its path", m.span,
+                 edges=(m.key,))
 
     # -- assembly -------------------------------------------------------------
 
