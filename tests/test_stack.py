@@ -145,7 +145,7 @@ class StackLayoutTests(unittest.TestCase):
         self.assertGreater(out.points[1][0], back.points[1][0])  # e1 outer lane
         self.assertLess(out.points[0][1], back.points[-1][1])  # upper: outer on top
         self.assertLess(back.points[0][1], out.points[-1][1])  # lower: inner on top
-        self.assertEqual(scene.width, out.points[1][0] + 16)
+        self.assertEqual(scene.width, out.points[1][0] + 1)  # the outer lane's stroke ends the drawing
 
     def test_shorter_bypass_nests_inside_longer(self):
         scene = render(diagram(["a", "b", "c", "d", "e"], [("b", "d"), ("a", "e")]))
@@ -168,12 +168,58 @@ class StackLayoutTests(unittest.TestCase):
         self.assertEqual((diagnostic.code, diagnostic.span.line), (Code.ROUTE, 5))
         self.assertEqual([r.span.line for r in diagnostic.related], [3, 4])
 
-    def test_width_cap_reports_minimum(self):
-        d = diagram(["a", "b"], [("a", "b")])
-        minimum = render(d).width
-        diagnostic = failure(self, d, dataclasses.replace(CONFIG, width=minimum - 1))
+
+
+class WidthBoundaryTests(unittest.TestCase):
+    """Hand-calculated widths with stubbed text: 10 px a character, box
+    titles plus 24 px but at least 96, frame titles plus 32, 16 px frame
+    padding. Each drawing fits its width exactly, is unchanged one pixel
+    wider and fails one pixel narrower, citing the text that sets it."""
+
+    def boundary(self, d, width, lines):
+        scene = render(d, dataclasses.replace(CONFIG, width=width))
+        self.assertEqual(scene.width, width)
+        self.assertEqual(render(d, dataclasses.replace(CONFIG, width=width + 1)), scene)
+        diagnostic = failure(self, d, dataclasses.replace(CONFIG, width=width - 1))
         self.assertEqual(diagnostic.code, Code.WIDTH)
-        self.assertIn(f"minimum {minimum}", diagnostic.message)
+        self.assertIn("1 px short", diagnostic.message)
+        self.assertIn(f"measures {width} px", diagnostic.message)
+        self.assertTrue(set(lines) <= {r.span.line for r in diagnostic.related}, diagnostic.related)
+        return scene, diagnostic
+
+    def test_bypass_ends_at_its_lane_stroke(self):
+        # boxes span -48..48; the lane clears the source label "m1" (20 px)
+        # by 8 px each side: 48 + 20 + 16 = 84, and its stroke reaches 85
+        scene, diagnostic = self.boundary(diagram(["a", "b", "c"], [("a", "c")]), 133, [4])
+        self.assertEqual(scene.edge(1).points[1][0] + 1, scene.width)
+        cited = {r.span.line: r.message for r in diagnostic.related}
+        self.assertEqual(cited[1], "box at minimum width")  # "A" is 10 px: the minimum holds the box
+
+    def test_asymmetric_lane_labels_reach_each_side(self):
+        # two lanes at -12 and +12 about the axis; labels 8 px off them:
+        # left 12 + 8 + 100 = 120, right 12 + 8 + 150 = 170
+        source = ('a = component "A"\nb = component "B"\n'
+                  'a -> b "aaaaaaaaaa"\nb -> a "bbbbbbbbbbbbbbb"\n')
+        scene, _ = self.boundary(parse(source), 290, [3, 4])
+        self.assertEqual(scene.node("a").rect.left, 120 - 48)
+
+    def test_wide_frame_title_sets_the_width(self):
+        # a 20 character title is 200 px; its header needs 200 + 32
+        source = ('layer "WWWWWWWWWWWWWWWWWWWW" {\n    a = component "A"\n'
+                  '    b = component "B"\n}\na -> b "m"\n')
+        _, diagnostic = self.boundary(parse(source), 232, [1])
+        self.assertNotIn(5, {r.span.line for r in diagnostic.related})
+
+    def test_anchored_row_cites_the_gap_between_its_anchors(self):
+        # a and b sit 96 + (120 + 16) = 232 apart, centre to centre; the
+        # 204 px boxes under them reach 102 past each centre
+        source = ('layer "Top" across {\n    a = component "A"\n    b = component "B"\n}\n'
+                  'c = component "CCCCCCCCCCCCCCCCCC"\nd = component "DDDDDDDDDDDDDDDDDD"\n'
+                  'c under a\nd under b\na -> b "xxxxxxxxxxxx"\n')
+        scene, _ = self.boundary(parse(source), 436, [5, 6, 7, 8, 9])
+        centre = lambda r: r.left + r.width // 2
+        self.assertEqual(centre(scene.node("c").rect), centre(scene.node("a").rect))
+        self.assertEqual(centre(scene.node("d").rect), centre(scene.node("b").rect))
 
 
 class GroupedBypassTests(unittest.TestCase):
