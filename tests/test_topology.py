@@ -7,7 +7,17 @@ import unittest
 from pathlib import Path
 
 from dsl_diagram import _topology, language, layout, providers
-from dsl_diagram.model import Code, DiagramError, Palette, Placement, ProjectConfig, Side, Span
+from dsl_diagram.model import (
+    Code,
+    DiagramError,
+    Palette,
+    Placement,
+    ProjectConfig,
+    Side,
+    Span,
+)
+
+TRACK, LANE, BYPASS = _topology.LegKind.TRACK, _topology.LegKind.LANE, _topology.LegKind.BYPASS
 
 PALETTE = Palette("#ffffff", "#e5f4ef", "#143e32", "#294e6d")
 CONFIG = ProjectConfig(
@@ -22,7 +32,8 @@ def parse(source):
 
 
 def legs(plan):
-    return [(l.msg.key, l.src, l.dst, l.kind, l.src_side, l.dst_side, l.depth) for l in plan.legs]
+    return [(l.message.key, l.source, l.target, l.kind, l.source_side, l.target_side, l.channel_depth)
+            for l in plan.legs]
 
 
 STACK = ('a = component "A"\nb = component "B"\nc = component "C"\nd = component "D"\n'
@@ -101,27 +112,27 @@ class DirectPlacementTests(unittest.TestCase):
 class LegPlanTests(unittest.TestCase):
     def test_across_legs_cross_slots(self):
         plan = _topology.plan_topology(parse(ACROSS))
-        self.assertEqual(legs(plan), [(1, "a", "b", "h", Side.EAST, Side.WEST, 0),
-                                      (2, "b", "a", "h", Side.WEST, Side.EAST, 0)])
-        self.assertEqual({(l.frame, l.gap, l.first) for l in plan.legs}, {((0,), 0, True)})
+        self.assertEqual(legs(plan), [(1, "a", "b", TRACK, Side.EAST, Side.WEST, 0),
+                                      (2, "b", "a", TRACK, Side.WEST, Side.EAST, 0)])
+        self.assertEqual({(l.arrangement, l.gap_index, l.owns_label) for l in plan.legs}, {((0,), 0, True)})
         self.assertEqual(plan.groups, {})
 
     def test_interleaving_bypasses_alternate_and_flip_together(self):
         preferred = _topology.plan_topology(parse(STACK))
-        self.assertEqual(legs(preferred), [(1, "a", "c", "b", Side.EAST, Side.EAST, 0),
-                                           (2, "b", "d", "b", Side.WEST, Side.WEST, 0),
-                                           (3, "a", "b", "v", Side.SOUTH, Side.NORTH, 0)])
-        self.assertEqual([l.span for l in preferred.legs[:2]], [(0, 2), (1, 3)])
+        self.assertEqual(legs(preferred), [(1, "a", "c", BYPASS, Side.EAST, Side.EAST, 0),
+                                           (2, "b", "d", BYPASS, Side.WEST, Side.WEST, 0),
+                                           (3, "a", "b", LANE, Side.SOUTH, Side.NORTH, 0)])
+        self.assertEqual([l.bypass_rows for l in preferred.legs[:2]], [(0, 2), (1, 3)])
         self.assertEqual(preferred.groups, {1: 1, 2: 1})
         flipped = _topology.plan_topology(parse(STACK), frozenset({1}))
-        self.assertEqual([l.src_side for l in flipped.legs], [Side.WEST, Side.EAST, Side.SOUTH])
+        self.assertEqual([l.source_side for l in flipped.legs], [Side.WEST, Side.EAST, Side.SOUTH])
         self.assertEqual(flipped.groups, preferred.groups)
-        self.assertEqual(flipped.legs[2], preferred.legs[2])
+        self.assertEqual(legs(flipped)[2], legs(preferred)[2])
 
     def test_nested_bypasses_take_depths(self):
         d = parse('a = component "A"\nb = component "B"\nc = component "C"\nd = component "D"\n'
                   'a -> d "outer"\na -> c "inner"\n')
-        self.assertEqual([(l.src_side, l.depth) for l in _topology.plan_topology(d).legs],
+        self.assertEqual([(l.source_side, l.channel_depth) for l in _topology.plan_topology(d).legs],
                          [(Side.EAST, 1), (Side.EAST, 0)])
 
     def test_unreachable_leg_is_a_route_error(self):
@@ -129,18 +140,12 @@ class LegPlanTests(unittest.TestCase):
                                 ' c = component "C"\n}\na -> c "skip"\n'))
         self.assertEqual((d.code, d.message), (Code.ROUTE, "e1: no routing rule joins 'a' and 'c'"))
 
-    def test_planned_facts_are_read_only(self):
-        plan = _topology.plan_topology(parse(STACK))
+    def test_planned_legs_are_frozen_and_keyed_by_identity(self):
+        first, again = (_topology.plan_topology(parse(STACK)) for _ in range(2))
         with self.assertRaises(dataclasses.FrozenInstanceError):
-            plan.legs[0].kind = "v"
-        leg = layout._Leg(plan.legs[0])
-        leg.pos, leg.label = 40, "lead"
-        self.assertEqual((leg.kind, leg.src_side, leg.pos, leg.label), ("b", Side.EAST, 40, "lead"))
-        with self.assertRaises(AttributeError):
-            leg.src_side = Side.WEST
-
-    def test_plan_is_repeatable(self):
-        self.assertEqual(_topology.plan_topology(parse(STACK)), _topology.plan_topology(parse(STACK)))
+            first.legs[0].kind = LANE
+        self.assertEqual(legs(first), legs(again))
+        self.assertEqual(len({*first.legs, *again.legs}), 2 * len(first.legs))
 
 
 if __name__ == "__main__":

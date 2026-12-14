@@ -1,0 +1,350 @@
+"""Widths, x placement and lanes (spec C.1, C.2, E).
+
+``place_horizontally`` sizes every item from the inside out, then places
+the rows. An across frame is its slots and gaps. A down frame is measured
+about its alignment axis: its subtree is placed provisionally about x = 0
+and its lanes solved there, so its lane labels and bypass channels reserve
+space before padding and ancestor placement. After vertical placement,
+``place_lanes`` solves every down arrangement's lanes again at the final x;
+failures among the root rows' lanes surface only then. ``width_limits``
+names the spans that set the drawing's left and right ends.
+
+Only this module's placer writes a ``HorizontalPlacement``'s maps, while it
+sizes and places; the returned placement and ``Lanes`` are frozen records
+of plain dicts, read-only by convention.
+"""
+
+from __future__ import annotations
+
+import itertools
+from dataclasses import dataclass
+
+from ._causes import Causes, Reach, bounds, cite, union
+from ._measurement import LabelPlan, Measurements
+from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key
+from .model import (
+    Code,
+    Direction,
+    Element,
+    Frame,
+    FrameKey,
+    Related,
+    ResolvedDiagram,
+    Side,
+    Spacing,
+)
+
+SP = Spacing()
+
+
+@dataclass(frozen=True)
+class HorizontalPlacement:
+    x: dict[ItemKey, int]  # left edge
+    width: dict[ItemKey, int]
+    width_causes: dict[ItemKey, Causes]
+
+    def x_span(self, key: ItemKey) -> tuple[int, int]:
+        return self.x[key], self.x[key] + self.width[key]
+
+
+@dataclass(frozen=True)
+class Lanes:
+    lane_x: dict[PlannedLeg, int]  # lane legs: x of the vertical run
+    lane_label_sides: dict[PlannedLeg, Side]  # label-owning lane legs: EAST or WEST of the lane
+    channel_x: dict[PlannedLeg, int]  # bypass legs: x of the channel
+    channel_causes: dict[PlannedLeg, Causes]  # bypass legs: the spans that set the channel's x
+
+
+def place_horizontally(diagram: ResolvedDiagram, topology: Topology, measured: Measurements,
+                       labels: LabelPlan) -> HorizontalPlacement:
+    """Widths, then x for each row of root items (C.2): the first item at
+    0, later unanchored items centred on it, anchored items centred under
+    their anchors. Raises ``PLACEMENT`` when anchored items in a row
+    would overlap or swap."""
+    placer = _Placer(topology, measured, labels)
+    for item in diagram.root.children:
+        placer.size(item)
+    placer.place_rows(diagram.root.children)
+    return placer.placement
+
+
+def place_lanes(diagram: ResolvedDiagram, topology: Topology, measured: Measurements, labels: LabelPlan,
+                placed: HorizontalPlacement) -> Lanes:
+    """Final lanes of every down arrangement, in preorder."""
+    solver = _LaneSolver(topology, measured, labels)
+    found = [solver.solve(f, placed) for f in diagram.frames() if f.direction is Direction.DOWN]
+    return Lanes({k: v for lanes in found for k, v in lanes.lane_x.items()},
+                 {k: v for lanes in found for k, v in lanes.lane_label_sides.items()},
+                 {k: v for lanes in found for k, v in lanes.channel_x.items()},
+                 {k: v for lanes in found for k, v in lanes.channel_causes.items()})
+
+
+def width_limits(diagram: ResolvedDiagram, topology: Topology, measured: Measurements, labels: LabelPlan,
+                 placed: HorizontalPlacement, lanes: Lanes) -> list[Related]:
+    """The source spans that set the placed drawing's left and right
+    ends: titles, labels and channels measured inside each root item,
+    plus the anchors that offset the items reaching opposite ends."""
+    children = diagram.root.children
+    reach = _LaneSolver(topology, measured, labels).reach(diagram.root, placed, lanes)
+    _, _, left, right = bounds(reach)
+    _, _, first, last = bounds((*placed.x_span(item_key(c)), (i,)) for i, c in enumerate(children))
+    offsets: list[Causes] = []
+    if set(first) != set(last) or len(first) > 1:
+        # Anchored items at the ends sit where their anchors' centres put
+        # them, so whatever spaces those anchors also sets the width.
+        anchors = topology.row_plan.anchors
+        todo, seen = [*first, *last], set()
+        while todo:
+            i = todo.pop()
+            if i in seen or i not in anchors:
+                continue
+            seen.add(i)
+            host = topology.paths[anchors[i].anchor][0]
+            offsets += [cite(anchors[i], "anchor"), placed.width_causes[item_key(children[host])]]
+            todo.append(host)
+    return list(union(left, right, *offsets))
+
+
+class _Placer:
+    """Sizes items from the inside out and places them, filling one
+    ``HorizontalPlacement``."""
+
+    def __init__(self, topology: Topology, measured: Measurements, labels: LabelPlan):
+        self.measured, self.labels, self.topology = measured, labels, topology
+        self.lanes = _LaneSolver(topology, measured, labels)
+        self.placement = HorizontalPlacement({}, {}, {})
+        self.axis: dict[FrameKey, int] = {}  # down frame -> its alignment axis, from its left edge
+
+    def size(self, item: Element | Frame) -> int:
+        key = item_key(item)
+        measure = self.measured.measures[key]
+        width, causes = self.placement.width, self.placement.width_causes
+        if isinstance(item, Element):
+            width[key] = measure.min_width
+            # the title limits only a box its text widens past the provider minimum
+            titled = self.measured.titles[key].width + SP.box_padding >= measure.min_width - 1
+            causes[key] = cite(item.title, "limiting box title") if titled else cite(item, "box at minimum width")
+            return width[key]
+        widths = [self.size(c) for c in item.children]
+        pad = measure.padding
+        if item.direction is Direction.ACROSS:
+            gaps = range(len(widths) - 1)
+            inner = sum(widths) + sum(self.labels.slot_gap((key, i)) for i in gaps)
+            inner_causes = union(*(causes[item_key(c)] for c in item.children),
+                                 *(self.labels.slot_gap_causes.get((key, i), ()) for i in gaps))
+            self._set_frame_width(item, inner + pad.left + pad.right, inner_causes)
+            return width[key]
+        left, right, left_causes, right_causes = self._extents(item)
+        self._set_frame_width(item, left + right + pad.left + pad.right, union(left_causes, right_causes))
+        content = width[key] - pad.left - pad.right
+        self.axis[key] = pad.left + left + (content - left - right) // 2
+        return width[key]
+
+    def _set_frame_width(self, frame: Frame, need: int, causes: Causes) -> None:
+        """A frame is as wide as its content needs or its title header,
+        whichever is wider; record which set it."""
+        least = self.measured.measures[frame.key].min_width
+        self.placement.width[frame.key] = max(need, least)
+        title = cite(frame.title, "limiting frame title") if frame.title else ()
+        self.placement.width_causes[frame.key] = (title if least > need else union(causes, title)
+                                                  if least == need else causes)
+
+    def _extents(self, frame: Frame) -> tuple[int, int, Causes, Causes]:
+        """Reach of a down frame's content left and right of its alignment
+        axis, and the spans that set each: children, lane labels and bypass
+        channels with their stroke. Places the subtree provisionally about
+        x = 0 and solves its lanes there; final placement translates it."""
+        for c in frame.children:
+            self.place(c, -self._half(c))
+        lanes = self.lanes.solve(frame, self.placement)
+        lo, hi, left_causes, right_causes = bounds(self.lanes.reach(frame, self.placement, lanes))
+        return -lo, hi, left_causes, right_causes
+
+    def _half(self, item: Element | Frame) -> int:
+        """Distance from a centred child's left edge to the axis."""
+        return (self.placement.width[item_key(item)] + 1) // 2
+
+    def place(self, item: Element | Frame, left: int) -> None:
+        key = item_key(item)
+        self.placement.x[key] = left
+        if isinstance(item, Element):
+            return
+        pad = self.measured.measures[key].padding
+        if item.direction is Direction.ACROSS:
+            x = left + pad.left
+            for i, c in enumerate(item.children):
+                self.place(c, x)
+                x += self.placement.width[item_key(c)] + self.labels.slot_gap((key, i))
+        else:
+            axis = left + self.axis[key]
+            for c in item.children:
+                self.place(c, axis - self._half(c))
+
+    def _shift(self, item: Element | Frame, dx: int) -> None:
+        self.placement.x[item_key(item)] += dx
+        if isinstance(item, Frame):
+            for c in item.children:
+                self._shift(c, dx)
+
+    def _centre2(self, key: ItemKey) -> int:
+        return 2 * self.placement.x[key] + self.placement.width[key]
+
+    def place_rows(self, children: tuple[Element | Frame, ...]) -> None:
+        anchors = self.topology.row_plan.anchors
+        axis = None
+        for row in self.topology.row_plan.rows:
+            for i in row:
+                item = children[i]
+                self.place(item, 0)
+                if i in anchors:
+                    p = anchors[i]
+                    dx = (self._centre2(p.anchor) - self._centre2(p.child)) // 2
+                elif axis is None:
+                    dx = 0
+                else:
+                    dx = (axis - self._centre2(item_key(item))) // 2
+                self._shift(item, dx)
+                if axis is None:
+                    axis = self._centre2(item_key(item))
+            for a, b in itertools.pairwise(row):
+                (_, a_right), (b_left, _) = (self.placement.x_span(item_key(children[n])) for n in (a, b))
+                if b_left < a_right + SP.gap:
+                    other = anchors[a].span if a in anchors else children[a].span
+                    fail(Code.PLACEMENT, "anchored items in one row would overlap or reverse order; "
+                         "more width cannot separate tied centres", anchors[b].span,
+                         [Related(other, "competing item")], "Anchor the items to distinct, ordered columns.")
+
+
+class _LaneSolver:
+    """Lane and channel x for the legs of one down arrangement, from x
+    placement only (E, second row)."""
+
+    def __init__(self, topology: Topology, measured: Measurements, labels: LabelPlan):
+        self.topology, self.measured, self.labels = topology, measured, labels
+
+    def solve(self, frame: Frame, placed: HorizontalPlacement) -> Lanes:
+        """Lanes between each pair of adjacent rows: a lane at a transit
+        uses the transit's slot; up to two free lanes centre in the span the
+        two boxes share, shifted right past entered frame titles. Then the
+        arrangement's bypass channels."""
+        lane_x: dict[PlannedLeg, int] = {}
+        sides: dict[PlannedLeg, Side] = {}
+        pairs: dict[tuple, list[PlannedLeg]] = {}
+        for leg in self.topology.legs_in(LegKind.LANE, frame.key):
+            if leg in self.labels.places:
+                sides[leg] = Side.WEST
+            pairs.setdefault((leg.gap_index, frozenset((leg.source, leg.target))), []).append(leg)
+        for legs in pairs.values():
+            free = [leg for leg in legs if not self.topology.transit_of(leg)]
+            for leg in legs:
+                if leg not in free:
+                    self._transit_lane(leg, placed, lane_x, sides)
+            if not free:
+                continue
+            free.sort(key=lambda leg: leg.message.key)
+            if len(free) > 2:
+                fail(Code.ROUTE, f"e{free[2].message.key} is a third message between the same adjacent rows; "
+                     "v1 supports two parallel lanes per pair", free[2].message.span,
+                     [Related(leg.message.span, f"e{leg.message.key} here") for leg in free[:2]],
+                     "Route the message through another node or remove it.")
+            (a_left, a_right), (b_left, b_right) = placed.x_span(free[0].source), placed.x_span(free[0].target)
+            lo, hi = max(a_left, b_left) + SP.corner, min(a_right, b_right) - SP.corner
+            start = (lo + hi - SP.vertical_lane * (len(free) - 1)) // 2
+            for n, leg in enumerate(free):
+                lane_x[leg] = start + n * SP.vertical_lane
+                if leg in sides and len(free) == 2:
+                    sides[leg] = Side.WEST if n == 0 else Side.EAST
+            shift = max(self._title_clearance(leg, lane_x[leg], placed) for leg in free)
+            for leg in free:
+                lane_x[leg] += shift
+            for leg in free:
+                if not lo <= lane_x[leg] <= hi:
+                    fail(Code.ROUTE, f"e{leg.message.key}: no lane clears the frame titles within the shared span",
+                         leg.message.span, fix="Widen the boxes or shorten the frame title.")
+        channel_x, channel_causes = self._channels(frame, placed, lane_x, sides)
+        return Lanes(lane_x, sides, channel_x, channel_causes)
+
+    def _transit_lane(self, leg: PlannedLeg, placed: HorizontalPlacement, lane_x: dict[PlannedLeg, int],
+                      sides: dict[PlannedLeg, Side]) -> None:
+        """A lane at the transit's slot; its label takes the side of the
+        transit's external label. Raises ``ROUTE`` when the slot is missing
+        or the lane misses the other box's corners or a frame title."""
+        transit = self.topology.transit_of(leg)
+        side = leg.source_side if leg.source == transit else leg.target_side
+        edge = leg.message.key
+        slot = next((s for s in self.measured.slot_plans[transit].slots if s.edge == edge and s.side is side), None)
+        if slot is None:
+            fail(Code.ROUTE, f"e{edge}: transit {transit!r} offers no {side.value} slot",
+                 leg.message.span, [Related(self.topology.elements[transit].span, "transit declaration")])
+        x = lane_x[leg] = placed.x[transit] + slot.low
+        external = next((e for e in self.measured.measures[transit].external_labels if e.edge == edge), None)
+        if leg in sides and external is not None:
+            sides[leg] = Side.EAST if external.side is Side.EAST else Side.WEST
+        other = leg.target if leg.source == transit else leg.source
+        left, right = placed.x_span(other)
+        if not left + SP.corner <= x <= right - SP.corner or self._title_clearance(leg, x, placed):
+            fail(Code.ROUTE, f"e{edge}: transit lane x {x} does not reach {other!r} clear of corners "
+                 "and frame titles", leg.message.span, [Related(self.topology.elements[other].span, "endpoint")],
+                 "Anchor the endpoint's item under the transit.")
+
+    def _title_clearance(self, leg: PlannedLeg, x: int, placed: HorizontalPlacement) -> int:
+        """How far right the lane at ``x`` must move to clear the protected
+        title spans of the frames it enters from above."""
+        lower = leg.target if leg.target_side is Side.NORTH else leg.source
+        parent = self.topology.elements[lower].parent
+        shift = 0
+        for frame_key in (parent[:n] for n in range(len(leg.arrangement) + 1, len(parent) + 1)):
+            for protected in self.measured.measures[frame_key].protected:
+                left, right = placed.x[frame_key] + protected.left, placed.x[frame_key] + protected.right
+                if left - SP.lane_text <= x + shift <= right + SP.lane_text:
+                    shift = right + SP.lane_text - x
+        return shift
+
+    def _channels(self, frame: Frame, placed: HorizontalPlacement, lane_x: dict[PlannedLeg, int],
+                  sides: dict[PlannedLeg, Side]) -> tuple[dict[PlannedLeg, int], dict[PlannedLeg, Causes]]:
+        """Spec E: bypass channels beyond the whole arrangement and its lane
+        labels, past each source label, nested outward by depth on the side
+        the topology assigned."""
+        legs = self.topology.legs_in(LegKind.BYPASS, frame.key)
+        if not legs:
+            return {}, {}
+        lo, hi, left_causes, right_causes = bounds(self.content(frame, placed, lane_x, sides))
+        right, left = hi + SP.horizontal_lane, lo - SP.horizontal_lane
+        for leg in legs:
+            reach = self.measured.labels[leg.message.key].width + 2 * SP.lane_text
+            x0, x1 = placed.x_span(leg.source)
+            cause = union(placed.width_causes[leg.source], cite(leg.message.label, "limiting label"))
+            if leg.source_side is Side.EAST:
+                if x1 + reach >= right:
+                    right_causes = cause if x1 + reach > right else union(right_causes, cause)
+                    right = x1 + reach
+            elif x0 - reach <= left:
+                left_causes = cause if x0 - reach < left else union(left_causes, cause)
+                left = x0 - reach
+        channel_x: dict[PlannedLeg, int] = {}
+        channel_causes: dict[PlannedLeg, Causes] = {}
+        for leg in legs:
+            step = SP.vertical_lane * leg.channel_depth
+            east = leg.source_side is Side.EAST
+            channel_x[leg] = right + step if east else left - step
+            channel_causes[leg] = union(right_causes if east else left_causes, cite(leg.message, "bypass"))
+        return channel_x, channel_causes
+
+    def content(self, frame: Frame, placed: HorizontalPlacement, lane_x: dict[PlannedLeg, int],
+                sides: dict[PlannedLeg, Side]) -> list[Reach]:
+        """A down arrangement's children and the labels of its lanes."""
+        items = [(*placed.x_span(item_key(c)), placed.width_causes[item_key(c)]) for c in frame.children]
+        for leg in self.topology.legs_in(LegKind.LANE, frame.key):
+            if leg in sides:
+                width, x = self.measured.labels[leg.message.key].width, lane_x[leg]
+                left = x + SP.lane_text if sides[leg] is Side.EAST else x - SP.lane_text - width
+                items.append((left, left + width, cite(leg.message.label, "limiting label")))
+        return items
+
+    def reach(self, frame: Frame, placed: HorizontalPlacement, lanes: Lanes) -> list[Reach]:
+        """Everything a down arrangement places beside its axis: its
+        content and its channels' strokes."""
+        half = SP.stroke // 2
+        channels = [(lanes.channel_x[leg] - half, lanes.channel_x[leg] + half, lanes.channel_causes[leg])
+                    for leg in self.topology.legs_in(LegKind.BYPASS, frame.key)]
+        return self.content(frame, placed, lanes.lane_x, lanes.lane_label_sides) + channels
