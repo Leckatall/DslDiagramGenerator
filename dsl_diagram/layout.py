@@ -31,6 +31,7 @@ from .model import (
     Measure,
     MeasureRequest,
     Message,
+    PassageCandidate,
     Point,
     Rect,
     Related,
@@ -46,7 +47,7 @@ from .model import (
     Span,
     Stage,
 )
-from .providers import call, check_measure, check_passage, check_route, plugin_error
+from .providers import call, check_measure, check_passage, check_route, check_slots
 
 SP = Spacing()
 NONE_MEASURE = Measure(0, 0)
@@ -291,10 +292,10 @@ class _Layout:
             incidents = tuple(Incident(k, en, ex, self.labels[k]) for k, (en, ex) in sorted(sides.items()))
             name, prov = e.provider, self.reg[e.provider]
             m = check_measure(name, call(name, prov, "measure",
-                                         MeasureRequest(e.id, e.span, title, SP, incidents), e.span, element=e.id), e.span)
-            plan = call(name, prov, "slots", SlotRequest(e.id, e.span, m, incidents), e.span, element=e.id)
-            if not isinstance(plan, SlotPlan):
-                raise DiagramError(plugin_error(name, "slots", e.span, "result is not a SlotPlan", element=e.id))
+                                         MeasureRequest(e.id, e.span, title, SP, incidents), e.span, element=e.id),
+                              e.span, element=e.id, incidents=incidents)
+            plan = check_slots(name, call(name, prov, "slots", SlotRequest(e.id, e.span, m, incidents), e.span,
+                                          element=e.id), incidents, e.span, element=e.id)
             self.measures[e.id], self.plans[e.id] = m, plan
         for f in self.d.frames():
             if f.is_root:
@@ -304,7 +305,8 @@ class _Layout:
             self.titles[f.key] = title
             name = f.provider
             req = MeasureRequest(f.title.display, f.span, title, SP, ())
-            self.measures[f.key] = check_measure(name, call(name, self.reg[name], "measure", req, f.span), f.span)
+            self.measures[f.key] = check_measure(name, call(name, self.reg[name], "measure", req, f.span), f.span,
+                                                 incidents=())
 
     def _attachments(self) -> None:
         """Bypass attachment offsets on each box side, and the box heights
@@ -767,17 +769,20 @@ class _Layout:
             first = next((m for m in self.d.messages if m.via == t.id), None)
             if first is None:
                 continue  # an unused transit owns no passage
+            # Validate the whole result, unique and complete, before any
+            # lookup; each edge's failure cites that edge's message.
+            spans = {l.msg.key: l.msg.span for l in self.legs if t.id in (l.src, l.dst)}
+            owned = sorted({s.edge for s in self.plans[t.id].slots})
+            chosen: dict[int, PassageCandidate] = {}
             try:
                 result = check_route(t.provider, call(t.provider, self.reg[t.provider], "route", req, first.span,
-                                                      element=t.id), local, first.span)
+                                                      element=t.id), local, first.span, element=t.id,
+                                     edges=spans, required=owned, spans=spans)
                 if not isinstance(result, RouteConflict):
                     got = {p.edge: p for p in result}
-                    for edge in sorted({s.edge for s in self.plans[t.id].slots}):
-                        if edge not in got or not got[edge].candidates:
-                            raise DiagramError(plugin_error(t.provider, "route", first.span,
-                                                            f"no passage candidate for e{edge}", element=t.id))
-                        check_passage(t.provider, edge, got[edge].candidates[0], req, self.plans[t.id],
-                                      self.d.messages[edge - 1].span)
+                    for edge in owned:  # the first candidate is the chosen passage
+                        chosen[edge] = got[edge].candidates[0]
+                        check_passage(t.provider, edge, chosen[edge], req, self.plans[t.id], spans[edge])
             except DiagramError as err:
                 d = err.diagnostics[0]
                 if d.code is not Code.PLUGIN:
@@ -791,11 +796,8 @@ class _Layout:
                       [Related(t.span, "transit declaration")],
                       f"Provide {result.needed_width} px more width or {result.needed_height} px more height, "
                       "or change the route.")
-            for passage in result:
-                if passage.edge not in {s.edge for s in self.plans[t.id].slots}:
-                    continue
-                pts = passage.candidates[0].points
-                found[passage.edge] = tuple((x + r.left, y + r.top) for x, y in pts)
+            for edge, candidate in chosen.items():
+                found[edge] = tuple((x + r.left, y + r.top) for x, y in candidate.points)
         return found
 
     def _routes(self) -> list[Route]:

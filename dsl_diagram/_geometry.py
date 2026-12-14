@@ -316,11 +316,13 @@ class Draft:
         dx, dy = -min_x, -min_y
 
         def paint(name: str, element: str, span, k, title: TextBlock) -> tuple[Command, ...]:
+            """Call the provider, then check every command, its fields and
+            its stroke against the local box before moving it into place."""
             r = self.rects[k]
             local = Rect(0, 0, r.width, r.height)
             cmds = check_commands(name, call(name, providers[name], "paint",
                                              PaintRequest(element, span, local, title), span, element=element),
-                                  local, span)
+                                  local, span, element=element)
             return tuple(move(c, r.x + dx, r.y + dy) for c in cmds)
 
         frames = tuple(
