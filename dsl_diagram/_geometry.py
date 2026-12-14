@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
 
+from . import _provider_calls as checked
 from .model import (
     Code,
     Command,
@@ -42,7 +43,6 @@ from .model import (
     Stage,
     TextBlock,
 )
-from . import _provider_calls as checked
 
 SP = Spacing()
 LABEL_BASELINE = 15  # below the top of a 20 px label line

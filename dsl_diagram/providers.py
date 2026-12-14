@@ -1,11 +1,12 @@
 """Built-in providers, the installed-provider registry and result checks
 (spec H).
 
-This module is the public face of three private parts, re-exported here
-unchanged: the built-ins (``_provider_builtins``), entry-point discovery
-(``_provider_discovery``) and result validation (``_provider_checks``).
-Layout and geometry call providers through ``_provider_calls``, whose
-operations pair each call with its check.
+This module is the public face of three private parts: the built-ins
+(``_provider_builtins``), entry-point discovery (``_provider_discovery``)
+and result validation (``_provider_checks``). Layout and geometry call
+providers through ``_provider_calls``, whose operations pair each call with
+its check. The model records providers use stay importable from here, as
+plugins written against earlier releases import them from this module.
 
 Only names the host allowlists are loaded, from entry-point group
 ``dsl_diagram.providers``. Loading runs Python with host privileges, so only
@@ -16,11 +17,32 @@ supply an import path.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from importlib import metadata  # noqa: F401 - former module attribute
 
-# Every model record this module has exposed stays importable from it, as
-# plugins written against earlier releases import them from here.
-from .model import (  # noqa: F401
+from ._provider_builtins import (
+    FRAME_DASH,
+    NOTICE_DASH,
+    RADIUS,
+    TITLE_BASELINE,
+    BoxProvider,
+    FrameProvider,
+    MessageProvider,
+    baseline,
+    builtin_providers,
+    even,
+    title_text,
+)
+from ._provider_calls import call
+from ._provider_checks import (
+    check_commands,
+    check_dash,
+    check_measure,
+    check_passage,
+    check_route,
+    check_slots,
+    plugin_error,
+)
+from ._provider_discovery import GROUP, EntryPoints, build_registry
+from .model import (
     API_VERSION,
     Anchor,
     Code,
@@ -60,49 +82,69 @@ from .model import (  # noqa: F401
     Stage,
     TextBlock,
 )
-from ._provider_builtins import (
-    FRAME_DASH,
-    NOTICE_DASH,
-    RADIUS,
-    TITLE_BASELINE,
-    BoxProvider,
-    FrameProvider,
-    MessageProvider,
-    baseline,
-    builtin_providers,
-    even,
-    title_text,
-)
-from ._provider_calls import call
-from ._provider_checks import (  # noqa: F401 - private names kept for compatibility
-    _all,
-    _is_dash,
-    _is_int,
-    _is_member,
-    _is_point,
-    _is_rect,
-    _paint_fields,
-    _rejecter,
-    _xml_char_ok,
-    check_commands,
-    check_dash,
-    check_measure,
-    check_passage,
-    check_route,
-    check_slots,
-    plugin_error,
-)
-from ._provider_discovery import (  # noqa: F401 - private names kept for compatibility
-    GROUP,
-    NAME as _NAME,
-    OPERATIONS as _OPERATIONS,
-    EntryPoints,
-    _dist_name,
-    _owner,
-    build_registry,
-    descriptor_problem as _check_descriptor,
-    installed_entry_points as _installed,
-)
+
+__all__ = [
+    "API_VERSION",
+    "FRAME_DASH",
+    "GROUP",
+    "NOTICE_DASH",
+    "RADIUS",
+    "TITLE_BASELINE",
+    "Anchor",
+    "BoxProvider",
+    "Code",
+    "Command",
+    "Corridor",
+    "Diagnostic",
+    "DiagramError",
+    "DrawLine",
+    "DrawPolygon",
+    "DrawRect",
+    "DrawText",
+    "EntryPoints",
+    "ExternalLabel",
+    "FrameProvider",
+    "Incident",
+    "Insets",
+    "Measure",
+    "MeasureRequest",
+    "MessageProvider",
+    "Paint",
+    "PaintRequest",
+    "Passage",
+    "PassageCandidate",
+    "ProjectConfig",
+    "Provider",
+    "ProviderDescriptor",
+    "Rect",
+    "Registry",
+    "Role",
+    "RouteConflict",
+    "RouteRequest",
+    "RouteResult",
+    "Side",
+    "Slot",
+    "SlotPlan",
+    "SlotRequest",
+    "SlotUse",
+    "Spacing",
+    "Span",
+    "Stage",
+    "TextBlock",
+    "baseline",
+    "builtin_providers",
+    "call",
+    "check_commands",
+    "check_dash",
+    "check_measure",
+    "check_passage",
+    "check_route",
+    "check_slots",
+    "even",
+    "load_registry",
+    "plugin_error",
+    "title_text",
+]
 
 
 def load_registry(
@@ -118,5 +160,4 @@ def load_registry(
     load, an incompatible API, an invalid provider, a duplicate registration
     or a project alias naming an unregistered provider. ``entry_points``
     replaces installed discovery (tests)."""
-    return build_registry(builtin_providers(), names, config, option=option,
-                          entry_points=entry_points or _installed)
+    return build_registry(builtin_providers(), names, config, option=option, entry_points=entry_points)
