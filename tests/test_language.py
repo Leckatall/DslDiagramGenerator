@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import pickle
 import tempfile
 import unittest
 from pathlib import Path
 
+from dsl_diagram import language
+from dsl_diagram._lexical import is_identifier
+from dsl_diagram._placement import placement_issue
 from dsl_diagram.language import load_config, parse, resolve
-from dsl_diagram.model import Code, DiagramError, Direction, Role, Span
+from dsl_diagram.model import Code, DiagramError, Direction, Element, Frame, Role, Span, Text
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "docs" / "examples"
 CHESS = EXAMPLES / "chess.toml"
@@ -216,6 +220,112 @@ class NegativeSources(Base):
         self.assertAt(self.fails('component "X" {\n a = component "A"\n}\n'), Code.ROLE, 1, 1)
 
 
+class PlacementPrecedence(Base):
+    """Resolution reports one PLACEMENT per statement: across, then the shared
+    rule's first_leaf, earlier and anchored."""
+
+    def placement(self, text: str):
+        found = [d for d in self.fails(text) if d.code is Code.PLACEMENT]
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def test_across_before_first_leaf(self):
+        d = self.placement('a = component "A"\nlayer "L" across {\n b = component "B"\n'
+                           ' c = component "C"\n}\nc under a\n')
+        self.assertIn("across frame", d.message)
+
+    def test_first_leaf_before_earlier(self):
+        d = self.placement('layer "L" {\n a = component "A"\n c = component "C"\n}\n'
+                           'b = component "B"\nc under b\n')
+        self.assertIn("not the first leaf", d.message)
+        self.assertEqual(d.related[0].span.start, (3, 2))
+
+    def test_earlier_before_anchored(self):
+        d = self.placement('a = component "A"\nb = component "B"\nb under a\nb under b\n')
+        self.assertEqual((d.span.line, d.message),
+                         (4, "The anchor must be in an earlier root item."))
+
+    def test_duplicate_child_uses_first_declaration(self):
+        diagnostics = self.fails('a = component "A"\nb = component "B"\nlayer "L" {\n'
+                                 ' a = component "Again"\n c = component "C"\n}\na under b\n')
+        self.assertEqual([(d.code, d.span.line) for d in diagnostics],
+                         [(Code.DUPLICATE, 4), (Code.PLACEMENT, 7)])
+        self.assertIn("earlier root item", diagnostics[1].message)
+
+    def test_duplicate_first_leaf_of_later_item(self):
+        diagnostics = self.fails('a = component "A"\nlayer "L" {\n b = component "B"\n'
+                                 ' c = component "C"\n}\nlayer "M" {\n b = component "Again"\n'
+                                 ' d = component "D"\n}\nb under a\n')
+        self.assertEqual([d.code for d in diagnostics], [Code.DUPLICATE])
+
+
+def _leaf(ident: str) -> Element:
+    span = Span("t.diagram", 1, 1, 1, 2)
+    return Element(ident, "component", "box", Role.NODE, Text("T", "T", span), (),
+                   span, span, span)
+
+
+class PlacementRule(unittest.TestCase):
+    """The shared rule layout also applies to directly built diagrams."""
+
+    def test_leaf_item(self):
+        self.assertIsNone(placement_issue(_leaf("b"), "b", 1, 0, anchored=False))
+        self.assertEqual(placement_issue(_leaf("b"), "c", 1, 0, anchored=False), "first_leaf")
+
+    def test_walks_nested_frames_to_first_leaf(self):
+        inner = Frame((1, 0), Direction.DOWN, (_leaf("b"), _leaf("c")))
+        item = Frame((1,), Direction.DOWN, (inner, _leaf("d")))
+        self.assertIsNone(placement_issue(item, "b", 1, 0, anchored=False))
+        for child in ("c", "d"):
+            self.assertEqual(placement_issue(item, child, 1, 0, anchored=False), "first_leaf")
+
+    def test_precedence(self):
+        item = Frame((1,), Direction.DOWN, (_leaf("b"), _leaf("c")))
+        cases = [
+            ("c", 1, True, "first_leaf"),  # every rule broken
+            ("b", 1, True, "earlier"),  # same item, already anchored
+            ("b", 2, True, "earlier"),  # later item, already anchored
+            ("b", 0, True, "anchored"),
+            ("b", 0, False, None),
+        ]
+        for child, anchor_index, anchored, issue in cases:
+            with self.subTest(child=child, anchor_index=anchor_index, anchored=anchored):
+                self.assertEqual(placement_issue(item, child, 1, anchor_index,
+                                                 anchored=anchored), issue)
+
+
+class LanguageApi(unittest.TestCase):
+    def test_public_names(self):
+        self.assertEqual(sorted(language.__all__),
+                         ["Document", "RESERVED", "load_config", "parse", "resolve"])
+        self.assertEqual(language.RESERVED, frozenset({"via", "under", "across", "down"}))
+        self.assertEqual(language.DEFAULT_MESSAGE_KIND, "call")
+
+    def test_document_keeps_parsed_record_names(self):
+        document = parse(SMALL + "b under a\n", "small.diagram")
+        self.assertEqual(language.Document.__annotations__["root"], "_Block")
+        self.assertIsInstance(document.root, language._Block)
+        self.assertIsInstance(document.root.children[0], language._Decl)
+        self.assertIsInstance(document.root.children[0].id, language._Token)
+        self.assertIsInstance(document.messages[0], language._MessageStmt)
+        self.assertIsInstance(document.placements[0], language._PlacementStmt)
+
+    def test_document_pickles(self):
+        document = parse(SMALL, "small.diagram")
+        self.assertEqual(pickle.loads(pickle.dumps(document)), document)
+
+    def test_identifier_rule_matches_scanner(self):
+        for text in ("a", "_a1", "A_b9", "1a", "a-b", "é", "via", "a b"):
+            with self.subTest(text=text):
+                try:
+                    parse(f'{text} = component "A"\n', "id.diagram")
+                    parsed = True
+                except DiagramError:
+                    parsed = False
+                self.assertEqual(is_identifier(text), parsed)
+        self.assertFalse(is_identifier(""))
+
+
 class Malformed(Base):
     def assertSyntax(self, text, line, column):
         self.assertAt(self.fails(text), Code.SYNTAX, line, column)
@@ -298,6 +408,13 @@ class Config(unittest.TestCase):
         self.assertEqual(config.key_spans["kinds.port"].start, (14, 1))
         self.assertEqual(config.value_spans["kinds.port"].start, (14, 9))
         self.assertEqual(config.value_spans["regular"].start, (4, 12))
+
+    def test_quoted_key_loads_without_spans(self):
+        config, _ = self.load_text(self.mutate({14: '"port" = "elbow.transit"'}))
+        self.assertEqual(config.kinds["port"], "elbow.transit")
+        self.assertNotIn("kinds.port", config.key_spans)
+        self.assertNotIn("kinds.port", config.value_spans)
+        self.assertIn("kinds.layer", config.key_spans)
 
     def test_build_fixture(self):
         config = load_config(BUILD)
