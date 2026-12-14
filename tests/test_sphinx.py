@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import shutil
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -232,6 +233,24 @@ class DirectiveTest(SphinxCase):
                 self.assertEqual((diagnostic.code, diagnostic.option), (Code.OPTIONS, ":wrap-px:"))
                 self.assertEqual(diagnostic.span.line, 4)
                 self.assertEqual(error.error.exit_status, 2)
+                self.assertEqual(render.calls, [])
+
+    def test_digits_beyond_the_integer_limit_are_options_errors(self):
+        limit = getattr(sys, "get_int_max_str_digits", lambda: 0)()
+        if not limit:
+            self.skipTest("this interpreter has no integer string digit limit")
+        raw = "9" * (limit + 1)
+        for option in ("width", "wrap-px"):
+            page = RST_PAGE.replace("   :width: 300\n", f"   :{option}: {raw}\n", 1)
+            with self.subTest(option=option):
+                render = FakeRender()
+                error = self.failure(self.project({"index.rst": page, "diagram.toml": TOML}),
+                                     render)
+                self.assertIsInstance(error, ext.DiagramBuildError)
+                diagnostic, = error.error.diagnostics
+                self.assertEqual((diagnostic.code, diagnostic.option), (Code.OPTIONS, f":{option}:"))
+                self.assertTrue(diagnostic.message.startswith(f":{option}: must be a positive integer"))
+                self.assertEqual(diagnostic.span.line, 4)
                 self.assertEqual(render.calls, [])
 
     def test_render_error_maps_to_page_line_and_indentation(self):
