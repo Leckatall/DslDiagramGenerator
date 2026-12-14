@@ -11,7 +11,16 @@ from dsl_diagram import language
 from dsl_diagram._lexical import is_identifier
 from dsl_diagram._placement import placement_issue
 from dsl_diagram.language import load_config, parse, resolve
-from dsl_diagram.model import Code, DiagramError, Direction, Element, Frame, Role, Span, Text
+from dsl_diagram.model import (
+    Code,
+    DiagramError,
+    Direction,
+    Element,
+    Frame,
+    Role,
+    Span,
+    Text,
+)
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "docs" / "examples"
 CHESS = EXAMPLES / "chess.toml"

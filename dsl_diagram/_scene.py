@@ -9,7 +9,6 @@ from typing import TypeAlias
 from ._diagnostics import Diagnostic, Span
 from ._diagram import EdgeKey, FrameKey, Role
 
-
 Point: TypeAlias = tuple[int, int]
 
 

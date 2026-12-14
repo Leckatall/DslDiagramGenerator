@@ -12,15 +12,23 @@ keep their names here so that pickled ``Document`` objects still load.
 
 from __future__ import annotations
 
+# Names marked noqa: F401 stay importable here, outside __all__: the parsed
+# record classes so pickled Documents still load, DEFAULT_MESSAGE_KIND for
+# existing callers.
 from ._lexical import RESERVED
-from ._parser import Document, parse
-from ._parser import _Block as _Block
-from ._parser import _Decl as _Decl
-from ._parser import _MessageStmt as _MessageStmt
-from ._parser import _PlacementStmt as _PlacementStmt
-from ._parser import _Token as _Token
+from ._parser import (
+    Document,
+    _Block,  # noqa: F401
+    _Decl,  # noqa: F401
+    _MessageStmt,  # noqa: F401
+    _PlacementStmt,  # noqa: F401
+    _Token,  # noqa: F401
+    parse,
+)
 from ._project_toml import load_config
-from ._resolution import DEFAULT_MESSAGE_KIND as DEFAULT_MESSAGE_KIND
-from ._resolution import resolve
+from ._resolution import (
+    DEFAULT_MESSAGE_KIND,  # noqa: F401
+    resolve,
+)
 
 __all__ = ["RESERVED", "Document", "load_config", "parse", "resolve"]
