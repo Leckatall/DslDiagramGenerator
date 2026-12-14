@@ -15,7 +15,7 @@ and ancestor placement. Coordinates are computed unshifted;
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from . import _stack, metrics
 from ._advice import advise
@@ -31,7 +31,6 @@ from .model import (
     Measure,
     MeasureRequest,
     Message,
-    PassageCandidate,
     Point,
     Rect,
     Related,
@@ -47,7 +46,7 @@ from .model import (
     Span,
     Stage,
 )
-from .providers import call, check_measure, check_passage, check_route, check_slots
+from . import _provider_calls as checked
 
 SP = Spacing()
 NONE_MEASURE = Measure(0, 0)
@@ -299,12 +298,8 @@ class _Layout:
                 if leg.src == e.id:
                     sides.setdefault(leg.msg.key, [None, None])[1] = leg.src_side
             incidents = tuple(Incident(k, en, ex, self.labels[k]) for k, (en, ex) in sorted(sides.items()))
-            name, prov = e.provider, self.reg[e.provider]
-            m = check_measure(name, call(name, prov, "measure",
-                                         MeasureRequest(e.id, e.span, title, SP, incidents), e.span, element=e.id),
-                              e.span, element=e.id, incidents=incidents)
-            plan = check_slots(name, call(name, prov, "slots", SlotRequest(e.id, e.span, m, incidents), e.span,
-                                          element=e.id), incidents, e.span, element=e.id)
+            m = checked.measure(self.reg, e.provider, MeasureRequest(e.id, e.span, title, SP, incidents))
+            plan = checked.slots(self.reg, e.provider, SlotRequest(e.id, e.span, m, incidents))
             self.measures[e.id], self.plans[e.id] = m, plan
         for f in self.d.frames():
             if f.is_root:
@@ -312,10 +307,8 @@ class _Layout:
                 continue
             title = metrics.measure_title(f.title, cfg, fonts)
             self.titles[f.key] = title
-            name = f.provider
             req = MeasureRequest(f.title.display, f.span, title, SP, ())
-            self.measures[f.key] = check_measure(name, call(name, self.reg[name], "measure", req, f.span), f.span,
-                                                 incidents=())
+            self.measures[f.key] = checked.measure_frame(self.reg, f.provider, req)
 
     def _attachments(self) -> None:
         """Bypass attachment offsets on each box side, and the box heights
@@ -778,27 +771,10 @@ class _Layout:
             first = next((m for m in self.d.messages if m.via == t.id), None)
             if first is None:
                 continue  # an unused transit owns no passage
-            # Validate the whole result, unique and complete, before any
-            # lookup; each edge's failure cites that edge's message.
+            # Each edge's provider failure cites that edge's message.
             spans = {l.msg.key: l.msg.span for l in self.legs if t.id in (l.src, l.dst)}
-            owned = sorted({s.edge for s in self.plans[t.id].slots})
-            chosen: dict[int, PassageCandidate] = {}
-            try:
-                result = check_route(t.provider, call(t.provider, self.reg[t.provider], "route", req, first.span,
-                                                      element=t.id), local, first.span, element=t.id,
-                                     edges=spans, required=owned, spans=spans)
-                if not isinstance(result, RouteConflict):
-                    got = {p.edge: p for p in result}
-                    for edge in owned:  # the first candidate is the chosen passage
-                        chosen[edge] = got[edge].candidates[0]
-                        check_passage(t.provider, edge, chosen[edge], req, self.plans[t.id], spans[edge])
-            except DiagramError as err:
-                if not any(d.code is Code.PLUGIN for d in err.diagnostics):
-                    raise
-                declared = Related(t.span, "transit declaration")
-                cited = [replace(d, related=d.related + (declared,)) if d.code is Code.PLUGIN else d
-                         for d in err.diagnostics]
-                raise DiagramError(cited) from (err.__cause__ or err)
+            result = checked.transit_passages(self.reg, t.provider, req, self.plans[t.id],
+                                              span=first.span, spans=spans)
             if isinstance(result, RouteConflict):
                 msg = next(m for m in self.d.messages if m.key == result.edges[0])
                 side = f" on the {result.side.value} side" if result.side else ""
@@ -806,7 +782,7 @@ class _Layout:
                       [Related(t.span, "transit declaration")],
                       f"Provide {result.needed_width} px more width or {result.needed_height} px more height, "
                       "or change the route.")
-            for edge, candidate in chosen.items():
+            for edge, candidate in result.items():
                 found[edge] = tuple((x + r.left, y + r.top) for x, y in candidate.points)
         return found
 
