@@ -784,10 +784,11 @@ class _Layout:
                         chosen[edge] = got[edge].candidates[0]
                         check_passage(t.provider, edge, chosen[edge], req, self.plans[t.id], spans[edge])
             except DiagramError as err:
-                d = err.diagnostics[0]
-                if d.code is not Code.PLUGIN:
+                if not any(d.code is Code.PLUGIN for d in err.diagnostics):
                     raise
-                cited = replace(d, related=d.related + (Related(t.span, "transit declaration"),))
+                declared = Related(t.span, "transit declaration")
+                cited = [replace(d, related=d.related + (declared,)) if d.code is Code.PLUGIN else d
+                         for d in err.diagnostics]
                 raise DiagramError(cited) from (err.__cause__ or err)
             if isinstance(result, RouteConflict):
                 msg = next(m for m in self.d.messages if m.key == result.edges[0])

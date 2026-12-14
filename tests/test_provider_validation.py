@@ -18,10 +18,11 @@ from pathlib import Path
 from unittest import mock
 from xml.etree import ElementTree as ET
 
-from dsl_diagram import DiagramError, cli, render
+from dsl_diagram import DiagramError, cli, providers, render
 from dsl_diagram.elbow import ElbowTransit
 from dsl_diagram.model import (
     Code,
+    Diagnostic,
     DrawLine,
     DrawRect,
     DrawText,
@@ -32,10 +33,12 @@ from dsl_diagram.model import (
     Rect,
     RouteConflict,
     Side,
+    Slot,
     SlotPlan,
     SlotUse,
+    Stage,
 )
-from dsl_diagram.providers import BoxProvider
+from dsl_diagram.providers import BoxProvider, MessageProvider
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs" / "examples"
@@ -168,6 +171,41 @@ class PublicRenderTests(unittest.TestCase):
             with self.subTest(fields=fields):
                 self.failure(ElbowTransit, "slots", changed(**fields), line=PORT, contains=contains)
 
+    def test_slot_uses_match_passage_or_endpoint(self):
+        def end_slot(use):
+            def fake(self, request):
+                i = request.incidents[0]
+                return SlotPlan((Slot(f"e{i.edge}.end", i.edge, i.entry or i.exit, use, 16, 16),))
+            return fake
+
+        self.assertEqual(len(self.draw().geometry.edges), 7)
+        with mock.patch.object(BoxProvider, "slots", end_slot(SlotUse.END)):
+            self.assertEqual(len(self.draw().geometry.edges), 7)  # a valid endpoint plan
+        for use in (SlotUse.ENTRY, SlotUse.EXIT):
+            with self.subTest(use=use):
+                self.failure(BoxProvider, "slots", end_slot(use), line=BOX, contains="needs one end slot")
+
+        def extra_end(self, request):
+            plan = slots(self, request)
+            first = plan.slots[0]
+            return replace(plan, slots=plan.slots + (replace(first, name="e3.end", use=SlotUse.END),))
+
+        self.failure(ElbowTransit, "slots", extra_end, line=PORT, contains="needs entry and exit slots")
+
+    def test_message_dash_is_checked_where_edges_use_it(self):
+        builtins = providers.builtin_providers
+        self.assertIn('stroke-dasharray="7 4"', self.draw().svg)  # valid built-ins
+        for dash in [(0,), (4, -1), [4, 4], (4.0,), None]:
+            def fake(d=dash):
+                return {**builtins(), "solid": MessageProvider(d)}
+
+            with self.subTest(dash=dash), mock.patch.object(providers, "builtin_providers", fake), \
+                    self.assertRaises(DiagramError) as caught:
+                self.draw()
+            d = caught.exception.diagnostics[0]
+            self.assertEqual((d.code, d.span.line), (Code.PLUGIN, 20))  # e2, the first solid message
+            self.assertIn("provider 'solid' failed in dash for 'e2'", d.message)
+
     def test_slot_failure_keeps_cause(self):
         boom = RuntimeError("boom")
         error = self.failure(ElbowTransit, "slots", mock.Mock(side_effect=boom), line=PORT, contains="boom")
@@ -209,6 +247,24 @@ class PublicRenderTests(unittest.TestCase):
             with self.subTest(conflict=conflict):
                 self.failure(ElbowTransit, "route", lambda self, request, c=conflict: c, line=line,
                              contains=contains)
+
+    def test_route_error_keeps_every_diagnostic_and_cause(self):
+        boom = RuntimeError("boom")
+        reported = [providers.plugin_error("elbow.transit", "route", None, "first problem"),
+                    providers.plugin_error("elbow.transit", "route", None, "second problem"),
+                    Diagnostic(Code.ROUTE, "a geometric note", Stage.LAYOUT)]
+
+        def raising(self, request):
+            raise DiagramError(reported) from boom
+
+        with mock.patch.object(ElbowTransit, "route", raising), self.assertRaises(DiagramError) as caught:
+            self.draw()
+        error = caught.exception
+        self.assertIs(error.__cause__, boom)
+        self.assertEqual([d.message for d in error.diagnostics], [d.message for d in DiagramError(reported).diagnostics])
+        for d in error.diagnostics:
+            cited = [(r.span.line, r.message) for r in d.related]
+            self.assertEqual(cited, [(PORT, "transit declaration")] if d.code is Code.PLUGIN else [])
 
     def test_valid_conflict_is_a_route_error(self):
         conflict = RouteConflict((4,), "blocked turn", Side.SOUTH, needed_width=8)
@@ -259,7 +315,8 @@ class PublicRenderTests(unittest.TestCase):
         for command in [DrawLine(((0, 0), (10.0, 0))), DrawLine([(0, 0), (10, 0)]),
                         DrawLine(((0, 0), (10, 0)), dash=(4, 0)), DrawRect(Rect(0, 0, 10, 10), "teal"),
                         DrawRect(Rect(0, 0, 10, 10), radius=-1), DrawText(10, 30, "a\x00", 8, 16),
-                        DrawText(10, 30, "a", 8, 0)]:
+                        DrawText(10, 30, "a", 8, 0), DrawText(10, 30, "a", 8, 16, "no"),
+                        DrawText(10, 30, "a", 8, 16, 1)]:
             with self.subTest(command=command):
                 self.failure(BoxProvider, "paint", lambda self, request, c=command: (c,), line=BOX)
 

@@ -42,7 +42,7 @@ from .model import (
     Stage,
     TextBlock,
 )
-from .providers import call, check_commands
+from .providers import call, check_commands, check_dash
 
 SP = Spacing()
 LABEL_BASELINE = 15  # below the top of a 20 px label line
@@ -349,7 +349,7 @@ class Draft:
                      line, w, block.size_px, block.bold)
             for n, (line, w) in enumerate(zip(block.lines, block.line_widths))
         )
-        dash = tuple(getattr(providers[m.provider], "dash", ()))
+        dash = check_dash(m.provider, getattr(providers[m.provider], "dash", ()), m.span, element=f"e{m.key}")
         return SceneEdge(m.key, m.source, m.target, pts, shaft, head, texts, r, dash, m.via, m.span)
 
 

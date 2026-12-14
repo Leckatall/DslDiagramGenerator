@@ -370,6 +370,18 @@ def _is_point(value: object) -> bool:
     return isinstance(value, tuple) and len(value) == 2 and all(_is_int(v) for v in value)
 
 
+def _is_dash(value: object) -> bool:
+    """A dash pattern: a tuple of positive integers, empty for solid."""
+    return _all(value, lambda v: _is_int(v, 1))
+
+
+def check_dash(name: str, dash: object, span: Span | None, *, element: str = "") -> tuple[int, ...]:
+    """A message provider's ``dash``, checked where an edge consumes it."""
+    if not _is_dash(dash):
+        _rejecter(name, "dash", span, element)(f"dash {dash!r} must be a tuple of positive integers")
+    return dash
+
+
 def _is_member(enum: type[Enum], value: object) -> bool:
     """True when ``value`` names a member, as serialisation accepts."""
     try:
@@ -451,9 +463,15 @@ def check_slots(name: str, plan: object, incidents: Iterable[Incident], span: Sp
         if (slot.edge, slot.use) in uses:
             invalid(f"duplicate {slot.use.value} slot for e{slot.edge}")
         uses.add((slot.edge, slot.use))
-        sides = {SlotUse.ENTRY: {incident.entry}, SlotUse.EXIT: {incident.exit},
-                 SlotUse.END: {incident.entry, incident.exit}}[slot.use] - {None}
-        if slot.side not in sides:
+        # A passage (entry and exit sides) takes entry/exit slots; an endpoint
+        # (one side) takes a single end slot.
+        passage = incident.entry is not None and incident.exit is not None
+        if passage != (slot.use is not SlotUse.END):
+            want = "entry and exit slots" if passage else "one end slot"
+            invalid(f"slot {slot.name!r} uses {slot.use.value}, but e{slot.edge} needs {want} here")
+        side = {SlotUse.ENTRY: incident.entry, SlotUse.EXIT: incident.exit,
+                SlotUse.END: incident.entry or incident.exit}[slot.use]
+        if slot.side is not side:
             invalid(f"slot {slot.name!r} puts the {slot.use.value} of e{slot.edge} on the {slot.side.value} side")
         if not (_is_int(slot.low, 0) and _is_int(slot.high) and slot.low <= slot.high):
             invalid(f"slot {slot.name!r} range {slot.low!r}..{slot.high!r} is not 0 <= low <= high")
@@ -563,7 +581,7 @@ def check_passage(name: str, edge: int, candidate: PassageCandidate, request: Ro
 def _paint_fields(command: Command) -> str | None:
     """Why a known command's fields cannot be serialised, or None."""
     kind = type(command).__name__
-    if not isinstance(command, DrawText) and not _all(command.dash, lambda v: _is_int(v, 1)):
+    if not isinstance(command, DrawText) and not _is_dash(command.dash):
         return f"{kind} dash {command.dash!r} must be a tuple of positive integers"
     if isinstance(command, DrawRect):
         if not _is_rect(command.rect):
@@ -590,6 +608,8 @@ def _paint_fields(command: Command) -> str | None:
             return f"{kind} position, width and size must be integers"
         if not _is_member(Anchor, command.anchor):
             return f"{kind} anchor {command.anchor!r} is not start, middle or end"
+        if type(command.bold) is not bool:
+            return f"{kind} bold {command.bold!r} must be True or False"
         if not _is_member(Paint, command.fill):
             return f"{kind} fill must be a Paint token"
     return None
