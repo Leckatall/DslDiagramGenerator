@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 
+from ._xml import xml_char_ok
 from .model import (
     Anchor,
     Code,
@@ -55,20 +56,10 @@ _ROLE_CLASS = {Role.NODE: "box", Role.TRANSIT: "port", Role.CONTAINER: "frame"}
 # ---------------------------------------------------------------------------
 
 
-def _xml_char_ok(ch: str) -> bool:
-    code = ord(ch)
-    return (
-        code in (0x9, 0xA, 0xD)
-        or 0x20 <= code <= 0xD7FF
-        or 0xE000 <= code <= 0xFFFD
-        or 0x10000 <= code <= 0x10FFFF
-    )
-
-
 def _check_chars(text: str, what: str) -> str:
     if not isinstance(text, str):
         raise TypeError(f"{what} must be a string, not {type(text).__name__}")
-    bad = next((c for c in text if not _xml_char_ok(c)), None)
+    bad = next((c for c in text if not xml_char_ok(c)), None)
     if bad is not None:
         raise ValueError(f"{what} contains U+{ord(bad):04X}, which XML cannot hold")
     return text
@@ -312,7 +303,7 @@ def render_svg(scene: Scene, config: ProjectConfig, *, alt: str, instance: str) 
                 fix="Supply alt text from the host.",
             )
         )
-    bad = next((c for c in alt if not _xml_char_ok(c)), None)
+    bad = next((c for c in alt if not xml_char_ok(c)), None)
     if bad is not None:
         raise DiagramError(
             Diagnostic(
