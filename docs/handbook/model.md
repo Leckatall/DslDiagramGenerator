@@ -98,7 +98,7 @@ with both `kind_span` and `via` set to `None`.
 
 ## Which key should I use?
 
-The [model records](../../dsl_diagram/model.py#L284-L362) use three
+The [model records](../../dsl_diagram/model.py#L289-L367) use three
 different keys. Here are examples from [Opening Explorer](../examples/opening.diagram).
 
 | Object | Example | What changes it |
@@ -119,10 +119,10 @@ In `adapter under port`, the first name identifies the first leaf of the
 Data frame. The whole frame will move with it. [Resolution](../../dsl_diagram/language.py#L529-L555)
 accepts a root leaf or a top-level down frame, requires the first leaf,
 checks that the anchor belongs to an earlier root item and allows one
-anchor per item. [Row construction](../../dsl_diagram/layout.py#L186-L221)
+anchor per item. [Row construction](../../dsl_diagram/layout.py#L192-L227)
 rechecks several of these rules and decides whether the row is still
 available. Two individually valid placements can still ask for overlapping
-boxes. [Horizontal placement](../../dsl_diagram/layout.py#L457-L483)
+boxes. [Horizontal placement](../../dsl_diagram/layout.py#L468-L494)
 rejects that combination with `PLACEMENT`.
 
 At this point the model can tell you who talks to whom and what belongs

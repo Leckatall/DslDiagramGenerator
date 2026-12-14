@@ -11,19 +11,23 @@ it supplies the configuration path, options and source locations.
 
 | Host | Default `diagram.toml` location | Base for an explicit relative config | Result |
 | --- | --- | --- | --- |
-| [Python](../../dsl_diagram/__init__.py#L38-L66) | Beside the named source, or working directory for anonymous text | Working directory | `RenderResult` or `DiagramError` |
-| [CLI](../../dsl_diagram/cli.py#L116-L156) | Beside the source file, or working directory for stdin | Working directory | UTF-8 SVG or diagnostics on stderr |
-| [Sphinx](../../dsl_diagram/sphinx.py#L330-L337) | Beside the page | Sphinx configuration directory | Inline SVG in HTML or a build error |
+| [Python](../../dsl_diagram/__init__.py#L40-L71) | Beside the named source, or working directory for anonymous text | Working directory | `RenderResult` or `DiagramError` |
+| [CLI](../../dsl_diagram/cli.py#L121-L162) | Beside the source file, or working directory for stdin | Working directory | UTF-8 SVG or diagnostics on stderr |
+| [Sphinx](../../dsl_diagram/sphinx.py#L354-L361) | Beside the page | Sphinx configuration directory | Inline SVG in HTML or a build error |
 
-[Config lookup](../../dsl_diagram/__init__.py#L121-L145) stops at the
+[Config lookup](../../dsl_diagram/__init__.py#L130-L154) stops at the
 chosen location. It never walks up to a parent directory. In Python,
 `source` names the text you pass in. You still read the file yourself.
 Whichever host you use, relative **font** paths start beside the TOML.
 
 Supply nonblank alternative text describing the interaction. A useful
 example is the [first fence in page.md](../examples/page.md#L3-L8).
-Width and numbering overrides apply to this render. The host also chooses
-which [providers](providers.md) to enable.
+Width, label wrapping and numbering overrides apply to this render.
+For example, the [Opening Explorer fix](walkthrough.md#keep-the-original-words)
+is `wrap_px=105` in Python, `--wrap-px 105` on the CLI or `:wrap-px: 105`
+in one fence. Width and wrap targets take positive integers in CSS px.
+An invalid override such as `:wrap-px: 0` gives `OPTIONS` at the directive.
+The host also chooses which [providers](providers.md) to enable.
 
 ## Read a diagnostic
 
@@ -39,7 +43,7 @@ PLACEMENT opening.diagram:17:1: anchored items in one row would overlap or rever
 
 The primary location tells you which statement triggered the failure.
 The related one explains why. Read them together before changing the
-width. The [integration test](../../tests/test_examples.py#L166-L176)
+width. The [integration test](../../tests/test_examples.py#L217-L228)
 checks the code and both locations.
 
 A [`Diagnostic`](../../dsl_diagram/model.py#L139-L196) carries a code,
@@ -72,7 +76,7 @@ else:
 ```
 
 The diagnostics are sorted by stage, source position and code. The
-[pipeline](../../dsl_diagram/__init__.py#L193-L214) stops at a failing
+[pipeline](../../dsl_diagram/__init__.py#L188-L222) stops at a failing
 stage. A bad font path can hide a syntax error. A route conflict can
 prevent layout from reaching its width check. Some stages
 collect several errors, so keep the whole tuple when reporting a bug.
@@ -86,10 +90,10 @@ collect several errors, so keep the whole tuple when reporting a bug.
 * **2** covers command usage and the [host or setup codes](../../dsl_diagram/model.py#L110-L119)
   `CONFIG`, `PROVIDER`, `FONT`, `ALT`, `OPTIONS` and `IO`.
 
-For a file, [`_write_atomic`](../../dsl_diagram/cli.py#L79-L93) writes a
+For a file, [`_write_atomic`](../../dsl_diagram/cli.py#L84-L98) writes a
 temporary sibling and replaces the destination after the write completes.
 A failed render can leave a perfectly valid **old** diagram on disk.
-Check the exit status before trusting that file. The [CLI comparison](../../tests/test_examples.py#L197)
+Check the exit status before trusting that file. The [CLI comparison](../../tests/test_examples.py#L249)
 tests a successful render followed by a failed one at a narrower width.
 
 ## Inspect the SVG
@@ -123,17 +127,17 @@ the title ID. Sphinx supplies a key such as `page#1` automatically.
 
 ## What Sphinx adds
 
-The [directive](../../dsl_diagram/sphinx.py#L218-L261) extracts the body,
-applies fence options and calls Python. On failure [`map_error`](../../dsl_diagram/sphinx.py#L137-L156)
+The [directive](../../dsl_diagram/sphinx.py#L227-L275) extracts the body,
+applies fence options and calls the shared pipeline. On failure [`map_error`](../../dsl_diagram/sphinx.py#L145-L164)
 moves body spans back to their page locations, including related spans.
-TOML locations keep their own source. In the [mapping tests](../../tests/test_sphinx.py#L241-L256),
+TOML locations keep their own source. In the [mapping tests](../../tests/test_sphinx.py#L288-L303),
 body line 21, column 12 becomes page line 28, column 12. Two extra
 spaces of indentation move the reported column to 14.
 
-The [HTML visitor](../../dsl_diagram/sphinx.py#L353-L371) wraps the SVG
+The [HTML visitor](../../dsl_diagram/sphinx.py#L377-L395) wraps the SVG
 in a horizontally scrollable container. Other builders fail on pages
 containing diagrams. For incremental builds the extension records the
-config and fonts as dependencies and [compares package and provider versions](../../dsl_diagram/sphinx.py#L388-L398).
+config and fonts as dependencies and [compares package and provider versions](../../dsl_diagram/sphinx.py#L412-L422).
 After editing provider code without changing its version, force a fresh
 read before judging the result.
 

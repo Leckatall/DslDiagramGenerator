@@ -43,8 +43,9 @@ vm -> table "Updates move table"
 Save just the body, from `layer` to the last message, as
 [opening.diagram](examples/opening.diagram). The [MyST page](examples/page.md)
 contains the same body and a second figure. Both use [chess.toml](examples/chess.toml).
-The block supplies its own alt text and overrides numbering and width. A file gets
-alt text from its caller and inherits numbering and width unless overridden.
+The block supplies its own alt text and overrides numbering and width.
+A file gets alt text from its caller. Both inherit project settings unless
+the host overrides them.
 [Section 6](#6-render-the-same-input) shows all three calls.
 
 ![Layout study of the seven steps through App, Presentation and Data](examples/opening.svg)
@@ -163,7 +164,7 @@ exclusive strip for a route. The following families define v1 support.
 | Adjacent across slots, including a down stack | Use the facing sides. Sweep stacked children top to bottom. Within each child's interval sort horizontal attachments by ordinal across both faces. Match the slots at the other end. Keep each label above its line in the clear gap outside frames. |
 | Adjacent down slots | Use bottom and top. Sort parallel messages by ordinal left to right, independent of direction. Centre a single lane with its label on the left. For a pair put labels on the outside. Within or between aligned frames offset a lane within the shared span to clear headers and fit labels. |
 | Transit to a lower row | Ask the registered provider for its ordered entry and exit slots, label pockets and internal paths. Join the two exterior runs continuously. Only the provider may open a corridor through its shape. |
-| Nonadjacent nodes in one vertical stack | Reserve an exterior channel on the right, beyond the entire stack and its adjacent labels. Travel out, along the stack, then in. Use the left mirror if the right is obstructed. Include the source label in the horizontal lead. |
+| Nonadjacent nodes in one vertical stack | Reserve an exterior channel beyond the stack and its adjacent labels. Travel out, along the stack, then in. Include the source label in the horizontal lead. |
 
 A vertical bypass joins ordinary nodes directly in the same down frame
 or at the root, each alone in its endpoint row. It cannot use a transit
@@ -171,13 +172,24 @@ or join different stacks. Allow up to two free vertical lanes per adjacent
 pair. See [the nested example](handbook/layout.md#when-a-bypass-fits).
 
 For bypasses, project each pair onto its closed interval of row indices.
-Disjoint intervals can reuse a lane. Containing intervals go outside contained
-ones. For equal spans, earlier messages take outer lanes. On the upper box
+Link bypasses whose endpoints alternate strictly. With A, B, C, D in
+order, A → C and B → D must use opposite sides. Start each connected
+group's earliest message on the right and alternate sides across links.
+An isolated bypass starts on the right. An odd cycle makes this impossible.
+Report `ROUTE` with the [cycle's messages](examples/errors.md#interleaving-bypasses).
+
+Assign both ends before measurement. On each side, disjoint intervals
+can reuse a lane. Containing intervals go outside contained ones.
+For equal spans, earlier messages take outer lanes. On the upper box
 order attachments outer to inner from top to bottom. Reverse that order on the
 lower box. This avoids crossing the nearer turn. Reserve extra height for a
 source label above its lead. [BoardSharedPosition](examples/shared.diagram)
-exercises both directions. Interleaving intervals `a < b < c < d` for edges
-`a → c` and `b → d` are outside this single-channel rule. Report both edges.
+exercises both directions.
+
+If placed geometry blocks either side, retry from scratch with the first
+implicated group in message order that has yet to flip. Swap the whole
+group at most once per layout trial. This can miss a fit requiring
+backtracking. If routing stays blocked, report the first obstruction.
 Reject unsupported arrangements, including a nonadjacent horizontal skip with
 no routing rule, instead of producing an obstructed picture.
 
@@ -208,14 +220,15 @@ All lengths include strokes. Use integer coordinates for box edges and lanes.
 
 Compute the smallest integer bounding width for the supported placements,
 wrapped lines, chosen lane rules and provider minima, including overhangs of
-anchored rows. **Width is a cap.** If no topology fits, relax only the cap
-and report the requested cap, measured width, shortfall and contributing
+anchored rows. **Width is a cap.** If valid geometry exceeds it,
+report the requested cap, measured width, shortfall and contributing
 source locations. Claim a minimum only when proved. A `WIDTH` diagnostic
-may suggest a smaller project `wrap_px` after verifying this diagram at
-the same cap. Give the resulting size and change in line count. Leave the
-project and requested output untouched. If infeasible
-without the cap, report conflicting statements or an unsupported route,
-never a guessed minimum. Do not emit partial SVG.
+may suggest a smaller `wrap_px` for this diagram. Try at most eight
+distinct changes to label breaks at the same cap, only on width failure.
+For a verified fit, give the current value and its source, the local
+override, resulting size and change in line count. Leave the project and
+requested output untouched. If removing the cap cannot help, report
+conflicting statements or an unsupported route. Do not emit partial SVG.
 
 **Preferences.** Among feasible choices minimise bends, then total Manhattan
 length, then excess width and height, then imbalance between equivalent gaps.
@@ -277,9 +290,11 @@ supply padding and protected title space. Message providers may constrain
 lanes in the same measurement and route phases or inherit core routing.
 Only measurement, slot and routing constraints can change geometry. Paint,
 palette selection and dash patterns cannot. Reject out-of-bounds or invalid
-provider results. Catch exceptions with provider, operation and affected
-span, preserving the cause for the host. A failed candidate can be skipped
-only on a declared geometric conflict.
+provider results as `PLUGIN` with the provider, operation, reason and
+affected span. Preserve exception causes. Check [nested values](handbook/providers.md#where-to-check-your-own-results)
+before use. Require one passage per transit edge, each with at least one
+candidate. A valid `RouteConflict` names affected edges through this transit
+and gives a reason. Report it as `ROUTE` and cite the transit declaration.
 
 ### I. A turning passthrough
 
@@ -384,8 +399,16 @@ Resolve explicit config paths from the caller's working directory or the
 Sphinx configuration directory. Otherwise look for `diagram.toml` beside the
 named source, or in the working directory for stdin or anonymous text.
 Do not walk parents. A missing file is an error. Load exactly one project.
-Per-render `width` and `numbered`, CLI `--width` and `--numbered` or
-`--unnumbered`, and corresponding directive options override project values.
+Apply overrides to this render only, after validating the project.
+
+| Setting | Python | CLI | Sphinx / MyST |
+| --- | --- | --- | --- |
+| Drawing cap | `width=691` | `--width 691` | `:width: 691` |
+| Message label target | `wrap_px=105` | `--wrap-px 105` | `:wrap-px: 105` |
+| Numbering | `numbered=True` or `False` | `--numbered` or `--unnumbered` | `:numbered:` or `:unnumbered:` |
+
+Both pixel values must be positive integers. Reject booleans for these
+values in Python. Omit an option or pass `None` in Python to inherit it.
 Reject contradictory flags. Require nonblank alt text from the host.
 Providers are a host setting only.
 

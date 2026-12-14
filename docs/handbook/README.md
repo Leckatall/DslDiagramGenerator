@@ -28,15 +28,15 @@ the renderer is actually checked against.
 
 ## How a render fits together
 
-The [Sphinx extension](../../dsl_diagram/sphinx.py#L243) calls the public
-[Python function](../../dsl_diagram/__init__.py#L38). That function and the
-[command line](../../dsl_diagram/cli.py#L116) share
-[`_pipeline`](../../dsl_diagram/__init__.py#L182-L214).
+The [Sphinx extension](../../dsl_diagram/sphinx.py#L252-L265),
+[Python function](../../dsl_diagram/__init__.py#L40) and
+[command line](../../dsl_diagram/cli.py#L121) share
+[`_pipeline`](../../dsl_diagram/__init__.py#L188-L222).
 
 ```mermaid
 flowchart TD
-    Sphinx --> Python["Python render"]
-    Python --> P["_pipeline"]
+    Python["Python render"] --> P["_pipeline"]
+    Sphinx --> P
     CLI --> P
     P --> C["Load project, apply overrides, load fonts and providers"]
     C --> A["Parse statements"]
@@ -65,13 +65,14 @@ interaction while the renderer knows how to draw it.
 groups items into rows and splits messages at transits. The common frame
 and the positions of the endpoints determine which legs use a gap and
 which can [bypass a stack](layout.md#when-a-bypass-fits).
-[`_stack`](../../dsl_diagram/_stack.py) orders bypass lanes and attachments.
+[`_stack`](../../dsl_diagram/_stack.py) assigns opposite sides to interleaving
+bypasses, then orders lanes and attachments on each side.
 
 **Geometry is checked before output.** [`Draft.scene`](../../dsl_diagram/_geometry.py)
 checks the routes, measures the drawing and applies the cap. On `WIDTH`,
 [advice](walkthrough.md#keep-the-original-words) can explain how to fit
 the diagram. On success, the
-[`Scene`](../../dsl_diagram/model.py#L618-L644) holds the boxes, text and
+[`Scene`](../../dsl_diagram/model.py#L623-L649) holds the boxes, text and
 arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L298) serialises.
 The SVG also uses the project's palettes and font family. The Python
 result keeps both geometry and markup. If an arrow looks wrong, compare

@@ -6,7 +6,7 @@ Begin with one sentence describing what the reader should see. For
 example, “the reply stays inside the request's bend when I rename the
 service”. That gives you two checks. The bend order must be right on the
 original input and the coordinates must survive the rename. Both appear
-in [the Opening Explorer test](../../tests/test_examples.py#L145-L164).
+in [the Opening Explorer test](../../tests/test_examples.py#L184-L203).
 
 ## Establish a baseline
 
@@ -28,13 +28,18 @@ $env:DSL_DIAGRAM_FONTS = Join-Path $env:WINDIR Fonts
 python -m unittest discover -s tests
 ```
 
-The [example tests](../../tests/test_examples.py#L36-L55) can fall back
-to Windows Fonts. The [provider tests](../../tests/test_providers.py#L47-L49)
-use the environment variable or the examples font directory. That
-difference can explain three skipped checks. The tests use this variable
-for their fixtures. A real render still reads the paths in its TOML.
+The [test helper](../../tests/reference_fonts.py) uses only the directory
+named by a nonempty `DSL_DIAGRAM_FONTS`. Otherwise it tries
+`docs/examples/fonts/`, then `%WINDIR%/Fonts` when available. All faces
+needed for a case must match in one directory. Arial and Consolas are
+checked independently. A skip names the missing or mismatched files.
 
-The reference run at `6cf84d8` passed all 257 tests without skips.
+To exercise portable coverage, point the variable at an empty directory.
+The bundled Lato pair still exercises rendering, font cache reuse and
+replacement, and wrong-family errors. For an exact reference run install
+the Sphinx extra, supply all four matching faces and check for zero skips.
+This lookup applies only to tests. A real render reads paths from TOML.
+
 The separate command `python docs/examples/check.py` checks the
 [hand-drawn studies](../examples/check.py#L1-L14). Use
 `test_examples.py` to exercise the renderer.
@@ -65,7 +70,7 @@ explains the different heights.
 
 | Symptom | First check | Next place to look |
 | --- | --- | --- |
-| Failure before the first line is read | Config path, selected faces and all kind mappings | [Pipeline order](../../dsl_diagram/__init__.py#L193-L214) |
+| Failure before the first line is read | Config path, selected faces and all kind mappings | [Pipeline order](../../dsl_diagram/__init__.py#L188-L222) |
 | A name resolves to the wrong shape | Kind, role and provider in the resolved element | [Model](model.md#what-resolution-adds) |
 | Adding a frame breaks a working arrow | Common frame, row indices and intervening borders | [Layout](layout.md) |
 | `WIDTH` after editing text | Number prefix, measured lines and which gap owns the label | [Reflow](walkthrough.md#why-a-longer-label-fits-a-narrower-page) |
@@ -88,8 +93,8 @@ one with the expected error column. Update the [grammar](../spec.md#a-statements
 [parsed records](../../dsl_diagram/language.py#L61-L103). Check whether
 the tokenizer needs new punctuation. Reserving a word can invalidate
 existing IDs and kind aliases. Carry the span through resolution and
-the [model](../../dsl_diagram/model.py#L284-L362). If the new statement
-affects positioning, review [bypass eligibility](../../dsl_diagram/layout.py#L267-L276).
+the [model](../../dsl_diagram/model.py#L289-L367). If the new statement
+affects positioning, review [bypass eligibility](../../dsl_diagram/layout.py#L277-L286).
 
 For a project setting, check the [closed schema](../../dsl_diagram/language.py#L562-L567)
 and [construction of ProjectConfig](../../dsl_diagram/language.py#L649-L714).
@@ -104,7 +109,7 @@ Exercise both example projects and the [configuration tests](../../tests/test_la
 2. Check the geometry independently. The [frame tests](../../tests/test_frame_safety.py)
    use the placed rectangles. Repeat a [vertical flow](../../tests/test_composition.py)
    at the root and inside one and two frames.
-3. Keep each leg's endpoints in [`_routes`](../../dsl_diagram/layout.py#L801-L818).
+3. Keep each leg's endpoints in [`_routes`](../../dsl_diagram/layout.py#L813-L830).
    A transit can change ancestry at the bend. Check crossings in
    [`_check_frames`](../../dsl_diagram/_geometry.py#L243-L274) and label
    projection on the first segment. Check the [shaft and head](../../dsl_diagram/_geometry.py#L88-L99)
@@ -112,7 +117,7 @@ Exercise both example projects and the [configuration tests](../../tests/test_la
 
 For a **width change**, calculate the expected edges before rendering.
 Test the exact cap and its neighbours. Trace the limiting titles, labels,
-channels and anchors through [`_limits`](../../dsl_diagram/layout.py#L836).
+channels and anchors through [`_limits`](../../dsl_diagram/layout.py#L848).
 Rerender with any suggested setting and compare dimensions. Keep a case
 where no trial fits and a success that never calls the advice search.
 
@@ -130,14 +135,15 @@ python -m unittest discover -s tests -p test_layout.py -v
 | Gaps, nested routes, slots and anchors | [Stack](../../tests/test_stack.py), [composition](../../tests/test_composition.py) and [layout](../../tests/test_layout.py) |
 | Width and wrap suggestions | [Fitting](../../tests/test_fitting.py) and [advice](../../tests/test_advice.py) |
 | Packaged starter and copy command | [Starter](../../tests/test_starter.py) |
-| Font metrics, registration or provider results | [Providers](../../tests/test_providers.py) and [injected failures](../../tests/test_layout.py#L189-L244) |
+| Font metrics, registration or provider results | [Providers](../../tests/test_providers.py) and [malformed results](../../tests/test_provider_validation.py) |
 | Markup, IDs, escaping or colour | [SVG](../../tests/test_svg.py) |
 | Host options, file preservation or source mapping | [CLI](../../tests/test_cli.py), [Sphinx](../../tests/test_sphinx.py) and [examples](../../tests/test_examples.py) |
 
-For a new **host override**, follow `width` through [Python](../../dsl_diagram/__init__.py#L38-L66),
-[CLI flags](../../dsl_diagram/cli.py#L34-L51) and [directive options](../../dsl_diagram/sphinx.py#L283-L328).
-Test omission, a valid override and an invalid one. Keep the source of
-the setting in the diagnostic so the author knows where to edit.
+For a new **host override**, follow `wrap_px` through [Python](../../dsl_diagram/__init__.py#L40-L71),
+[CLI flags](../../dsl_diagram/cli.py#L35-L56) and [directive options](../../dsl_diagram/sphinx.py#L297-L352).
+Test omission, valid and invalid values, then a second call or fence
+that inherits the project value. Include the setting's source in
+the diagnostic so the author knows where to edit.
 
 Finish with the full suite. For a visible change, inspect the generated
 SVG at the target column width in both colour schemes. Check that every

@@ -49,9 +49,9 @@ and the second reads `(position)`.
 
 ## Find the bend
 
-Start in [`_Layout.run`](../../dsl_diagram/layout.py#L171-L183).
-[`_topology`](../../dsl_diagram/layout.py#L223-L240) splits each route at
-`port` into two legs. [The first leg gets the label](../../dsl_diagram/layout.py#L327-L356).
+Start in [`_Layout.run`](../../dsl_diagram/layout.py#L177-L189).
+[`_topology`](../../dsl_diagram/layout.py#L229-L251) splits each route at
+`port` into two legs. [The first leg gets the label](../../dsl_diagram/layout.py#L338-L367).
 For e3 that leg runs right into the port, which reserves space for the
 label inside it. For e4 it runs up from the service, with the label on
 its left.
@@ -81,10 +81,10 @@ the request's horizontal line.
 | e4 | (114, 144) | (610, 547) → **(610, 322)** → (468, 322) |
 
 For e3, add 138 to 496 and 128 to 178. That gives the page bend at
-(634, 306). [`_passages` and `_routes`](../../dsl_diagram/layout.py#L746-L818)
+(634, 306). [`_passages` and `_routes`](../../dsl_diagram/layout.py#L757-L830)
 translate the provider's points, join them to the outside legs and remove
 redundant points along straight lines. Each message now has one continuous
-route. The [identity test](../../tests/test_examples.py#L145-L164) renames
+route. The [identity test](../../tests/test_examples.py#L184-L203) renames
 the elements and checks that the boxes and routes stay put.
 
 ## Match the scene to the SVG
@@ -108,7 +108,7 @@ ends every shaft at the base of its head.
 
 ## Why a longer label fits a narrower page
 
-The [width test](../../tests/test_examples.py#L120-L143) tries the original
+The [width test](../../tests/test_examples.py#L148-L182) tries the original
 at 693 and 692 px. Both give the same 692 × 755 scene. At 691 px the
 renderer raises `WIDTH`. Now insert two words in the
 [first message](../examples/opening.diagram#L19), changing
@@ -127,7 +127,7 @@ Lowering the cap leaves the line breaks in the requested drawing fixed.
 | `1. Announces a` / `new position` / `change` | **105**, 84, 50 px | 105 × 60 px |
 
 The widest line sets the label width. Here e1 sets the gap between
-ExplorePosition and the Sessions frame. With [16 px of clearance](../../dsl_diagram/model.py#L666),
+ExplorePosition and the Sessions frame. With [16 px of clearance](../../dsl_diagram/model.py#L671),
 the gap shrinks from 122 to 121 px. The Sessions frame, the port and
 the Data frame all move one pixel left with their contents. The extra
 line pushes both bends down 20 px. You can check
@@ -138,33 +138,48 @@ the effect on e3 alone, whose bend moves from (634, 306) to (633, 326).
 *The generated scenes measure 692 × 755 and 691 × 775 px with the reference
 fonts. The [design sketches](../examples/README.md#inputs-and-observed-results)
 measure 692 × 760 and 691 × 780 px. Use the generated scenes for coordinate
-comparisons. For the longer message the [test](../../tests/test_examples.py#L139-L143)
+comparisons. For the longer message the [test](../../tests/test_examples.py#L176-L182)
 checks that e1 takes three lines and the drawing grows taller. The exact
 height of 775 px here is a measurement.*
 
 ## Keep the original words
 
-At 691 px the [width check](../../dsl_diagram/_geometry.py#L354-L371)
+At 691 px the [width check](../../dsl_diagram/_geometry.py#L356-L373)
 reports a shortfall of 1 px. Follow the related location at
-`opening.diagram:19:20` to the limiting label. Keep its words and set
-`wrap_px = 105` in a copy of [chess.toml](../examples/chess.toml#L8).
+`opening.diagram:19:20` to the limiting label. Keep its words and change just this
+diagram's target from [112](../examples/chess.toml#L8) to 105 px.
+From `docs/examples`, with the Arial paths set in `chess.toml`, run
+
+```sh
+dsl-diagram opening.diagram --config chess.toml --provider elbow --width 691 --wrap-px 105 --alt "Session requests opening statistics through OpeningExplorer." -o lookup.svg
+```
+
+In Python pass `width=691, wrap_px=105`. In the [first fence](../examples/page.md)
+replace the width line with these two lines.
+
+```text
+:width: 691
+:wrap-px: 105
+```
+
 With the same cap, the result is **683 × 775**. Only e1 rewraps.
 The total across the seven labels rises from 14 lines to 15.
-The [reference test](../../tests/test_examples.py#L120-L138) checks exact
+The [reference test](../../tests/test_examples.py#L148-L175) checks exact
 dimensions for both the original (692 × 755) and this suggested setting
 (683 × 775).
 
 How does the renderer know the change fits? On `WIDTH` the
-[advice search](../../dsl_diagram/_advice.py#L77-L129) tries up to eight
+[advice search](../../dsl_diagram/_advice.py#L79-L131) tries up to eight
 distinct sets of line breaks. It starts with smaller wrap targets derived
 from the cited labels, then considers other labels. Each trial runs
 layout afresh with the same cap. The first fit supplies the suggestion.
 An unsuccessful search leaves the original error. Other settings may
 still work, and narrower wrapping cannot split a title or a single word.
 
-The failed render writes no SVG and leaves the TOML alone. Changing
-`wrap_px` affects every diagram using that project. Only this diagram
-was checked, so rerender the others before adopting the change.
+An initial failure writes no SVG. The suggestion names the option
+that supplied the current target, even if you explicitly passed 112.
+It cites the TOML only when the project supplied that target. The
+override leaves the next call or fence free to inherit the project value.
 
 ## Reproduce the checks
 
@@ -176,10 +191,9 @@ python -m unittest discover -s tests -p test_examples.py -v
 ```
 
 Look for `test_opening_transit_and_identity` and `test_opening_width_and_reflow`.
-If the class is skipped, [the setup](../../tests/test_examples.py#L36-L55)
-needs the regular and bold Arial and Consolas files matching
-[`metrics.json`](../examples/metrics.json). Set `DSL_DIAGRAM_FONTS` to their
-directory. The tests prepare temporary configurations for those paths.
+If these tests skip, check the [reference font setup](changes.md#establish-a-baseline).
+They require both matching Arial faces. The tests prepare temporary
+configurations for those paths.
 
 Continue with [layout](layout.md) for the spacing calculation,
 [providers](providers.md) for the turn inside the port or [output](output.md)

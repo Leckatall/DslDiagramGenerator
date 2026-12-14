@@ -2,7 +2,7 @@
 
 Start with the [v1 contract](../spec.md) and [failure cases](errors.md).
 The linked SVGs are independent layout studies. The render column records
-the renderer at `6cf84d8` with the [reference fonts](metrics.json). The studies
+the renderer at `d341c85` with the [reference fonts](metrics.json). The studies
 remain useful for checking how much space a route needs.
 
 ## Inputs and observed results
@@ -133,8 +133,8 @@ further right. Thus the request follows (214,160) → (350,160) → (350,528)
 → (189,528). The reply follows (189,504) → (326,504) → (326,184) → (214,184).
 Both vertical runs clear BoardViewModel and PlayOnBoard, whose right edges
 are 218 and 204. Both labels finish before the first bend. See the
-[unsupported interleaving case](errors.md#layout-and-source-maps) for the
-boundary of this construction.
+[interleaving examples](errors.md#interleaving-bypasses) for spans that
+need opposite sides.
 
 ### Other geometries
 
@@ -154,7 +154,7 @@ boundary of this construction.
 | --- | --- |
 | Prefix all seven element IDs and references with `x_`, preserving kinds and strings | The sketch rerun produced identical SVG geometry. Model IDs and token spans change. |
 | On line 19 replace `Announces position change` with `Announces a new position change` | Measured lines are `1. Announces a`, `new position`, `change`. Maximum width drops to 105. The label corridor shrinks by 1 and height grows by 20. See [long.svg](long.svg). |
-| Set the cap to 692, then 691 on the original | The first fits exactly. The second is below the proved minimum. Expect [WIDTH](errors.md#layout-and-source-maps) with no SVG. The [renderer test](../../tests/test_examples.py#L120-L143) checks both caps. |
+| Set the cap to 692, then 691 on the original | The first fits exactly. The second is below the minimum for those line breaks. Expect [WIDTH](errors.md#layout-and-source-maps) with no SVG. The [renderer test](../../tests/test_examples.py#L148-L182) checks both caps. |
 
 ## Acceptance matrix
 
@@ -166,14 +166,14 @@ These are acceptance criteria. For current limits, see the [handbook](../handboo
 | A · Grammar | Run [source cases](errors.md#source-and-resolution) and build. LF, CRLF, indentation and valid escapes preserve the model. Reject malformed lines and unbalanced braces at the offending token or unmatched opener. |
 | B · Resolution and order | Run the forward-reference control, ID rename and declaration swap in §2. Titles may repeat. Wrong roles, duplicates and invalid endpoints report the indicated spans. Only exchanging message statements exchanges ordinals. |
 | C · Rows | Check the three App slots, two centres and shared lower top. Remove both placements and get three successive root rows. Reject conflicting anchors. |
-| D · Type | Recompute advances with the recorded hashes. Check all seven wraps, BoardMove's long fragment and the changed input. Missing fonts or glyphs fail explicitly. |
-| E · Routes | Check both exchanges, BoardMove and the shared bypasses. Repeat the [nested bypass](../handbook/layout.md#when-a-bypass-fits) with one and both sides blocked. Reject interleaving, horizontal skips and a third free vertical lane. No shared segments, extra heads or crossings. |
+| D · Type | Recompute advances with the recorded hashes. Check all seven wraps, BoardMove's long fragment and the changed input. Missing fonts or glyphs fail explicitly at render time. Run [portable checks](../handbook/changes.md#establish-a-baseline) with Lato alone. |
+| E · Routes | Check both exchanges, BoardMove and the shared bypasses. Repeat the [nested bypass](../handbook/layout.md#when-a-bypass-fits) with one and both sides blocked. Route [A → C and B → D](errors.md#interleaving-bypasses) on opposite sides. Reject the six-node odd cycle, cross-stack jumps, horizontal skips and a third free vertical lane. No shared segments, extra heads or crossings. |
 | F · Constraints | Check [legal and unrelated crossings](../../tests/test_frame_safety.py), text and head clearance. Build fits at 180 and 153 px and fails at 152. Check the Opening caps above. Repeated renders and an ID rename preserve points including when candidate lengths tie. |
 | G · Configuration | Render build with only its TOML. Try the [package alias](../spec.md#4-extend-a-project). Compare bounds and both palettes. Reject invalid keys and colours. |
-| H · Providers | Run [provider failures](errors.md#project-and-host), then register a second name for the same provider. A configuration alias change alone preserves geometry. No text-triggered import. |
+| H · Providers | Distinguish malformed results (`PLUGIN`) from blocked passages (`ROUTE`) in [provider failures](errors.md#project-and-host), then register a second name for the same provider. A configuration alias change alone preserves geometry. No text-triggered import. |
 | I · Transit | Check the request's west/south slots and the reverse pair. A longer outbound label must increase its pocket or fail with the required width. One head at each final destination. |
 | J · Pipeline | Inspect the [e3 trace](../spec.md#j-trace-one-edge) at every boundary. The same e3 span survives a forced route failure. Painting dark mode leaves all points unchanged. |
-| K · Diagnostics | Compare [errors](errors.md) by code and spans. At 691 px verify the [suggested wrap](../handbook/walkthrough.md#keep-the-original-words) by rendering again. Keep the original output intact on failure. |
+| K · Diagnostics | Compare [errors](errors.md) by code and spans. At 691 px verify that the [suggested wrap](../handbook/walkthrough.md#keep-the-original-words) of 105 px gives 683 × 775. Check that a sibling fence still inherits 112 px. Keep the original output intact on failure. |
 | L · Delivery | Copy and render the [starter](../../README.md#render-your-first-diagram) offline after installation. Verify both faces and refusal to overwrite. Run [the host checks](../spec.md#l-hosts). Compare geometry and mapped diagnostics. Exercise stdin/stdout and file replacement. Remove Sphinx for CLI and library. Override a 691 project cap to 693 in each host. |
 | M · SVG | Embed [both fences](page.md), then duplicate the first. Check distinct IDs, local references, accessible names, literal XML text, selector isolation, selectable text and DOM message order. Open standalone with site CSS removed. |
 
@@ -199,5 +199,5 @@ assistive technology or a documentation theme will present the result.
   page with duplicate blocks under an actual Sphinx theme, toggle the OS
   palette and inspect the accessibility tree. Compare the same font hashes
   in two SVG viewers for glyph overhang and baseline drift. For unequal spans, check
-  [the nested bypass test](../../tests/test_stack.py#L150-L156) for
+  [the nested bypass test](../../tests/test_stack.py#L228-L234) for
   attachment order and clearance.
