@@ -6,8 +6,9 @@ directory) and ``diagram_providers`` (allowlisted provider entry points).
 Without ``diagram_config`` each page uses ``diagram.toml`` beside it.
 
 Directive options: ``:alt:`` (required, nonblank), ``:numbered:`` or
-``:unnumbered:``, and ``:width:`` (positive integer). The body is the diagram
-source. Each fence renders with instance key ``<docname>#<ordinal>`` so
+``:unnumbered:``, ``:width:`` and ``:wrap-px:`` (positive integers, for this
+fence only). The body is the diagram source. Diagnostics and advice name
+the directive's options (``:width:``, ``:wrap-px:``) as their origin. Each fence renders with instance key ``<docname>#<ordinal>`` so
 duplicate blocks on one page get distinct IDs.
 
 Render failures and unsupported builders fail the build with
@@ -50,6 +51,13 @@ ENV_STAMPS = "dsl_diagram_stamps"
 ENV_CONFDIR = "dsl_diagram_confdir"
 _ORDINAL = "dsl_diagram:ordinal"
 DEFAULT_CONFIG = "diagram.toml"
+SPHINX_OPTIONS: Mapping[str, str] = {
+    **dsl_diagram.LIBRARY_OPTIONS,
+    "alt": ":alt:",
+    "width": ":width:",
+    "wrap_px": ":wrap-px:",
+    "numbered": ":numbered:",
+}
 
 
 class DiagramBuildError(SphinxError):
@@ -213,6 +221,7 @@ class DiagramDirective(SphinxDirective):
         "numbered": directives.unchanged,
         "unnumbered": directives.unchanged,
         "width": directives.unchanged,
+        "wrap-px": directives.unchanged,
     }
 
     def run(self) -> list[nodes.Node]:
@@ -226,7 +235,7 @@ class DiagramDirective(SphinxDirective):
         ordinal = env.temp_data.get(_ORDINAL, 0) + 1
         env.temp_data[_ORDINAL] = ordinal
 
-        alt, numbered, width = self._options(directive_span)
+        alt, numbered, width, wrap_px = self._options(directive_span)
         body = list(self.content)
         lines = LineMap.locate(page_lines, body, hints=self._hints())
         config = self._config_path(source_path)
@@ -240,7 +249,7 @@ class DiagramDirective(SphinxDirective):
         getattr(env, ENV_STAMPS)[docname] = version_stamp(providers)
 
         try:
-            result = dsl_diagram.render(
+            result = dsl_diagram._pipeline(
                 "\n".join(body),
                 source=page_name,
                 config=str(config),
@@ -249,6 +258,11 @@ class DiagramDirective(SphinxDirective):
                 alt=alt,
                 width=width,
                 numbered=numbered,
+                wrap_px=wrap_px,
+                options={
+                    **SPHINX_OPTIONS,
+                    "numbered": ":unnumbered:" if numbered is False else ":numbered:",
+                },
             )
         except DiagramError as error:
             mapped = map_error(error, page_name, lines, page_name)
@@ -280,7 +294,7 @@ class DiagramDirective(SphinxDirective):
         )
         raise DiagramBuildError(str(error), error)
 
-    def _options(self, span: Span) -> tuple[str, bool | None, int | None]:
+    def _options(self, span: Span) -> tuple[str, bool | None, int | None, int | None]:
         options = self.options
         alt = options.get("alt")
         if not isinstance(alt, str) or not alt.strip():
@@ -313,19 +327,23 @@ class DiagramDirective(SphinxDirective):
                 "Keep at most one numbering option.",
             )
         numbered = True if "numbered" in flags else False if "unnumbered" in flags else None
-        width = None
-        if "width" in options:
-            raw = (options["width"] or "").strip()
-            if not raw.isascii() or not raw.isdigit() or int(raw) <= 0:
-                self._fail(
-                    Code.OPTIONS,
-                    f":width: must be a positive integer, not {raw!r}.",
-                    span,
-                    ":width:",
-                    "Give the maximum width in CSS px.",
-                )
-            width = int(raw)
-        return alt.strip(), numbered, width
+        width = self._positive(span, "width", "Give the maximum width in CSS px.")
+        wrap_px = self._positive(span, "wrap-px", "Give the label wrap width in CSS px.")
+        return alt.strip(), numbered, width, wrap_px
+
+    def _positive(self, span: Span, name: str, fix: str) -> int | None:
+        if name not in self.options:
+            return None
+        raw = (self.options[name] or "").strip()
+        if not raw.isascii() or not raw.isdigit() or int(raw) <= 0:
+            self._fail(
+                Code.OPTIONS,
+                f":{name}: must be a positive integer, not {raw!r}.",
+                span,
+                f":{name}:",
+                fix,
+            )
+        return int(raw)
 
     def _config_path(self, source_path: str | None) -> Path:
         explicit = self.config.diagram_config

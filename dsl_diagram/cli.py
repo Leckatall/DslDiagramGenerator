@@ -25,6 +25,7 @@ CLI_OPTIONS = {
     "config": "--config",
     "providers": "--provider",
     "width": "--width",
+    "wrap_px": "--wrap-px",
     "numbered": "--numbered",
     "instance": "--instance",
 }
@@ -43,6 +44,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--alt", help="alternative text (required)")
     parser.add_argument("-o", "--output", help="output SVG file (default: stdout)")
     parser.add_argument("--width", type=int, help="override the width cap")
+    parser.add_argument(
+        "--wrap-px", type=int, dest="wrap_px", metavar="PX",
+        help="override the label wrap width for this diagram",
+    )
     parser.add_argument("--numbered", action="store_true", help="show step numbers")
     parser.add_argument("--unnumbered", action="store_true", help="hide step numbers")
     parser.add_argument("--instance", default=DEFAULT_INSTANCE, help="ID prefix key")
@@ -141,6 +146,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             alt=args.alt,
             width=args.width,
             numbered=numbered,
+            wrap_px=args.wrap_px,
             options={
                 **CLI_OPTIONS,
                 "numbered": "--unnumbered" if args.unnumbered else "--numbered",

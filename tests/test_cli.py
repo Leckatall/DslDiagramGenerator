@@ -280,6 +280,43 @@ class CliTests(HostTestCase):
         self.assertEqual((config.width, config.numbered, dict(config.overrides)),
                          (693, True, {}))
 
+    def test_wrap_px_override_reaches_layout_and_records_its_option(self):
+        code, _, err = self.run_cli("demo.diagram", "--alt", ALT, "--wrap-px", "108")
+        self.assertEqual((code, err), (0, ""))
+        config = self.layout_config()
+        self.assertEqual((config.wrap_px, config.width), (108, 693))
+        self.assertEqual(dict(config.overrides), {"wrap_px": "--wrap-px"})
+        self.assertEqual(config.host_options["wrap_px"], "--wrap-px")
+        self.run_cli("demo.diagram", "--alt", ALT)
+        config = self.layout_config()
+        self.assertEqual((config.wrap_px, dict(config.overrides)), (112, {}))
+        self.assertEqual(config.host_options["wrap_px"], "--wrap-px")
+
+    def test_invalid_wrap_px_exits_two_and_keeps_output(self):
+        target = self.root / "out.svg"
+        target.write_text("old", encoding="utf-8")
+        for value, kind in (("0", "OPTIONS --wrap-px"), ("-3", "OPTIONS --wrap-px"),
+                            ("x", "--wrap-px"), ("1.5", "--wrap-px"), ("", "--wrap-px"),
+                            ("true", "--wrap-px")):
+            with self.subTest(value=value):
+                self.stages.calls.clear()
+                code, out, err = self.run_cli("demo.diagram", "--alt", ALT, "-o", target,
+                                              f"--wrap-px={value}")
+                self.assertEqual((code, out), (2, b""))
+                self.assertIn(kind, err)
+                self.assertEqual(self.stages.calls, {})
+                self.assertEqual(target.read_text(encoding="utf-8"), "old")
+
+    def test_render_failure_with_wrap_px_exits_one_and_keeps_output(self):
+        self.stages.fail["layout"] = error(Code.WIDTH, Stage.LAYOUT)
+        target = self.root / "out.svg"
+        target.write_text("old", encoding="utf-8")
+        code, out, err = self.run_cli("demo.diagram", "--alt", ALT, "--wrap-px", "108",
+                                      "-o", target)
+        self.assertEqual((code, out), (1, b""))
+        self.assertIn("WIDTH", err)
+        self.assertEqual(target.read_text(encoding="utf-8"), "old")
+
     def test_nonpositive_width_is_rejected(self):
         code, _, err = self.run_cli("demo.diagram", "--alt", ALT, "--width", "0")
         self.assertEqual(code, 2)
@@ -319,6 +356,26 @@ class LibraryTests(HostTestCase):
         self.assertEqual(dict(self.layout_config().overrides), {"width": "width"})
         args, kwargs = self.stages.calls["load_registry"]
         self.assertEqual((args[0], kwargs), (("elbow",), {"option": "providers"}))
+
+    def test_wrap_px_override_is_local_to_one_call(self):
+        dsl_diagram.render("text", source="demo.diagram", alt=ALT, wrap_px=108)
+        config = self.layout_config()
+        self.assertEqual((config.wrap_px, dict(config.overrides)), (108, {"wrap_px": "wrap_px"}))
+        self.assertEqual(config.host_options["wrap_px"], "wrap_px")
+        dsl_diagram.render("text", source="demo.diagram", alt=ALT)
+        config = self.layout_config()
+        self.assertEqual((config.wrap_px, dict(config.overrides)), (112, {}))
+
+    def test_invalid_wrap_px_is_an_options_error(self):
+        for value in (True, False, 0, -1, 1.5, "108", ""):
+            with self.subTest(value=value):
+                with self.assertRaises(DiagramError) as caught:
+                    dsl_diagram.render("text", source="demo.diagram", alt=ALT, wrap_px=value)
+                diagnostic, = caught.exception.diagnostics
+                self.assertEqual((diagnostic.code, diagnostic.option), (Code.OPTIONS, "wrap_px"))
+                self.assertIn(repr(value), diagnostic.message)
+                self.assertEqual(caught.exception.exit_status, 2)
+                self.assertEqual(self.stages.calls, {})
 
     def test_anonymous_text_uses_working_directory_config(self):
         dsl_diagram.render("text", alt=ALT)

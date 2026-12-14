@@ -220,9 +220,13 @@ class ProjectConfig:
     ``{"component": "box", "port": "elbow.transit"}``.
     ``key_spans`` locates each key statement and ``value_spans`` each value,
     by dotted name: ``"width"``, ``"kinds.port"``, ``"light.paper"``.
-    ``overrides`` maps an overridden setting (``"width"``, ``"numbered"``)
-    to the host option that set it (``"--width"``, ``"width"``); cite the
-    option, not the TOML span, as the origin of an overridden value.
+    ``overrides`` maps an overridden setting (``"width"``, ``"numbered"``,
+    ``"wrap_px"``) to the host option that set it (``"--width"``,
+    ``":wrap-px:"``); cite the option, not the TOML span, as the origin of an
+    overridden value. Overrides apply to one render call only.
+    ``host_options`` spells each option the way the calling host does
+    (``"wrap_px"``, ``"--wrap-px"``, ``":wrap-px:"``), so advice can name
+    the local override; it is empty outside a host.
     Font paths are resolved relative to the project file.
     """
 
@@ -241,9 +245,10 @@ class ProjectConfig:
     key_spans: Mapping[str, Span] = field(default_factory=dict)
     value_spans: Mapping[str, Span] = field(default_factory=dict)
     overrides: Mapping[str, str] = field(default_factory=dict)
+    host_options: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        _freeze_fields(self, "kinds", "key_spans", "value_spans", "overrides")
+        _freeze_fields(self, "kinds", "key_spans", "value_spans", "overrides", "host_options")
 
 
 # ---------------------------------------------------------------------------
