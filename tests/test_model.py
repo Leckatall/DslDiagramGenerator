@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import unittest
@@ -11,9 +12,10 @@ from dsl_diagram import model
 from dsl_diagram.model import Code, Diagnostic, Span, Stage
 
 ROOT = Path(__file__).resolve().parent.parent
-PRIVATE = ("_diagnostics", "_project", "_diagram", "_text_metrics", "_scene",
-           "_provider_api", "_readonly", "_lexical", "_placement", "_parser",
-           "_resolution", "_project_toml")
+RECORDS = ("_diagnostics", "_project", "_diagram", "_text_metrics", "_scene",
+           "_provider_api", "_readonly")
+STAGES = ("_lexical", "_placement", "_parser", "_resolution", "_project_toml")
+PRIVATE = RECORDS + STAGES
 
 
 class Facade(unittest.TestCase):
@@ -28,14 +30,14 @@ class Facade(unittest.TestCase):
                                       cwd=ROOT, capture_output=True, text=True, check=False)
                 self.assertEqual(done.returncode, 0, done.stderr)
 
-    def test_model_imports_no_stage_logic(self):
-        code = ("import sys, dsl_diagram.model; "
-                "print(sorted(m for m in sys.modules if m.startswith('dsl_diagram.')))")
+    def test_model_imports_only_records(self):
+        code = ("import json, sys, dsl_diagram.model; "
+                "print(json.dumps(sorted(m for m in sys.modules if m.startswith('dsl_diagram'))))")
         done = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT,
                               capture_output=True, text=True, check=True)
-        loaded = set(eval(done.stdout))
-        self.assertFalse(loaded & {"dsl_diagram.language", "dsl_diagram._parser",
-                                   "dsl_diagram._resolution", "dsl_diagram.layout"}, loaded)
+        loaded = set(json.loads(done.stdout))
+        allowed = {"dsl_diagram", "dsl_diagram.model"} | {f"dsl_diagram.{m}" for m in RECORDS}
+        self.assertLessEqual(loaded, allowed, sorted(loaded - allowed))
 
     def test_sort_key_shape(self):
         located = Diagnostic(Code.SYNTAX, "m", Stage.PARSE, Span("a.diagram", 3, 4, 3, 5))
