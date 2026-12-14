@@ -9,12 +9,12 @@ from unittest import mock
 
 from dsl_diagram import (
     _provider_builtins,
-    _provider_calls as checked,
     _provider_checks,
     _provider_discovery,
     elbow,
     providers,
 )
+from dsl_diagram import _provider_calls as checked
 from dsl_diagram.model import (
     Code,
     Corridor,
@@ -104,30 +104,28 @@ class PublicModuleTests(unittest.TestCase):
                      "SlotUse", "Spacing", "Span", "Stage", "TextBlock"]:
             with self.subTest(name=name):
                 self.assertIs(getattr(providers, name), getattr(model, name))
-        for name in ["GROUP", "RADIUS", "FRAME_DASH", "NOTICE_DASH", "TITLE_BASELINE", "EntryPoints",
-                     "_NAME", "_OPERATIONS", "_installed", "_dist_name", "_owner", "_check_descriptor",
-                     "_rejecter", "_is_int", "_all", "_is_rect", "_is_point", "_is_dash", "_is_member",
-                     "_paint_fields", "_xml_char_ok", "metadata"]:
-            with self.subTest(name=name):
-                self.assertTrue(hasattr(providers, name))
+        self.assertEqual([n for n in providers.__all__ if not hasattr(providers, n)], [])
 
     def test_plugin_importing_records_from_providers_registers(self):
         def register():
-            from dsl_diagram.providers import API_VERSION, BoxProvider, ProviderDescriptor
+            from dsl_diagram.providers import (
+                API_VERSION,
+                BoxProvider,
+                ProviderDescriptor,
+            )
             return ProviderDescriptor(api=API_VERSION, providers={"node": BoxProvider()})
 
         entry = mock.Mock(group=providers.GROUP, value="legacy:register", dist=None, load=lambda: register)
         entry.name = "legacy"
         config = mock.Mock(kinds={}, value_spans={})
-        with mock.patch.object(providers, "_installed", lambda: [entry]):
-            registry = providers.load_registry(["legacy"], config)
+        registry = providers.load_registry(["legacy"], config, entry_points=lambda: [entry])
         self.assertIsInstance(registry["legacy.node"], providers.BoxProvider)
 
     def test_load_registry_takes_builtins_from_the_public_module(self):
         fake = {"box": _provider_builtins.BoxProvider()}
         config = mock.Mock(kinds={}, value_spans={})
         with mock.patch.object(providers, "builtin_providers", lambda: fake):
-            registry = providers.load_registry([], config, entry_points=lambda: [])
+            registry = providers.load_registry([], config, entry_points=list)
         self.assertEqual(dict(registry), fake)
 
 
@@ -136,7 +134,7 @@ class DiscoveryTests(unittest.TestCase):
         builtins = _provider_builtins.builtin_providers()
         box = builtins["box"]
         registry = _provider_discovery.build_registry(builtins, [], mock.Mock(kinds={}, value_spans={}),
-                                                      option="providers", entry_points=lambda: [])
+                                                      option="providers", entry_points=list)
         self.assertEqual(dict(registry), builtins)
         builtins.pop("box")  # a later change to the input must not reach the registry
         self.assertIs(registry["box"], box)

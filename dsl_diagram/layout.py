@@ -17,6 +17,7 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass
 
+from . import _provider_calls as checked
 from . import _stack, metrics
 from ._advice import advise
 from ._geometry import Blocked, Draft, Route, Run, merge
@@ -46,7 +47,6 @@ from .model import (
     Span,
     Stage,
 )
-from . import _provider_calls as checked
 
 SP = Spacing()
 NONE_MEASURE = Measure(0, 0)

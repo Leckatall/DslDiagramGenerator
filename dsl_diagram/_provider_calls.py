@@ -12,6 +12,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import replace
 
+from ._provider_checks import (
+    check_commands,
+    check_dash,
+    check_measure,
+    check_passage,
+    check_route,
+    check_slots,
+    plugin_error,
+)
 from .model import (
     Code,
     Command,
@@ -28,15 +37,6 @@ from .model import (
     SlotPlan,
     SlotRequest,
     Span,
-)
-from ._provider_checks import (
-    check_commands,
-    check_dash,
-    check_measure,
-    check_passage,
-    check_route,
-    check_slots,
-    plugin_error,
 )
 
 
