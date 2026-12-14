@@ -21,8 +21,8 @@ group "Lookup" across {
 ```
 
 The first line is legal even though neither name has been declared yet.
-[`parse`](../../dsl_diagram/language.py#L315-L367) can record the two
-names now and leave their meaning to [`resolve`](../../dsl_diagram/language.py#L381-L526).
+[`parse`](../../dsl_diagram/_parser.py#L288-L344) can record the two
+names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L42-L188).
 Inside the braces, `a` comes before `b`, so it goes on the left.
 Move the message below the closing brace and it still has key 1. Swap
 the declarations and the arrow now points left.
@@ -63,9 +63,9 @@ the tree. There is no comment syntax.
 The parser first collects line errors. Only after those clear does it check
 brace balance, empty frames and statements inside the wrong block. A second
 run after a syntax fix can therefore reveal a new error. See the
-[malformed input tests](../../tests/test_language.py#L219-L264).
+[malformed input tests](../../tests/test_language.py#L338-L382).
 
-The [string reader](../../dsl_diagram/language.py#L178-L202) decodes
+The [string reader](../../dsl_diagram/_parser.py#L151-L185) decodes
 `\"` and `\\`. For the label above, `Text.raw` contains the two spaces in
 `Fetch  moves`, while `Text.display` contains one. The span still refers to
 the original quoted string. This lets measurement use normalised text and
@@ -79,15 +79,22 @@ both `job` and `artifact` select `box`. In the chess project `component`
 selects it. A **kind** is the author's word, a **provider** implements it,
 and a **role** determines where it can appear. An element can be a node
 or a transit. A frame needs a container and a message needs a message
-provider. See the [role checks](../../dsl_diagram/language.py#L387-L416).
+provider. See the [role checks](../../dsl_diagram/_resolution.py#L48-L76).
 
-The [configuration reader](../../dsl_diagram/language.py#L612-L714)
+The [configuration reader](../../dsl_diagram/_project_toml.py#L85-L192)
 requires the width, numbering choice, font family, regular and bold paths,
 title and label sizes, wrap target, kinds and both palettes. Relative font
-paths start at the TOML file. The [registry](providers.md) checks every
-configured provider before parsing. A missing elbow provider can stop
-even the small example above because the chess vocabulary includes
-`port = "elbow.transit"`.
+paths start at the TOML file. Kind aliases follow the same
+[identifier rules](../../dsl_diagram/_lexical.py#L5-L23) as names in the
+diagram. For example, `under` is reserved in both places.
+
+The [registry](providers.md#how-a-name-reaches-python) checks every
+configured provider before parsing. Even the small example above needs
+the elbow provider because the chess vocabulary includes
+`port = "elbow.transit"`. To locate a bad mapping, look up `kinds.port` in
+[`ProjectConfig.value_spans`](../../dsl_diagram/_project.py#L25-L61).
+The [TOML scanner](../../dsl_diagram/_project_toml.py#L47-L82) records
+locations for bare keys and their values. A quoted key can lack a span.
 
 Resolution walks the declarations first. An ID must be unique across the
 whole diagram, even in separate frames. It then checks each message. The
@@ -98,7 +105,7 @@ with both `kind_span` and `via` set to `None`.
 
 ## Which key should I use?
 
-The [model records](../../dsl_diagram/model.py#L289-L367) use three
+The [resolved records](../../dsl_diagram/_diagram.py#L43-L112) use three
 different keys. Here are examples from [Opening Explorer](../examples/opening.diagram).
 
 | Object | Example | What changes it |
@@ -113,17 +120,31 @@ display. When tracing a move, follow the element ID and recalculate the
 frame path. When comparing two renders after inserting a message, check
 the endpoints and label before assuming e3 is still the same request.
 
+Follow those keys from the [`ResolvedDiagram`](../../dsl_diagram/_diagram.py#L107-L140)
+to the [`Scene`](../../dsl_diagram/_scene.py#L179-L196). For example,
+`diagram.element("results")` gives you the declaration and
+`scene.node("results")` gives you its rectangle and drawing commands.
+The model records are frozen. Ordered collections use tuples and mapping
+fields such as `ProjectConfig.kinds` hold [read-only copies](../../dsl_diagram/_readonly.py#L13-L22).
+
 ## Where placement becomes geometry
 
-In `adapter under port`, the first name identifies the first leaf of the
-Data frame. The whole frame will move with it. [Resolution](../../dsl_diagram/language.py#L529-L555)
-accepts a root leaf or a top-level down frame, requires the first leaf,
-checks that the anchor belongs to an earlier root item and allows one
-anchor per item. [Row construction](../../dsl_diagram/layout.py#L192-L227)
-rechecks several of these rules and decides whether the row is still
-available. Two individually valid placements can still ask for overlapping
-boxes. [Horizontal placement](../../dsl_diagram/layout.py#L468-L494)
-rejects that combination with `PLACEMENT`.
+In [`adapter under port`](../examples/opening.diagram#L13-L17), moving
+`adapter` moves the whole Data frame. [Resolution](../../dsl_diagram/_resolution.py#L191-L226)
+first rules out children of a top-level `across` frame. For a root leaf
+or a top-level `down` frame, the [placement rule](../../dsl_diagram/_placement.py#L18-L40)
+checks three things [in order](../../tests/test_language.py#L232-L255).
+The child must be the first leaf of its root item, the anchor must
+belong to an earlier root item and the child's item must still be
+unanchored. The resolver uses the failed rule to cite the relevant
+declaration or the first placement.
+
+Layout checks the same three conditions for callers that construct a
+`ResolvedDiagram` directly. [Row construction](layout.md#how-opening-explorer-combines-the-rules)
+also checks whether the row is still available. Even then, two placements
+can ask for the same centre. Try [anchoring both frames under `explore`](output.md#read-a-diagnostic).
+Both pass resolution. [Horizontal placement](../../dsl_diagram/layout.py#L461-L485)
+reports `PLACEMENT` when the frames would overlap.
 
 At this point the model can tell you who talks to whom and what belongs
 together. To find the first pixel coordinate, continue to [layout](layout.md).

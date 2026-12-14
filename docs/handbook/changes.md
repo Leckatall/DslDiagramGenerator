@@ -83,23 +83,26 @@ For a synonym, add a mapping under `[kinds]`. For example, add
 `worker = "box"` to a copy of [build.toml](../examples/build.toml)
 and point `regular` and `bold` at the Consolas files. Change `job` to
 `worker` in the input. Keep the ID and title. The
-[alias test](../../tests/test_language.py#L142-L150) covers resolution.
+[alias test](../../tests/test_language.py#L155-L162) covers resolution.
 Compare the two scenes to check that the rectangle and message endpoints
 also stay the same.
 
 For a new statement, write a minimal accepted line and a malformed
 one with the expected error column. Update the [grammar](../spec.md#a-statements),
-[`_statement`](../../dsl_diagram/language.py#L260-L312) and the
-[parsed records](../../dsl_diagram/language.py#L61-L103). Check whether
-the tokenizer needs new punctuation. Reserving a word can invalidate
-existing IDs and kind aliases. Carry the span through resolution and
-the [model](../../dsl_diagram/model.py#L289-L367). If the new statement
-affects positioning, review [bypass eligibility](../../dsl_diagram/layout.py#L277-L286).
+[`_statement`](../../dsl_diagram/_parser.py#L233-L285) and the
+[parsed records](../../dsl_diagram/_parser.py#L34-L83). Check whether
+the tokenizer needs new punctuation. Test a change to the
+[identifier rules](../../dsl_diagram/_lexical.py#L5-L23) with both a
+declaration and a TOML alias. Carry the span through
+[resolution](../../dsl_diagram/_resolution.py#L42-L188) and the
+[model](../../dsl_diagram/_diagram.py#L43-L112). If the new statement
+affects positioning, review [bypass eligibility](../../dsl_diagram/layout.py#L276-L284).
 
-For a project setting, check the [closed schema](../../dsl_diagram/language.py#L562-L567)
-and [construction of ProjectConfig](../../dsl_diagram/language.py#L649-L714).
+For a project setting, check the [closed schema](../../dsl_diagram/_project_toml.py#L28-L33),
+the [loader](../../dsl_diagram/_project_toml.py#L121-L192) and the
+[`ProjectConfig` fields](../../dsl_diagram/_project.py#L25-L61).
 Decide how existing TOML files should behave when the setting is absent.
-Exercise both example projects and the [configuration tests](../../tests/test_language.py#L266-L360).
+Exercise both example projects and the [configuration tests](../../tests/test_language.py#L385-L482).
 
 ## Tighten a route check
 
@@ -109,7 +112,7 @@ Exercise both example projects and the [configuration tests](../../tests/test_la
 2. Check the geometry independently. The [frame tests](../../tests/test_frame_safety.py)
    use the placed rectangles. Repeat a [vertical flow](../../tests/test_composition.py)
    at the root and inside one and two frames.
-3. Keep each leg's endpoints in [`_routes`](../../dsl_diagram/layout.py#L813-L830).
+3. Keep each leg's endpoints in [`_routes`](../../dsl_diagram/layout.py#L789-L807).
    A transit can change ancestry at the bend. Check crossings in
    [`_check_frames`](../../dsl_diagram/_geometry.py#L243-L274) and label
    projection on the first segment. Check the [shaft and head](../../dsl_diagram/_geometry.py#L88-L99)
@@ -117,7 +120,7 @@ Exercise both example projects and the [configuration tests](../../tests/test_la
 
 For a **width change**, calculate the expected edges before rendering.
 Test the exact cap and its neighbours. Trace the limiting titles, labels,
-channels and anchors through [`_limits`](../../dsl_diagram/layout.py#L848).
+channels and anchors through [`_limits`](../../dsl_diagram/layout.py#L824).
 Rerender with any suggested setting and compare dimensions. Keep a case
 where no trial fits and a success that never calls the advice search.
 
@@ -131,11 +134,11 @@ python -m unittest discover -s tests -p test_layout.py -v
 
 | Change | Focused tests |
 | --- | --- |
-| Syntax, resolution, TOML and spans | [Language](../../tests/test_language.py) |
+| Shared records, syntax, resolution, TOML and spans | [Model](../../tests/test_model.py) and [language](../../tests/test_language.py) |
 | Gaps, nested routes, slots and anchors | [Stack](../../tests/test_stack.py), [composition](../../tests/test_composition.py) and [layout](../../tests/test_layout.py) |
 | Width and wrap suggestions | [Fitting](../../tests/test_fitting.py) and [advice](../../tests/test_advice.py) |
 | Packaged starter and copy command | [Starter](../../tests/test_starter.py) |
-| Font metrics, registration or provider results | [Providers](../../tests/test_providers.py) and [malformed results](../../tests/test_provider_validation.py) |
+| Font metrics, registration or provider results | [Providers](../../tests/test_providers.py), [checked calls](../../tests/test_provider_calls.py) and [malformed results](../../tests/test_provider_validation.py) |
 | Markup, IDs, escaping or colour | [SVG](../../tests/test_svg.py) |
 | Host options, file preservation or source mapping | [CLI](../../tests/test_cli.py), [Sphinx](../../tests/test_sphinx.py) and [examples](../../tests/test_examples.py) |
 

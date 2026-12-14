@@ -46,7 +46,7 @@ The related one explains why. Read them together before changing the
 width. The [integration test](../../tests/test_examples.py#L217-L228)
 checks the code and both locations.
 
-A [`Diagnostic`](../../dsl_diagram/model.py#L139-L196) carries a code,
+A [`Diagnostic`](../../dsl_diagram/_diagnostics.py#L89-L141) carries a code,
 stage, message, a source span or option name, any related locations and
 a suggested fix when available. Lines and columns start at one. The end
 column is exclusive. For example, a token occupying columns 12 through
@@ -87,7 +87,7 @@ collect several errors, so keep the whole tuple when reporting a bug.
   the input name for stdin.
 * **1** covers diagram failures such as `ROUTE`, `WIDTH` and `GLYPH`,
   and provider operation failures reported as `PLUGIN`.
-* **2** covers command usage and the [host or setup codes](../../dsl_diagram/model.py#L110-L119)
+* **2** covers command usage and the [host or setup codes](../../dsl_diagram/_diagnostics.py#L56-L64)
   `CONFIG`, `PROVIDER`, `FONT`, `ALT`, `OPTIONS` and `IO`.
 
 For a file, [`_write_atomic`](../../dsl_diagram/cli.py#L84-L98) writes a
@@ -98,30 +98,36 @@ tests a successful render followed by a failed one at a narrower width.
 
 ## Inspect the SVG
 
-[`render_svg`](../../dsl_diagram/svg.py#L298-L346) takes the scene's
+[`render_svg`](../../dsl_diagram/svg.py#L289-L337) takes the scene's
 natural dimensions for `width`, `height` and the `viewBox`. The root has
 `role="img"` and `aria-labelledby` pointing to a `<title>` containing
 the escaped alternative text. Painting proceeds from paper to frames,
 then nodes, then messages in ordinal order.
 
+If a character cannot appear in XML, check where the text came from.
+The [paint checks](../../dsl_diagram/_provider_checks.py#L313-L326)
+and the SVG writer use the same [character rule](../../dsl_diagram/_xml.py#L7-L15).
+Invalid text in a provider's drawing command gives `PLUGIN`. The same
+character in the host's alternative text gives `ALT`.
+
 Three details explain many apparent differences between XML and geometry.
 
 1. **Rectangle edges.** Scene rectangles include the stroke.
-   [`_rect`](../../dsl_diagram/svg.py#L197-L211) moves a 2 px stroked
+   [`_rect`](../../dsl_diagram/svg.py#L188-L203) moves a 2 px stroked
    outline inwards by 1 px on each side. A 96 px box therefore has an
    SVG rectangle width of 94 px.
-2. **Arrow tips.** Each [message group](../../dsl_diagram/svg.py#L271-L291)
+2. **Arrow tips.** Each [message group](../../dsl_diagram/svg.py#L262-L282)
    carries its key, endpoints and optional transit. Match the polyline to
    `edge.shaft` and the polygon to `edge.head`. The full route in
    `edge.points` reaches the tip. [Opening Explorer](walkthrough.md#match-the-scene-to-the-svg)
    shows the numbers.
-3. **Text.** The renderer writes positioned text spans. [Scoped CSS](../../dsl_diagram/svg.py#L172-L195)
+3. **Text.** The renderer writes positioned text spans. [Scoped CSS](../../dsl_diagram/svg.py#L163-L185)
    supplies the palettes, switches colours in dark mode and disables
    kerning and ligatures. The font files are separate. A viewer using
    the fallback face may draw wider text at the same coordinates.
 
 When inlining several diagrams, pass a different `instance` for each.
-The Python and CLI default is `diagram`. [`instance_prefix`](../../dsl_diagram/svg.py#L147-L165)
+The Python and CLI default is `diagram`. [`instance_prefix`](../../dsl_diagram/svg.py#L138-L155)
 encodes the key for XML IDs and CSS selectors. Repeating it also repeats
 the title ID. Sphinx supplies a key such as `page#1` automatically.
 
