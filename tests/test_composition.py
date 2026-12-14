@@ -11,7 +11,9 @@ from dsl_diagram.model import Code, DiagramError
 STACK = '        a = component "A"\n        b = component "B"\n        c = component "C"\n'
 ROW = 'group "Row" across {\n    left = component "Left"\n    group "Stack" down {\n' + STACK + '    }\n}\na -> c "skip"\n'
 MIRROR = 'group "Row" across {\n    group "Stack" down {\n' + STACK + '    }\n    e = component "East"\n}\na -> c "skip"\nb -> e "out"\n'
-ANCHOR = 'top = component "Top"\nlayer "L" {\n' + STACK + '}\na under top\ntop -> a "down"\na -> c "skip"\n'
+INTERLEAVED = ('group "Row" across {\n    group "Stack" down {\n' + STACK + '        d = component "D"\n    }\n}\n'
+               'a -> c "first"\nb -> d "second"\n')
+ANCHOR ='top = component "Top"\nlayer "L" {\n' + STACK + '}\na under top\ntop -> a "down"\na -> c "skip"\n'
 
 
 def wrapped(depth, text=fs.SHARED, nodes=5):
@@ -74,10 +76,35 @@ class CompositionTests(unittest.TestCase):
         self.assertEqual(a, fs.build(text)[1])
         self.assertEqual([e.points for e in a.edges], [e.points for e in b.edges])
 
+    def test_interleaving_pair_takes_opposite_sides_at_root_and_under_frames(self):
+        four = '\n'.join(f'{k} = component "{k.upper()}"' for k in "abcd") + '\na -> c "first"\nb -> d "second"'
+        for depth in (0, 1, 2):
+            for text in (wrapped(depth, four, 4), wrapped(depth, four.replace("a -> c", "c -> a"), 4)):
+                with self.subTest(depth=depth, text=text[-30:]):
+                    d, scene = fs.build(text)
+                    fs.check(self, d, scene)
+                    boxes = [scene.node(k).rect for k in "abcd"]
+                    self.assertGreater(lane(scene.edge(1)), max(r.right for r in boxes))
+                    self.assertLess(lane(scene.edge(2)), min(r.left for r in boxes))
+                    self.assertFalse(scene.edge(1).label_rect.overlaps(scene.edge(2).label_rect))
+                    self.assertEqual(scene, fs.build(text)[1])
+
+    def test_flipped_pair_beside_a_blocking_sibling(self):
+        text = INTERLEAVED.replace('group "Stack"', 'w = component "West"\n    group "Stack"') + 'w -> c "in"\n'
+        d, scene = fs.build(text)
+        fs.check(self, d, scene)
+        self.assertLess(lane(scene.edge(1)), min(scene.node(k).rect.left for k in "abcd"))
+        self.assertGreater(lane(scene.edge(2)), max(scene.node(k).rect.right for k in "abcd"))
+        self.assertEqual(scene, fs.build(text, base.config(scene.width))[1])
+        with self.assertRaises(DiagramError) as caught:
+            fs.build(text, base.config(scene.width - 1))
+        self.assertEqual(caught.exception.diagnostics[0].code, Code.WIDTH)
+
     def test_unsupported_arrangements_still_fail(self):
         layer = 'layer "L" {\n    a = component "A"\n    b = component "B"\n    c = component "C"\n    d = component "D"\n}\n'
+        six = layer.replace('    d = component "D"\n', '    d = component "D"\n    e = component "E"\n    f = component "F"\n')
         blocked = MIRROR.replace('group "Stack"', 'w = component "West"\n    group "Stack"') + 'w -> b "in"\n'
-        cases = [(layer + 'a -> c "first"\nb -> d "second"\n', 8, 7),
+        cases = [(six + 'a -> d "first"\nb -> e "second"\nc -> f "third"\n', 11, 9),
                  (layer + 'a -> b "1"\nb -> a "2"\na -> b "3"\n', 9, 8),
                  ('group "G" across {\n a = component "A"\n b = component "B"\n c = component "C"\n}\na -> c "skip"\n', 6, None),
                  (blocked, 10, None)]

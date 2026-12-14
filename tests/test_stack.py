@@ -17,6 +17,7 @@ from dsl_diagram.model import (
     Message,
     Palette,
     ProjectConfig,
+    Rect,
     ResolvedDiagram,
     Role,
     Span,
@@ -82,12 +83,30 @@ def block(value, bold):
     return TextBlock((value,), (width,), width, 20, 20, 16 if bold else 15, bold)
 
 
-def render(d, config=CONFIG):
+def render(d, config=CONFIG, registry=None):
     with mock.patch.object(layout.metrics, "measure_title",
                            lambda t, c, f: block(t.display, True)), \
          mock.patch.object(layout.metrics, "measure_label",
                            lambda m, c, f: block(m.label.display, False)):
-        return layout.layout(d, config, None, providers.builtin_providers())
+        return layout.layout(d, config, None, registry or providers.builtin_providers())
+
+
+def trials(d, registry=None):
+    """The flipped bypass groups of each fresh layout trial, and the scene
+    or the error that ended the search."""
+    seen = []
+    real = layout._Layout
+
+    def spy(*args):
+        attempt = real(*args)
+        seen.append(set(attempt.flipped))
+        return attempt
+
+    with mock.patch.object(layout, "_Layout", spy):
+        try:
+            return seen, render(d, registry=registry)
+        except DiagramError as error:
+            return seen, error
 
 
 def failure(test, d, config=CONFIG):
@@ -104,13 +123,63 @@ def nest(body, depth):
     return body
 
 
+def stacked(names, indent="        "):
+    return "".join(f'{indent}{n} = component "{n.upper()}"\n' for n in names)
+
+
+def sides(scene):
+    """``"right"`` or ``"left"`` for each bypass, from its first lead."""
+    return {e.key: "right" if e.points[1][0] > e.points[0][0] else "left" for e in scene.edges}
+
+
+def assert_clear(test, scene):
+    """Independent checks on placed output: every edge has its own head at
+    its last point, labels clear every box, label and other path, and paths
+    clear unrelated boxes and each other."""
+    boxes = {n.id: n.rect for n in scene.nodes}
+
+    def segments(e):
+        return [Rect(min(x0, x1), min(y0, y1), abs(x1 - x0) + 1, abs(y1 - y0) + 1)
+                for (x0, y0), (x1, y1) in zip(e.points, e.points[1:])]
+
+    test.assertEqual(len({e.key for e in scene.edges}), len(scene.edges))
+    for e in scene.edges:
+        test.assertEqual(e.head[0], e.points[-1], f"e{e.key} head")
+        for k, r in boxes.items():
+            test.assertFalse(e.label_rect.overlaps(r), f"e{e.key} label on {k}")
+            if k not in (e.source, e.target):
+                test.assertFalse(any(s.overlaps(r) for s in segments(e)), f"e{e.key} path through {k}")
+        for o in scene.edges:
+            if o.key != e.key:
+                test.assertFalse(any(e.label_rect.overlaps(s) for s in segments(o)), f"e{e.key} label on e{o.key}")
+                test.assertFalse(e.label_rect.overlaps(o.label_rect), f"e{e.key} label on e{o.key} label")
+                test.assertFalse(any(a.overlaps(b) for a in segments(e) for b in segments(o)),
+                                 f"e{e.key} path on e{o.key}")
+
+
 class DepthTests(unittest.TestCase):
     def depths(self, *intervals):
         d = diagram([f"n{i}" for i in range(6)],
                     [(f"n{a}", f"n{b}") for a, b in intervals])
         spans = {m.key: tuple(sorted(iv)) for m, iv in zip(d.messages, intervals)}
-        _stack._check_interleaving(list(d.messages), spans)
         return _stack._depths(list(d.messages), spans)
+
+    def sides(self, *intervals):
+        d = diagram([f"n{i}" for i in range(8)],
+                    [(f"n{a}", f"n{b}") for a, b in intervals])
+        spans = {m.key: tuple(sorted(iv)) for m, iv in zip(d.messages, intervals)}
+        return _stack.sides(list(d.messages), spans)
+
+    def test_interleaving_groups_alternate_from_their_earliest_message(self):
+        # e1-e2-e3 is a chain of strict alternations; e4 nests, e5 is a separate pair with e6
+        group, right = self.sides((0, 2), (3, 1), (2, 4), (0, 4), (5, 7), (6, 4))
+        self.assertEqual(group, {1: 1, 2: 1, 3: 1, 4: 4, 5: 5, 6: 5})
+        self.assertEqual(right, {1: True, 2: False, 3: True, 4: True, 5: True, 6: False})
+
+    def test_touching_and_nested_spans_do_not_interleave(self):
+        group, right = self.sides((0, 2), (2, 4), (0, 4), (1, 2))
+        self.assertEqual(group, {1: 1, 2: 2, 3: 3, 4: 4})
+        self.assertTrue(all(right.values()))
 
     def test_equal_spans_put_the_earlier_message_outside(self):
         self.assertEqual(self.depths((0, 3), (3, 0)), {1: 1, 2: 0})
@@ -123,11 +192,20 @@ class DepthTests(unittest.TestCase):
         self.assertEqual(self.depths((0, 2), (3, 5)), {1: 0, 2: 0})
         self.assertEqual(self.depths((0, 2), (2, 4)), {1: 0, 2: 0})
 
-    def test_interleaving_is_rejected_citing_both_edges(self):
-        d = diagram(["a", "b", "c", "d"], [("a", "c"), ("b", "d")])
+    def test_odd_cycle_is_rejected_citing_all_three_spans(self):
+        # A -> D, B -> E, C -> F: every pair alternates, so two sides cannot separate them
+        d = diagram(list("abcdef"), [("a", "d"), ("b", "e"), ("c", "f")])
         diagnostic = failure(self, d)
-        self.assertEqual((diagnostic.code, diagnostic.span.line), (Code.ROUTE, 6))
-        self.assertEqual([r.span.line for r in diagnostic.related], [5])
+        self.assertEqual((diagnostic.code, diagnostic.span.line), (Code.ROUTE, 9))
+        self.assertEqual([r.span.line for r in diagnostic.related], [7, 8])
+        self.assertIn("odd cycle", diagnostic.message)
+        self.assertIn("(e1, e2, e3)", diagnostic.message)
+        self.assertIn("route it through another node", diagnostic.fix)
+
+    def test_odd_cycle_inside_a_containing_bypass_cites_only_the_cycle(self):
+        d = diagram(list("abcdefgh"), [("g", "a"), ("a", "d"), ("b", "e"), ("c", "f")])
+        diagnostic = failure(self, d)
+        self.assertEqual((diagnostic.span.line, [r.span.line for r in diagnostic.related]), (12, [10, 11]))
 
     def test_attachment_order_reverses_on_the_lower_box(self):
         # (edge, depth, upper, labelled, label height)
@@ -169,6 +247,64 @@ class StackLayoutTests(unittest.TestCase):
         self.assertEqual([r.span.line for r in diagnostic.related], [3, 4])
 
 
+class OppositeSideTests(unittest.TestCase):
+    """A -> C and B -> D alternate in one stack, so declaration order holds
+    with the earlier message on the right and the later on the left."""
+
+    def check_pair(self, scene, right, left):
+        stack = [n.rect for n in scene.nodes]
+        self.assertEqual(sides(scene), {right: "right", left: "left"})
+        for key, side in ((right, "right"), (left, "left")):
+            e = scene.edge(key)
+            self.assertEqual(len(e.points), 4)
+            src, dst = scene.node(e.source).rect, scene.node(e.target).rect
+            ends = (src.right, dst.right) if side == "right" else (src.left, dst.left)
+            self.assertEqual((e.points[0][0], e.points[-1][0]), ends)
+            lane = e.points[1][0]
+            if side == "right":
+                self.assertGreater(lane, max(b.right for b in stack))
+                self.assertGreater(lane, e.label_rect.right)
+            else:
+                self.assertLess(lane, min(b.left for b in stack))
+                self.assertLess(lane, e.label_rect.left)
+        assert_clear(self, scene)
+
+    def test_four_nodes_route_on_opposite_sides(self):
+        d = diagram(list("abcd"), [("a", "c"), ("b", "d")])
+        scene = render(d)
+        self.check_pair(scene, 1, 2)
+        self.assertEqual(render(d), scene)
+
+    def test_directions_and_message_order(self):
+        cases = [([("a", "c"), ("b", "d")], 1, 2), ([("c", "a"), ("b", "d")], 1, 2),
+                 ([("a", "c"), ("d", "b")], 1, 2), ([("c", "a"), ("d", "b")], 1, 2),
+                 ([("b", "d"), ("a", "c")], 1, 2), ([("d", "b"), ("c", "a")], 1, 2)]
+        for edges, right, left in cases:
+            with self.subTest(edges=edges):
+                self.check_pair(render(diagram(list("abcd"), edges)), right, left)
+
+    def test_geometry_ignores_names(self):
+        a = render(diagram(list("abcd"), [("a", "c"), ("b", "d")]))
+        b = render(diagram(["zz", "y", "xxx", "w"], [("zz", "xxx"), ("y", "w")]))
+        self.assertEqual([e.points for e in a.edges], [e.points for e in b.edges])
+        self.assertEqual([e.label_rect for e in a.edges], [e.label_rect for e in b.edges])
+
+    def test_root_and_enclosing_down_frames(self):
+        messages = 'a -> c "first"\nb -> d "second"\n'
+        scenes = [render(parse(nest(stacked("abcd", ""), depth) + messages)) for depth in (0, 1, 2)]
+        relative = []
+        for depth, scene in enumerate(scenes):
+            with self.subTest(depth=depth):
+                self.check_pair(scene, 1, 2)
+                for frame in scene.frames:
+                    for e in scene.edges:
+                        self.assertTrue(frame.rect.contains(e.label_rect))
+                        self.assertTrue(all(frame.rect.left < x < frame.rect.right for x, _ in e.points))
+                origin = scene.node("a").rect
+                relative.append([[(x - origin.x, y - origin.y) for x, y in e.points] for e in scene.edges])
+        self.assertEqual(relative[1], relative[0])
+        self.assertEqual(relative[2], relative[0])
+
 
 class WidthBoundaryTests(unittest.TestCase):
     """Hand-calculated widths with stubbed text: 10 px a character, box
@@ -194,6 +330,13 @@ class WidthBoundaryTests(unittest.TestCase):
         self.assertEqual(scene.edge(1).points[1][0] + 1, scene.width)
         cited = {r.span.line: r.message for r in diagnostic.related}
         self.assertEqual(cited[1], "box at minimum width")  # "A" is 10 px: the minimum holds the box
+
+    def test_opposite_bypasses_end_at_both_lane_strokes(self):
+        # each lane sits 84 px from the axis, past its source label, and its
+        # stroke reaches 85 on each side: 2 * 85 = 170
+        scene, _ = self.boundary(diagram(list("abcd"), [("a", "c"), ("b", "d")]), 170, [5, 6])
+        self.assertEqual(scene.edge(1).points[1][0] + 1, scene.width)
+        self.assertEqual(scene.edge(2).points[1][0] - 1, 0)
 
     def test_asymmetric_lane_labels_reach_each_side(self):
         # two lanes at -12 and +12 about the axis; labels 8 px off them:
@@ -269,6 +412,72 @@ class GroupedBypassTests(unittest.TestCase):
         diagnostic = failure(self, parse(source))
         self.assertEqual((diagnostic.code, diagnostic.span.line), (Code.ROUTE, 10))
         self.assertIn(12, [r.span.line for r in diagnostic.related])
+
+    def row(self, west, stack, east, messages):
+        """An across group of an optional west box, one stack and an
+        optional east box, then the messages."""
+        body = ('group "G" across {\n' + ('    w = component "W"\n' if west else "")
+                + '    group "S" {\n' + stacked(stack) + "    }\n"
+                + ('    y = component "Y"\n' if east else "") + "}\n")
+        return parse(body + messages)
+
+    PAIR = 'a -> c "one"\nb -> d "two"\n'
+
+    def test_blocked_left_route_flips_the_pair(self):
+        # w -> c crosses the left channel of b -> d; flipped, a -> c ends at c
+        seen, scene = trials(self.row(True, "abcd", False, self.PAIR + 'w -> c "in"\n'))
+        self.assertEqual(seen, [set(), {1}])
+        self.assertEqual({k: v for k, v in sides(scene).items() if k < 3}, {1: "left", 2: "right"})
+        assert_clear(self, scene)
+
+    def test_blocked_right_route_flips_the_pair(self):
+        seen, scene = trials(self.row(False, "abcd", True, self.PAIR + 'a -> y "out"\n'))
+        self.assertEqual(seen, [set(), {1}])
+        self.assertEqual({k: v for k, v in sides(scene).items() if k < 3}, {1: "left", 2: "right"})
+        assert_clear(self, scene)
+
+    def test_unblocked_pair_keeps_its_preferred_sides(self):
+        seen, scene = trials(self.row(True, "abcd", True, self.PAIR + 'w -> d "in"\nc -> y "out"\n'))
+        self.assertEqual(seen, [set()])
+        self.assertEqual({k: v for k, v in sides(scene).items() if k < 3}, {1: "right", 2: "left"})
+
+    def test_two_independent_groups_flip_in_ordinal_order(self):
+        messages = 'a -> c "one"\nb -> d "two"\ne -> g "three"\nf -> h "four"\nw -> c "in"\ne -> y "out"\n'
+        seen, scene = trials(self.row(True, "abcdefgh", True, messages))
+        self.assertEqual(seen, [set(), {1}, {1, 3}])
+        self.assertEqual({k: v for k, v in sides(scene).items() if k < 5},
+                         {1: "left", 2: "right", 3: "left", 4: "right"})
+        assert_clear(self, scene)
+
+    def test_both_sides_blocked_reports_the_first_obstruction(self):
+        d = self.row(True, "abcd", True, self.PAIR + 'w -> a "in"\nb -> y "out"\n')
+        seen, error = trials(d)
+        self.assertEqual(seen, [set(), {1}])  # one flip of the group, then give up
+        with mock.patch.object(layout.metrics, "measure_title", lambda t, c, f: block(t.display, True)), \
+             mock.patch.object(layout.metrics, "measure_label", lambda m, c, f: block(m.label.display, False)), \
+             self.assertRaises(DiagramError) as preferred:
+            layout._Layout(d, CONFIG, None, providers.builtin_providers()).run()
+        self.assertEqual(error.diagnostics, preferred.exception.diagnostics)
+        (diagnostic,) = error.diagnostics
+        self.assertEqual((diagnostic.code, diagnostic.span.line), (Code.ROUTE, 11))
+        self.assertEqual([r.span.line for r in diagnostic.related], [14])
+
+    def test_provider_error_in_a_retry_propagates(self):
+        registry = providers.builtin_providers()
+        problem = RuntimeError("paint failed")
+        with mock.patch.object(registry["box"], "paint", side_effect=problem):
+            seen, error = trials(self.row(True, "abcd", False, self.PAIR + 'w -> c "in"\n'), registry)
+        self.assertEqual(seen, [set(), {1}])  # the blocked first trial never paints
+        self.assertEqual(error.diagnostics[0].code, Code.PLUGIN)
+        self.assertIs(error.__cause__, problem)
+
+    def test_flipped_pair_at_its_exact_width(self):
+        d = self.row(True, "abcd", False, self.PAIR + 'w -> c "in"\n')
+        scene = render(d)
+        self.assertEqual(render(d, dataclasses.replace(CONFIG, width=scene.width)), scene)
+        diagnostic = failure(self, d, dataclasses.replace(CONFIG, width=scene.width - 1))
+        self.assertEqual(diagnostic.code, Code.WIDTH)
+        self.assertIn("1 px short", diagnostic.message)
 
     def test_bypass_ignores_element_names(self):
         original = nest(SHARED, 1) + SHARED_MESSAGES
