@@ -53,9 +53,9 @@ flowchart TD
     V -->|svg| O
 ```
 
-**Text becomes a model.** [Parsing](../../dsl_diagram/language.py#L315)
+**Text becomes a model.** [Parsing](../../dsl_diagram/_parser.py#L288-L344)
 keeps statements and their source locations.
-[Resolution](../../dsl_diagram/language.py#L381) connects names to declarations
+[Resolution](../../dsl_diagram/_resolution.py#L42-L188) connects names to declarations
 and looks up kinds in the project's vocabulary. For example,
 [the chess configuration](../examples/chess.toml#L10-L16) maps
 `notification` to `dashed`. The author can use a word that describes the
@@ -72,13 +72,27 @@ bypasses, then orders lanes and attachments on each side.
 checks the routes, measures the drawing and applies the cap. On `WIDTH`,
 [advice](walkthrough.md#keep-the-original-words) can explain how to fit
 the diagram. On success, the
-[`Scene`](../../dsl_diagram/model.py#L623-L649) holds the boxes, text and
-arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L298) serialises.
+[`Scene`](../../dsl_diagram/_scene.py#L179-L196) holds the boxes, text and
+arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L289) serialises.
 The SVG also uses the project's palettes and font family. The Python
 result keeps both geometry and markup. If an arrow looks wrong, compare
 `result.geometry.edge(3).points` with the group marked `data-edge="3"` in
 `result.svg`. A bend already in the wrong place in the scene takes you back
-to layout. If only the SVG is wrong, start with [`_edge`](../../dsl_diagram/svg.py#L271).
+to layout. If only the SVG is wrong, start with [`_edge`](../../dsl_diagram/svg.py#L262).
+
+## Follow an import to its definition
+
+The pipeline calls [`dsl_diagram.language`](../../dsl_diagram/language.py)
+to read the project, parse the source and resolve names. Follow each
+import to the private module that implements that step. The stages share
+records through [`dsl_diagram.model`](../../dsl_diagram/model.py). You can
+import a record such as `Scene` without loading the parser or layout.
+
+For a provider, start with the [API 1 protocol](providers.md#what-the-host-asks-for).
+Import built-ins such as `BoxProvider` from
+[`dsl_diagram.providers`](../../dsl_diagram/providers.py). To trace a rejected
+result, follow the [checked call](providers.md#where-to-check-your-own-results)
+from layout or geometry.
 
 ## Find the next chapter
 

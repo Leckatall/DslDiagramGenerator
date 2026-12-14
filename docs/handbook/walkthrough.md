@@ -31,9 +31,9 @@ The first `port` names this element. The second selects a kind, which
 [chess.toml](../examples/chess.toml#L10-L16) maps to `elbow.transit`.
 The name printed on the box is `OpeningExplorer`.
 
-The [parser](../../dsl_diagram/language.py#L80-L86) keeps the endpoints,
+The [parser](../../dsl_diagram/_parser.py#L56-L64) keeps the endpoints,
 label, optional kind, `via` and source location together. The
-[resolver](../../dsl_diagram/language.py#L471-L509) looks up the names and
+[resolver](../../dsl_diagram/_resolution.py#L131-L169) looks up the names and
 numbers messages in source order. We use **e3** and **e4** for the resulting
 integer keys 3 and 4.
 
@@ -49,9 +49,9 @@ and the second reads `(position)`.
 
 ## Find the bend
 
-Start in [`_Layout.run`](../../dsl_diagram/layout.py#L177-L189).
-[`_topology`](../../dsl_diagram/layout.py#L229-L251) splits each route at
-`port` into two legs. [The first leg gets the label](../../dsl_diagram/layout.py#L338-L367).
+Start in [`_Layout.run`](../../dsl_diagram/layout.py#L176-L187).
+[`_topology`](../../dsl_diagram/layout.py#L228-L250) splits each route at
+`port` into two legs. [The first leg gets the label](../../dsl_diagram/layout.py#L331-L360).
 For e3 that leg runs right into the port, which reserves space for the
 label inside it. For e4 it runs up from the service, with the label on
 its left.
@@ -81,8 +81,11 @@ the request's horizontal line.
 | e4 | (114, 144) | (610, 547) → **(610, 322)** → (468, 322) |
 
 For e3, add 138 to 496 and 128 to 178. That gives the page bend at
-(634, 306). [`_passages` and `_routes`](../../dsl_diagram/layout.py#L757-L830)
-translate the provider's points, join them to the outside legs and remove
+(634, 306). Before that translation,
+[`checked.transit_passages`](../../dsl_diagram/_provider_calls.py#L76-L109)
+checks that e3 enters at (0, 128) and leaves at (138, 224).
+[`_passages` and `_routes`](../../dsl_diagram/layout.py#L750-L807)
+translate the accepted points, join them to the outside legs and remove
 redundant points along straight lines. Each message now has one continuous
 route. The [identity test](../../tests/test_examples.py#L184-L203) renames
 the elements and checks that the boxes and routes stay put.
@@ -99,7 +102,7 @@ Here are the two shapes inside it, before the label.
 ```
 
 Why does the line stop at 537? The last 10 px belong to the arrowhead.
-[`_edge`](../../dsl_diagram/svg.py#L271-L291) writes the shortened
+[`_edge`](../../dsl_diagram/svg.py#L262-L282) writes the shortened
 `shaft` as a polyline and the `head` as a polygon. Its first vertex is
 the tip at y = 547. The same split on e4 leaves the shaft ending at
 x = 478 and the tip at x = 468. Look for `stroke-dasharray="7 4"` on
@@ -127,7 +130,7 @@ Lowering the cap leaves the line breaks in the requested drawing fixed.
 | `1. Announces a` / `new position` / `change` | **105**, 84, 50 px | 105 × 60 px |
 
 The widest line sets the label width. Here e1 sets the gap between
-ExplorePosition and the Sessions frame. With [16 px of clearance](../../dsl_diagram/model.py#L671),
+ExplorePosition and the Sessions frame. With [16 px of clearance](../../dsl_diagram/_provider_api.py#L34),
 the gap shrinks from 122 to 121 px. The Sessions frame, the port and
 the Data frame all move one pixel left with their contents. The extra
 line pushes both bends down 20 px. You can check
@@ -144,7 +147,7 @@ height of 775 px here is a measurement.*
 
 ## Keep the original words
 
-At 691 px the [width check](../../dsl_diagram/_geometry.py#L356-L373)
+At 691 px the [width check](../../dsl_diagram/_geometry.py#L353-L369)
 reports a shortfall of 1 px. Follow the related location at
 `opening.diagram:19:20` to the limiting label. Keep its words and change just this
 diagram's target from [112](../examples/chess.toml#L8) to 105 px.
