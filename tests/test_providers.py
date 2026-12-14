@@ -1,14 +1,19 @@
 """Tests for metrics, providers and the elbow transit against the reference
-profiles in docs/examples. No font files are committed: profile faces are
-built from metrics.json; real-face tests run only when the files exist."""
+profiles in docs/examples. No reference font files are committed: profile
+faces are built from metrics.json. Font loading runs on the packaged Lato
+pair; reference-face checks run per family when reference_fonts finds them."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
+
+import reference_fonts
 
 from dsl_diagram import elbow, metrics, providers
 from dsl_diagram.model import (
@@ -45,7 +50,9 @@ from dsl_diagram.model import (
 )
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "docs" / "examples"
-FONT_DIR = Path(os.environ.get("DSL_DIAGRAM_FONTS") or EXAMPLES / "fonts")
+FONT_DIR = EXAMPLES / "fonts"  # placeholder paths; real faces come from reference_fonts
+LATO_REGULAR = reference_fonts.LATO / "Lato-Regular.ttf"
+LATO_BOLD = reference_fonts.LATO / "Lato-Bold.ttf"
 PROFILE = json.loads((EXAMPLES / "metrics.json").read_text(encoding="utf-8"))
 CODES = [*range(0x20, 0x7F), 0x2192]
 PALETTE = Palette("#ffffff", "#eeeeee", "#000000", "#333333")
@@ -226,15 +233,31 @@ class FontLoadingTests(unittest.TestCase):
         self.assertIn("regular.ttf", diags[0].message)
         self.assertEqual(caught.exception.exit_status, 2)
 
-    def test_real_faces_match_recorded_profile(self):
-        cfg = config()
-        if not (cfg.regular.exists() and cfg.bold.exists()):
-            self.skipTest("test faces are not provisioned")
+    def reference(self, family, regular, bold, cfg):
+        directory = reference_fonts.locate(family)
+        cfg = replace(cfg, regular=directory / f"{regular}.ttf", bold=directory / f"{bold}.ttf")
         fonts = metrics.load_fonts(cfg)
-        for face, name in ((fonts.regular, "arial"), (fonts.bold, "arialbd")):
+        for face, name in ((fonts.regular, regular), (fonts.bold, bold)):
             self.assertEqual(face.sha256, PROFILE[name]["sha256"])
+            self.assertEqual(face.units_per_em, PROFILE[name]["em"])
             self.assertEqual([face.glyphs[c].advance for c in CODES], PROFILE[name]["advances"])
+        return cfg, fonts
+
+    def test_real_faces_match_recorded_profile(self):
+        cfg, fonts = self.reference("Arial", "arial", "arialbd", config())
         self.assertEqual(metrics.measure_title(text("OpeningExplorer"), cfg, fonts).width, 130)
+        block = metrics.measure_label(message(1, "Announces position change"), cfg, fonts)
+        self.assertEqual((block.lines, block.width, block.height), (("1. Announces", "position change"), 106, 40))
+
+    def test_real_consolas_faces_match_recorded_profile(self):
+        cfg, fonts = self.reference("Consolas", "consola", "consolab", BUILD)
+        block = metrics.measure_label(message(1, 'emit "a<b"'), cfg, fonts)
+        self.assertEqual((block.lines, block.width), (('emit "a<b"',), 88))
+
+    def test_packaged_lato_pair_loads(self):
+        fonts = metrics.load_fonts(config(font="Lato", regular=LATO_REGULAR, bold=LATO_BOLD))
+        self.assertEqual((fonts.regular.family, fonts.regular.bold, fonts.bold.bold), ("Lato", False, True))
+        self.assertEqual(fonts.regular.sha256, hashlib.sha256(LATO_REGULAR.read_bytes()).hexdigest())
 
     def test_parse_is_cached_by_content_and_failures_are_not(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -243,27 +266,126 @@ class FontLoadingTests(unittest.TestCase):
             before = metrics._parse_face.cache_info().currsize
             for _ in range(2):
                 with self.assertRaises(metrics._FaceError):
-                    metrics.load_face(bad, family="Arial", bold=False)
+                    metrics.load_face(bad, family="Lato", bold=False)
             self.assertEqual(metrics._parse_face.cache_info().currsize, before)
-            cfg = config()
-            if not (cfg.regular.exists() and cfg.bold.exists()):
-                self.skipTest("test faces are not provisioned")
             face = Path(tmp) / "face.ttf"
-            face.write_bytes(cfg.regular.read_bytes())
-            first = metrics.load_face(face, family="Arial", bold=False)
-            self.assertIs(metrics.load_face(face, family="Arial", bold=False), first)
-            face.write_bytes(cfg.bold.read_bytes())  # replaced file is reparsed
-            self.assertTrue(metrics.load_face(face, family="Arial", bold=True).bold)
+            face.write_bytes(LATO_REGULAR.read_bytes())
+            first = metrics.load_face(face, family="Lato", bold=False)
+            self.assertIs(metrics.load_face(face, family="Lato", bold=False), first)
+            face.write_bytes(LATO_BOLD.read_bytes())  # replaced file is reparsed
+            self.assertTrue(metrics.load_face(face, family="Lato", bold=True).bold)
             with self.assertRaises(metrics._FaceError):
-                metrics.load_face(face, family="Arial", bold=False)
+                metrics.load_face(face, family="Lato", bold=False)
 
     def test_wrong_family_is_rejected(self):
-        cfg = config(font="Helvetica")
-        if not cfg.regular.exists():
-            self.skipTest("test faces are not provisioned")
+        cfg = config(font="Helvetica", regular=LATO_REGULAR, bold=LATO_BOLD)
         with self.assertRaises(DiagramError) as caught:
             metrics.load_fonts(cfg)
-        self.assertIn("family", caught.exception.diagnostics[0].message)
+        diags = caught.exception.diagnostics
+        self.assertEqual([d.code for d in diags], [Code.FONT, Code.FONT])
+        self.assertIn("family is 'Lato', expected 'Helvetica'", diags[0].message)
+        self.assertEqual(caught.exception.exit_status, 2)
+
+
+def write_faces(directory: Path, *names: str, content=None) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        (directory / f"{name}.ttf").write_bytes(content or name.encode())
+    return directory
+
+
+FAKE_RECORDS = {name: hashlib.sha256(name.encode()).hexdigest() for name in reference_fonts.RECORDS}
+ALL_FACES = ("arial", "arialbd", "consola", "consolab")
+
+
+class FontDiscoveryTests(unittest.TestCase):
+    """reference_fonts precedence and matching, with synthetic faces and records."""
+
+    def setUp(self):
+        handle = tempfile.TemporaryDirectory()
+        self.addCleanup(handle.cleanup)
+        self.root = Path(handle.name)
+        self.default = self.root / "examples"
+        self.windir = self.root / "windows"
+
+    def locate(self, *families, **environ):
+        return reference_fonts.locate(*families, environ=environ, records=FAKE_RECORDS, default=self.default)
+
+    def unavailable(self, *families, **environ):
+        with self.assertRaises(reference_fonts.Unavailable) as caught:
+            self.locate(*families, **environ)
+        self.assertIsInstance(caught.exception, unittest.SkipTest)
+        return str(caught.exception)
+
+    def test_recorded_faces_are_the_two_reference_families(self):
+        self.assertEqual(set(reference_fonts.RECORDS), set(ALL_FACES))
+        self.assertEqual(reference_fonts.FAMILIES, {"Arial": ALL_FACES[:2], "Consolas": ALL_FACES[2:]})
+
+    def test_default_directory_before_windows_fonts(self):
+        write_faces(self.default, *ALL_FACES)
+        write_faces(self.windir / "Fonts", *ALL_FACES)
+        self.assertEqual(self.locate("Arial", "Consolas", WINDIR=str(self.windir)), self.default.resolve())
+
+    def test_windows_fonts_when_default_is_partial(self):
+        write_faces(self.default, "arial", "consola", "consolab")
+        write_faces(self.windir / "Fonts", "arial", "arialbd")
+        self.assertEqual(self.locate("Arial", WINDIR=str(self.windir)), (self.windir / "Fonts").resolve())
+        self.assertEqual(self.locate("Consolas", WINDIR=str(self.windir)), self.default.resolve())
+
+    def test_faces_are_not_mixed_across_directories(self):
+        write_faces(self.default, "arial")
+        write_faces(self.windir / "Fonts", "arialbd")
+        reason = self.unavailable("Arial", WINDIR=str(self.windir))
+        self.assertIn(f"docs/examples/fonts ({self.default}): arialbd.ttf is missing", reason)
+        self.assertIn(f"Windows Fonts ({self.windir / 'Fonts'}): arial.ttf is missing", reason)
+        self.assertIn("Set DSL_DIAGRAM_FONTS", reason)
+
+    def test_explicit_directory_is_authoritative(self):
+        write_faces(self.default, *ALL_FACES)
+        write_faces(self.windir / "Fonts", *ALL_FACES)
+        empty = self.root / "empty"
+        empty.mkdir()
+        environ = {"WINDIR": str(self.windir), reference_fonts.ENV: str(empty)}
+        for family in ("Arial", "Consolas"):
+            with self.subTest(family=family):
+                reason = self.unavailable(family, **environ)
+                self.assertIn(f"DSL_DIAGRAM_FONTS ({empty}):", reason)
+                self.assertNotIn("Windows Fonts", reason)
+                self.assertNotIn("docs/examples/fonts", reason)
+        chosen = write_faces(self.root / "chosen", *ALL_FACES)
+        environ[reference_fonts.ENV] = str(chosen)
+        self.assertEqual(self.locate("Arial", "Consolas", **environ), chosen.resolve())
+
+    def test_empty_variable_means_unset(self):
+        write_faces(self.default, "arial", "arialbd")
+        self.assertEqual(self.locate("Arial", **{reference_fonts.ENV: ""}), self.default.resolve())
+
+    def test_without_windir_only_the_default_is_tried(self):
+        reason = self.unavailable("Consolas")
+        self.assertNotIn("Windows Fonts", reason)
+        self.assertIn("consola.ttf is missing, consolab.ttf is missing", reason)
+
+    def test_mismatched_face_is_reported(self):
+        write_faces(self.default, "arial", "arialbd")
+        (self.default / "arialbd.ttf").write_bytes(b"other build")
+        reason = self.unavailable("Arial")
+        self.assertIn("arialbd.ttf differs from the recorded sha256", reason)
+        self.assertNotIn("arial.ttf", reason.split(":", 1)[1].split(".", 1)[0])
+
+    def test_missing_family_affects_only_its_cases(self):
+        write_faces(self.default, "consola", "consolab")
+        self.assertEqual(self.locate("Consolas"), self.default.resolve())
+        self.assertIn("Arial reference faces not found", self.unavailable("Arial"))
+        self.assertIn("Arial and Consolas", self.unavailable("Arial", "Consolas"))
+
+    def test_replaced_face_is_rehashed(self):
+        write_faces(self.default, "arial", "arialbd")
+        self.assertEqual(self.locate("Arial"), self.default.resolve())
+        face = self.default / "arial.ttf"
+        stat = face.stat()
+        face.write_bytes(b"ARIAL")  # same size, timestamp restored below
+        os.utime(face, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.assertIn("arial.ttf differs", self.unavailable("Arial"))
 
 
 # ---------------------------------------------------------------------------

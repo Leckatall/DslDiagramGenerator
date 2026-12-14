@@ -1,8 +1,5 @@
 """Integration checks for generated diagrams with the reference font profile."""
 
-import hashlib
-import json
-import os
 import subprocess
 import sys
 import unittest
@@ -11,6 +8,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
+
+import reference_fonts
 
 from dsl_diagram import DiagramError, _advice, render
 from dsl_diagram.elbow import ElbowTransit
@@ -33,29 +32,41 @@ def separate(a, b):
             a.bottom < b.top or b.bottom < a.top)
 
 
+CONFIGS = (("Arial", "chess.toml"), ("Consolas", "build.toml"))
+
+
 class ExampleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        metrics = json.loads((EXAMPLES / "metrics.json").read_text(encoding="utf-8"))
-        default = EXAMPLES / "fonts"
-        if not default.exists() and "WINDIR" in os.environ:
-            default = Path(os.environ["WINDIR"]) / "Fonts"
-        fonts = Path(os.environ.get("DSL_DIAGRAM_FONTS", default)).resolve()
-        for name, record in metrics.items():
-            path = fonts / f"{name}.ttf"
-            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != record["sha256"]:
-                raise unittest.SkipTest(f"Set DSL_DIAGRAM_FONTS to the reference fonts (missing or different {name})")
         tmp = TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         cls.directory = Path(tmp.name)
-        for name in ("build.toml", "chess.toml"):
+        cls.unavailable = {}
+        for family, name in CONFIGS:
+            try:
+                fonts = reference_fonts.locate(family)
+            except reference_fonts.Unavailable as exc:
+                cls.unavailable[family] = str(exc)
+                continue
             config = (EXAMPLES / name).read_text(encoding="utf-8")
             (cls.directory / name).write_text(
                 config.replace("fonts/", fonts.as_posix() + "/"), encoding="utf-8"
             )
+        lato = reference_fonts.LATO.as_posix()
+        (cls.directory / "lato.toml").write_text(
+            (EXAMPLES / "chess.toml").read_text(encoding="utf-8")
+            .replace('"Arial"', '"Lato"').replace("fonts/arial.ttf", f"{lato}/Lato-Regular.ttf")
+            .replace("fonts/arialbd.ttf", f"{lato}/Lato-Bold.ttf"), encoding="utf-8"
+        )
+
+    def require(self, family):
+        """Skip unless the family's reference faces were found; call before direct config use."""
+        if family in self.unavailable:
+            self.skipTest(self.unavailable[family])
 
     def draw(self, name, *, text=None, **options):
         build = name == "build"
+        self.require("Consolas" if build else "Arial")
         return render(
             text if text is not None else source(name), source=f"{name}.diagram",
             config=self.directory / ("build.toml" if build else "chess.toml"),
@@ -102,20 +113,37 @@ class ExampleTests(unittest.TestCase):
                     self.assertTrue(separate(part, other), (part, other))
             routes.extend(route)
 
+    def check_example(self, result, count):
+        scene = result.geometry
+        self.assertEqual([e.key for e in scene.edges], list(range(1, count + 1)))
+        self.check_routes(scene)
+        svg = ET.fromstring(result.svg)
+        self.assertEqual(svg.find("{*}title").text, "Check < & >")
+        self.assertEqual(len(svg.findall(".//{*}polygon")), count)
+        return svg
+
+    def test_build_example(self):
+        text = "".join(self.check_example(self.draw("build"), 1).itertext())
+        self.assertIn("CLI & SDK", text)
+        self.assertIn('emit "a<b"', text)
+
     def test_examples(self):
-        for name, count in [("build", 1), ("flat", 2), ("pair", 2), ("board-move", 6),
-                            ("shared", 7), ("opening", 7)]:
+        self.require("Arial")
+        for name, count in [("flat", 2), ("pair", 2), ("board-move", 6), ("shared", 7), ("opening", 7)]:
             with self.subTest(name=name):
-                result = self.draw(name)
-                scene = result.geometry
-                self.assertEqual([e.key for e in scene.edges], list(range(1, count + 1)))
-                self.check_routes(scene)
-                svg = ET.fromstring(result.svg)
-                self.assertEqual(svg.find("{*}title").text, "Check < & >")
-                self.assertEqual(len(svg.findall(".//{*}polygon")), count)
-                if name == "build":
-                    self.assertIn("CLI & SDK", "".join(svg.itertext()))
-                    self.assertIn('emit "a<b"', "".join(svg.itertext()))
+                self.check_example(self.draw(name), count)
+
+    def test_portable_examples_with_packaged_lato(self):
+        """Render and route checks that need no reference fonts."""
+        for name, count in [("flat", 2), ("pair", 2), ("board-move", 6), ("shared", 7), ("opening", 7)]:
+            with self.subTest(name=name):
+                options = {"source": f"{name}.diagram", "config": self.directory / "lato.toml",
+                           "providers": ["elbow"], "instance": name, "alt": "Check < & >",
+                           "numbered": name in ("opening", "board-move")}
+                result = render(source(name), **options)
+                self.check_example(result, count)
+                self.assertIn('font-family:"Lato"', result.svg)
+                self.assertEqual(render(source(name), **options).svg, result.svg)
 
     def test_opening_width_and_reflow(self):
         with patch.object(_advice, "search", side_effect=AssertionError("advice on success")):
@@ -195,6 +223,7 @@ class ExampleTests(unittest.TestCase):
                     self.assertIs(caught.exception.__cause__, problem)
 
     def test_cli_matches_library_and_preserves_output(self):
+        self.require("Arial")
         output = self.directory / "result.svg"
         args = [
             sys.executable, "-m", "dsl_diagram.cli", "-", "--config", str(self.directory / "chess.toml"),
