@@ -34,7 +34,7 @@ and a different vocabulary.
 
 A bend inside a port joins two journeys. The first ends at the port
 and the second starts there. Each can have a different set of frame
-boundaries to cross. [Route construction](../../dsl_diagram/layout.py)
+boundaries to cross. [Route construction](../../dsl_diagram/_routing.py)
 retains those endpoints even when consecutive straight runs merge for
 display. [Geometry checks](../../dsl_diagram/_geometry.py) use the legs
 for border crossings and the complete arrow for clearance.

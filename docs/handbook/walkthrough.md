@@ -49,9 +49,10 @@ and the second reads `(position)`.
 
 ## Find the bend
 
-Start in [`_Layout.run`](../../dsl_diagram/layout.py#L176-L187).
-[`_topology`](../../dsl_diagram/layout.py#L228-L250) splits each route at
-`port` into two legs. [The first leg gets the label](../../dsl_diagram/layout.py#L331-L360).
+Start in [`_Layout.run`](../../dsl_diagram/layout.py).
+[`plan_topology`](../../dsl_diagram/_topology.py) splits each route at
+`port` into two legs and marks the first as owning the label.
+[`plan_labels`](../../dsl_diagram/_measurement.py) decides where it goes.
 For e3 that leg runs right into the port, which reserves space for the
 label inside it. For e4 it runs up from the service, with the label on
 its left.
@@ -84,7 +85,7 @@ For e3, add 138 to 496 and 128 to 178. That gives the page bend at
 (634, 306). Before that translation,
 [`checked.transit_passages`](../../dsl_diagram/_provider_calls.py#L76-L109)
 checks that e3 enters at (0, 128) and leaves at (138, 224).
-[`_passages` and `_routes`](../../dsl_diagram/layout.py#L750-L807)
+[`_Router._passages` and `_Router.routes`](../../dsl_diagram/_routing.py)
 translate the accepted points, join them to the outside legs and remove
 redundant points along straight lines. Each message now has one continuous
 route. The [identity test](../../tests/test_examples.py#L184-L203) renames

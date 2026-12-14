@@ -6,6 +6,12 @@ Follow the endpoints to their last common frame. The direction of that
 frame tells you whether to look for a horizontal track or a vertical
 lane. A vertical jump over another row may need a bypass.
 
+In [`_Layout.run`](../../dsl_diagram/layout.py), follow the same
+`PlannedLeg` from the label plan to its coordinates. For a horizontal
+track, look up `vertical.track_y[leg]`. For a vertical lane, look up
+`lanes.lane_x[leg]`. Each attempt builds fresh records. Treat their
+dictionaries as read-only once the stage returns.
+
 The chess examples use the [reference fonts](../examples/metrics.json) and
 [chess configuration](../examples/chess.toml). As in [the example
 tests](../../tests/test_examples.py#L67-L75), Shared and Pair have
@@ -56,7 +62,7 @@ The [composition tests](../../tests/test_composition.py) cover both
 versions. If the left route works but exceeds the cap by a pixel,
 the [narrow case](../../tests/test_composition.py#L66-L70) gives `WIDTH`.
 
-When either side is blocked, [layout](../../dsl_diagram/layout.py#L68-L95)
+When either side is blocked, [`_layout_once`](../../dsl_diagram/layout.py)
 takes the first implicated message whose group has yet to flip. It
 swaps sides for that entire group and lays out the diagram afresh.
 An isolated bypass counts as one group. Each group can flip once per
@@ -117,7 +123,7 @@ the same gap in opposite directions. The digits in `"2: request"` and
 
 ### Find the neighbours
 
-[`_classify`](../../dsl_diagram/layout.py#L252-L274) follows the two
+[`classify_leg`](../../dsl_diagram/_topology.py) follows the two
 paths down the tree to their last common frame. A is at `(0, 0)` and
 B at `(0, 1, 0)`. In Exchange, key `(0,)`, their paths first diverge
 at children 0 and 1. These are adjacent in an `across` frame, so both
@@ -127,7 +133,7 @@ invisible root the comparison uses row numbers.
 A horizontal leg must span exactly one slot boundary. Its endpoint
 must be a direct leaf or a member of a down frame containing only
 leaves. A deeper endpoint can fail during
-[the vertical sweep](../../dsl_diagram/layout.py#L516-L538).
+[the vertical sweep](../../dsl_diagram/_vertical.py).
 
 ### Reserve width from the inside out
 
@@ -142,7 +148,7 @@ left padding    A    gap    Receiver    right padding
 ```
 
 A ends at x = 112. Receiver begins at 195. Its padding puts B at 211,
-where e1 ends. In general [`_width`](../../dsl_diagram/layout.py#L369-L398)
+where e1 ends. In general [`_Placer.size`](../../dsl_diagram/_horizontal.py)
 adds widths and gaps across. Down a stack it combines the left and
 right reaches, including labels and channels. Both calculations respect
 the container's padding and minimum width.
@@ -150,7 +156,7 @@ the container's padding and minimum width.
 ### Place the horizontal lines
 
 A **track** is the y coordinate of a horizontal leg. The
-[sweep](../../dsl_diagram/layout.py#L539-L601) visits legs by the later
+[sweep](../../dsl_diagram/_vertical.py) visits legs by the later
 stack member they need, breaking ties by message key. A aligns with
 its sole stacked neighbour B. Both start at y = 82.
 
@@ -168,16 +174,18 @@ their partners' lower edges.
 
 ## How Opening Explorer combines the rules
 
-[`_rows`](../../dsl_diagram/layout.py#L191-L224) starts a new row for
+[`plan_rows`](../../dsl_diagram/_topology.py) starts a new row for
 an unanchored item. Anchoring to the last row opens the next one.
 Anchoring to the penultimate row joins the current one. Reaching further
 back fails. In [Opening Explorer](../examples/opening.diagram#L1-L17),
 App occupies row 0. Presentation opens row 1 under `explore`. Data joins
-row 1 under `port`. [Horizontal placement](../../dsl_diagram/layout.py#L461-L485)
+row 1 under `port`. [Horizontal placement](../../dsl_diagram/_horizontal.py)
 aligns the named leaves' centres and rejects overlap or reversed order.
 
-A **lane** is the x coordinate of a vertical leg. For an ordinary pair,
-[`_lanes`](../../dsl_diagram/layout.py#L615-L665) takes the overlap of
+A **lane** is the x coordinate of a vertical leg. When sizing a down
+frame, layout tries lanes around x = 0 to reserve space for labels and
+bypass channels. After vertical placement, [`place_lanes`](../../dsl_diagram/_horizontal.py)
+computes the final positions. For an ordinary pair it takes the overlap of
 the boxes' horizontal spans, trims 16 px from each end and centres one
 or two lanes there. It can shift them right to clear a frame title.
 A transit fixes its lane through a slot. The lane must still reach the

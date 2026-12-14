@@ -40,7 +40,7 @@ which operations run.
 | Transit | `measure`, `slots`, `route` when used, `paint` |
 | Message | Read `dash` |
 
-[`measure`](../../dsl_diagram/layout.py#L288-L311) receives a measured
+In [`measure_items`](../../dsl_diagram/_measurement.py), `measure` receives a measured
 title, spacing and the messages meeting the element. Each such *incident*
 records the edge key, entry or exit sides as applicable, and measured
 label. The provider returns minimum sizes and can reserve padding,
@@ -219,7 +219,7 @@ Check these values before returning them.
 
 If a passage is blocked, return a `RouteConflict` with a nonempty tuple
 of edge IDs through this transit, a reason and nonnegative extra space
-requirements. [Layout](../../dsl_diagram/layout.py#L776-L786) reports
+requirements. [`_Router._passages`](../../dsl_diagram/_routing.py) reports
 a valid conflict as `ROUTE` and includes the requested space in the
 diagnostic. The box stays the same size. An empty edge list or an edge
 that misses the transit gives `PLUGIN`.

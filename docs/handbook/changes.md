@@ -96,7 +96,7 @@ the tokenizer needs new punctuation. Test a change to the
 declaration and a TOML alias. Carry the span through
 [resolution](../../dsl_diagram/_resolution.py#L42-L188) and the
 [model](../../dsl_diagram/_diagram.py#L43-L112). If the new statement
-affects positioning, review [bypass eligibility](../../dsl_diagram/layout.py#L276-L284).
+affects positioning, review [`_bypassable`](../../dsl_diagram/_topology.py).
 
 For a project setting, check the [closed schema](../../dsl_diagram/_project_toml.py#L28-L33),
 the [loader](../../dsl_diagram/_project_toml.py#L121-L192) and the
@@ -112,7 +112,7 @@ Exercise both example projects and the [configuration tests](../../tests/test_la
 2. Check the geometry independently. The [frame tests](../../tests/test_frame_safety.py)
    use the placed rectangles. Repeat a [vertical flow](../../tests/test_composition.py)
    at the root and inside one and two frames.
-3. Keep each leg's endpoints in [`_routes`](../../dsl_diagram/layout.py#L789-L807).
+3. Keep each leg's endpoints in [`_Router.routes`](../../dsl_diagram/_routing.py).
    A transit can change ancestry at the bend. Check crossings in
    [`_check_frames`](../../dsl_diagram/_geometry.py#L243-L274) and label
    projection on the first segment. Check the [shaft and head](../../dsl_diagram/_geometry.py#L88-L99)
@@ -120,7 +120,8 @@ Exercise both example projects and the [configuration tests](../../tests/test_la
 
 For a **width change**, calculate the expected edges before rendering.
 Test the exact cap and its neighbours. Trace the limiting titles, labels,
-channels and anchors through [`_limits`](../../dsl_diagram/layout.py#L824).
+channels and anchors through [`width_limits`](../../dsl_diagram/_horizontal.py).
+[`bounds`](../../dsl_diagram/_causes.py) keeps the causes tied at each end.
 Rerender with any suggested setting and compare dimensions. Keep a case
 where no trial fits and a success that never calls the advice search.
 
@@ -135,7 +136,8 @@ python -m unittest discover -s tests -p test_layout.py -v
 | Change | Focused tests |
 | --- | --- |
 | Shared records, syntax, resolution, TOML and spans | [Model](../../tests/test_model.py) and [language](../../tests/test_language.py) |
-| Gaps, nested routes, slots and anchors | [Stack](../../tests/test_stack.py), [composition](../../tests/test_composition.py) and [layout](../../tests/test_layout.py) |
+| Rows, leg classification and bypass groups | [Topology](../../tests/test_topology.py) and [stack](../../tests/test_stack.py) |
+| Gaps, nested routes, slots and anchors | [Composition](../../tests/test_composition.py) and [layout](../../tests/test_layout.py) |
 | Width and wrap suggestions | [Fitting](../../tests/test_fitting.py) and [advice](../../tests/test_advice.py) |
 | Packaged starter and copy command | [Starter](../../tests/test_starter.py) |
 | Font metrics, registration or provider results | [Providers](../../tests/test_providers.py), [checked calls](../../tests/test_provider_calls.py) and [malformed results](../../tests/test_provider_validation.py) |

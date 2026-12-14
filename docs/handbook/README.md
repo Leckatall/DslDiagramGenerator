@@ -43,9 +43,15 @@ flowchart TD
     T["Diagram text"] --> A
     A -->|Document| R["Resolve names and kinds"]
     C -. "project and providers" .-> R
-    R -->|ResolvedDiagram| D["_Layout.run"]
-    C -. "fonts, project and providers" .-> D
-    D --> G["Draft.scene validates routes and checks width"]
+    R -->|ResolvedDiagram| D["Plan rows, legs and bypass sides"]
+    D --> B["Measure items and plan labels"]
+    C -. "fonts, project and providers" .-> B
+    B --> X["Size boxes and place them horizontally"]
+    B --> Y["Place rows and horizontal tracks"]
+    X --> L["Set final lanes and bypass channels"]
+    L --> J["Join legs and transit passages"]
+    Y --> J
+    J --> G["Draft.scene validates routes and checks width"]
     G --> M["Scene"]
     G -->|WIDTH| W["Check alternative wraps for advice"]
     M --> V["render_svg"]
@@ -61,12 +67,15 @@ and looks up kinds in the project's vocabulary. For example,
 `notification` to `dashed`. The author can use a word that describes the
 interaction while the renderer knows how to draw it.
 
-**Layout classifies each leg.** [`_Layout.run`](../../dsl_diagram/layout.py)
-groups items into rows and splits messages at transits. The common frame
-and the positions of the endpoints determine which legs use a gap and
-which can [bypass a stack](layout.md#when-a-bypass-fits).
-[`_stack`](../../dsl_diagram/_stack.py) assigns opposite sides to interleaving
-bypasses, then orders lanes and attachments on each side.
+**Layout plans each leg before placing it.** Follow one attempt through
+[`_Layout.run`](../../dsl_diagram/layout.py). The [topology](../../dsl_diagram/_topology.py)
+splits messages at transits and assigns each leg a track, lane or
+[bypass](layout.md#when-a-bypass-fits). [Measurement](../../dsl_diagram/_measurement.py)
+uses the chosen sides to ask providers for space.
+[`place_horizontally`](../../dsl_diagram/_horizontal.py) and
+[`place_vertically`](../../dsl_diagram/_vertical.py) read the same
+measurements and label plan. [Routing](../../dsl_diagram/_routing.py)
+combines the resulting coordinates into rectangles, arrows and label boxes.
 
 **Geometry is checked before output.** [`Draft.scene`](../../dsl_diagram/_geometry.py)
 checks the routes, measures the drawing and applies the cap. On `WIDTH`,

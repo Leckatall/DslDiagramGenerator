@@ -139,11 +139,13 @@ belong to an earlier root item and the child's item must still be
 unanchored. The resolver uses the failed rule to cite the relevant
 declaration or the first placement.
 
-Layout checks the same three conditions for callers that construct a
-`ResolvedDiagram` directly. [Row construction](layout.md#how-opening-explorer-combines-the-rules)
+For callers that construct a `ResolvedDiagram` directly,
+[`plan_rows`](../../dsl_diagram/_topology.py) checks for a second anchor
+before checking the first leaf and declaration order.
+[Row construction](layout.md#how-opening-explorer-combines-the-rules)
 also checks whether the row is still available. Even then, two placements
 can ask for the same centre. Try [anchoring both frames under `explore`](output.md#read-a-diagnostic).
-Both pass resolution. [Horizontal placement](../../dsl_diagram/layout.py#L461-L485)
+Both pass resolution. [Horizontal placement](../../dsl_diagram/_horizontal.py)
 reports `PLACEMENT` when the frames would overlap.
 
 At this point the model can tell you who talks to whom and what belongs
