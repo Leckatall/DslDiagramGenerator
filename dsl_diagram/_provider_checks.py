@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from enum import Enum
 from typing import NoReturn
 
+from ._xml import xml_char_ok
 from .model import (
     Anchor,
     Code,
@@ -39,7 +40,6 @@ from .model import (
     Span,
     Stage,
 )
-from .svg import _xml_char_ok
 
 
 def plugin_error(
@@ -312,7 +312,7 @@ def _paint_fields(command: Command) -> str | None:
             return f"{kind} stroke must be a Paint token"
     else:
         text = command.text
-        if not isinstance(text, str) or not text or not all(_xml_char_ok(c) for c in text):
+        if not isinstance(text, str) or not text or not all(xml_char_ok(c) for c in text):
             return f"{kind} text must be a nonempty string of XML characters"
         if not (_is_int(command.x) and _is_int(command.y) and _is_int(command.width, 0)
                 and _is_int(command.size_px, 1)):

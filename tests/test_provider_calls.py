@@ -3,14 +3,18 @@ built-ins, discovery and validation behind an unchanged public module."""
 
 from __future__ import annotations
 
+import subprocess
+import sys
 import unittest
 from dataclasses import replace
+from pathlib import Path
 from unittest import mock
 
 from dsl_diagram import (
     _provider_builtins,
     _provider_checks,
     _provider_discovery,
+    _xml,
     elbow,
     providers,
 )
@@ -127,6 +131,22 @@ class PublicModuleTests(unittest.TestCase):
         with mock.patch.object(providers, "builtin_providers", lambda: fake):
             registry = providers.load_registry([], config, entry_points=list)
         self.assertEqual(dict(registry), fake)
+
+
+class DependencyTests(unittest.TestCase):
+    def test_provider_modules_do_not_load_the_serialiser(self):
+        code = ("import sys, dsl_diagram.providers, dsl_diagram._provider_calls; "
+                "print('dsl_diagram.svg' in sys.modules)")
+        root = Path(__file__).resolve().parents[1]
+        out = subprocess.run([sys.executable, "-B", "-c", code], cwd=root, capture_output=True, text=True,
+                             check=True)
+        self.assertEqual(out.stdout.strip(), "False")
+
+    def test_xml_char_boundaries(self):
+        allowed = [0x9, 0xA, 0xD, 0x20, 0xD7FF, 0xE000, 0xFFFD, 0x10000, 0x10FFFF]
+        refused = [0x0, 0x8, 0xB, 0xC, 0x1F, 0xD800, 0xDFFF, 0xFFFE, 0xFFFF]
+        self.assertEqual([c for c in allowed if not _xml.xml_char_ok(chr(c))], [])
+        self.assertEqual([c for c in refused if _xml.xml_char_ok(chr(c))], [])
 
 
 class DiscoveryTests(unittest.TestCase):
