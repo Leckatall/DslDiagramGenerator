@@ -335,7 +335,13 @@ class DiagramDirective(SphinxDirective):
         if name not in self.options:
             return None
         raw = (self.options[name] or "").strip()
-        if not raw.isascii() or not raw.isdigit() or int(raw) <= 0:
+        value = None
+        if raw.isascii() and raw.isdigit():
+            try:
+                value = int(raw)
+            except ValueError:  # beyond the interpreter's integer digit limit
+                value = None
+        if value is None or value <= 0:
             self._fail(
                 Code.OPTIONS,
                 f":{name}: must be a positive integer, not {raw!r}.",
@@ -343,7 +349,7 @@ class DiagramDirective(SphinxDirective):
                 f":{name}:",
                 fix,
             )
-        return int(raw)
+        return value
 
     def _config_path(self, source_path: str | None) -> Path:
         explicit = self.config.diagram_config
