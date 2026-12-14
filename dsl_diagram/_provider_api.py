@@ -14,8 +14,9 @@ from ._readonly import freeze_mapping_fields
 from ._scene import Command, Insets, Point, Rect, Side
 from ._text_metrics import TextBlock
 
-
 API_VERSION = 1
+
+_NO_PADDING = Insets()  # frozen, so one shared default is safe
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,7 @@ class ExternalLabel:
 class Measure:
     min_width: int
     min_height: int
-    padding: Insets = Insets()
+    padding: Insets = _NO_PADDING
     protected: tuple[Rect, ...] = ()
     corridors: tuple[Corridor, ...] = ()
     external_labels: tuple[ExternalLabel, ...] = ()

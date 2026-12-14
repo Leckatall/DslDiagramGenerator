@@ -14,7 +14,16 @@ from pathlib import Path
 
 from ._diagnostics import line_span
 from ._lexical import is_identifier
-from .model import Code, Diagnostic, DiagramError, Palette, ProjectConfig, Related, Span, Stage
+from .model import (
+    Code,
+    Diagnostic,
+    DiagramError,
+    Palette,
+    ProjectConfig,
+    Related,
+    Span,
+    Stage,
+)
 
 _INT_KEYS = ("width", "title_px", "label_px", "wrap_px")
 _STR_KEYS = ("font", "regular", "bold")

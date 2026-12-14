@@ -25,7 +25,7 @@ class Facade(unittest.TestCase):
         for name in PRIVATE + ("model", "language"):
             with self.subTest(name):
                 done = subprocess.run([sys.executable, "-B", "-c", f"import dsl_diagram.{name}"],
-                                      cwd=ROOT, capture_output=True, text=True)
+                                      cwd=ROOT, capture_output=True, text=True, check=False)
                 self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_model_imports_no_stage_logic(self):

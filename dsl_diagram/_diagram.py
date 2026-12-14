@@ -9,7 +9,6 @@ from typing import TypeAlias
 
 from ._diagnostics import Span
 
-
 FrameKey: TypeAlias = tuple[int, ...]
 EdgeKey: TypeAlias = int
 
