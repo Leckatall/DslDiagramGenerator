@@ -3,9 +3,12 @@
 
 One pipeline lays out every diagram in five passes: rows and leg topology,
 provider measurement, widths and x, the y sweep, then lanes and routes.
-Legs are classified by their containing arrangement before measurement:
-``h`` between adjacent across slots, ``v`` between adjacent rows and ``b``
+``_topology`` plans the rows and legs first, as read-only facts: legs are
+classified by their containing arrangement before measurement, ``h``
+between adjacent across slots, ``v`` between adjacent rows and ``b``
 bypassing rows between nonadjacent siblings of one ``down`` arrangement.
+Each ``_Leg`` here views one planned leg and adds only its coordinate and
+label ownership.
 A down frame's width is measured from the inside out about its alignment
 axis, so its lane labels and bypass channels reserve space before padding
 and ancestor placement. Coordinates are computed unshifted;
@@ -15,11 +18,12 @@ and ancestor placement. Coordinates are computed unshifted;
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from . import _stack, metrics
 from ._advice import advise
 from ._geometry import Blocked, Draft, Route, Run, merge
+from ._topology import PlannedLeg, Topology, plan_topology
 from .model import (
     Code,
     Diagnostic,
@@ -30,7 +34,6 @@ from .model import (
     Incident,
     Measure,
     MeasureRequest,
-    Message,
     PassageCandidate,
     Point,
     Rect,
@@ -85,8 +88,9 @@ def _layout_once(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
             return attempt.run()
         except Blocked as err:
             first = first or err
-            group = next((attempt.group[k] for k in sorted(err.edges)
-                          if k in attempt.group and attempt.group[k] not in flipped), None)
+            groups = attempt.topology.groups
+            group = next((groups[k] for k in sorted(err.edges)
+                          if k in groups and groups[k] not in flipped), None)
             if group is None:
                 raise first from None
             flipped |= {group}
@@ -102,12 +106,6 @@ def _fail(code: Code, message: str, span: Span | None, related=(), fix: str = ""
 
 def _key(item: Element | Frame):
     return item.id if isinstance(item, Element) else item.key
-
-
-def _first_leaf(item: Element | Frame) -> Element:
-    while isinstance(item, Frame):
-        item = item.children[0]
-    return item
 
 
 def _union(*groups) -> tuple[Related, ...]:
@@ -127,31 +125,36 @@ def _cite(text, why: str) -> tuple[Related, ...]:
     return (Related(text.span, why),)
 
 
-@dataclass
 class _Leg:
-    msg: Message
-    src: str
-    dst: str
-    first: bool
-    kind: str = ""  # "h" adjacent slots, "v" adjacent rows, "b" bypass in a down arrangement
-    frame: tuple = ()
-    gap: int = 0  # index of the upper or left slot of the crossed gap
-    src_side: Side | None = None
-    dst_side: Side | None = None
-    pos: int = 0  # track y for "h", lane x for "v" and "b"
-    label: str = ""  # "gap", "pocket", "left", "right", "lead" or "" when not owned
-    span: tuple[int, int] = (0, 0)  # source and target row indices of a bypass
-    depth: int = 0  # bypass lane index outward from the stack
+    """One planned leg and the coordinates layout gives it. The topology
+    facts are read-only views of ``plan``; only ``pos`` and ``label``
+    change."""
+
+    __slots__ = ("plan", "pos", "label")
+
+    def __init__(self, plan: PlannedLeg):
+        self.plan = plan
+        self.pos = 0  # track y for "h", lane x for "v" and "b"
+        self.label = ""  # "gap", "pocket", "left", "right", "lead" or "" when not owned
+
+    msg = property(lambda self: self.plan.msg)
+    src = property(lambda self: self.plan.src)
+    dst = property(lambda self: self.plan.dst)
+    first = property(lambda self: self.plan.first)
+    kind = property(lambda self: self.plan.kind)
+    frame = property(lambda self: self.plan.frame)
+    gap = property(lambda self: self.plan.gap)
+    src_side = property(lambda self: self.plan.src_side)
+    dst_side = property(lambda self: self.plan.dst_side)
+    span = property(lambda self: self.plan.span)
+    depth = property(lambda self: self.plan.depth)
 
 
 class _Layout:
     def __init__(self, diagram: ResolvedDiagram, config, fonts, providers, flipped=frozenset()):
         self.d, self.config, self.fonts, self.reg = diagram, config, fonts, providers
         self.flipped = flipped  # bypass groups, by earliest ordinal, on their non-preferred sides
-        self.group: dict[int, int] = {}  # bypass ordinal -> earliest ordinal of its interleaving group
         self.el = {e.id: e for e in diagram.elements}
-        self.path: dict[str, tuple[int, ...]] = {}
-        self._paths(diagram.root)
         self.X: dict = {}
         self.Y: dict = {}
         self.W: dict = {}
@@ -165,18 +168,11 @@ class _Layout:
         self.gap_top: dict = {}
         self.offset: dict[tuple[int, str], int] = {}  # (edge, element) -> bypass attachment
 
-    def _paths(self, frame: Frame) -> None:
-        for i, child in enumerate(frame.children):
-            if isinstance(child, Element):
-                self.path[child.id] = frame.key + (i,)
-            else:
-                self._paths(child)
-
     # -- pipeline ---------------------------------------------------------
 
     def run(self) -> Scene:
-        self._rows()
-        self._topology()
+        self.topology: Topology = plan_topology(self.d, self.flipped)
+        self.legs = [_Leg(plan) for plan in self.topology.legs]
         self._measure()
         self._attachments()
         self._ownership()
@@ -186,103 +182,6 @@ class _Layout:
         self._place_rows_y()
         self._lanes()
         return self._draft(self._routes()).scene(self.config, self.reg, self._limits)
-
-    # -- rows (C.2, C.3) --------------------------------------------------
-
-    def _rows(self) -> None:
-        children = self.d.root.children
-        self.anchor: dict[int, tuple] = {}  # item -> (placement, anchor id)
-        for p in self.d.placements:
-            if p.child not in self.path or p.anchor not in self.path:
-                _fail(Code.PLACEMENT, "placement must name leaves", p.span)
-            item = self.path[p.child][0]
-            if item in self.anchor:
-                prev = self.anchor[item][0]
-                _fail(Code.PLACEMENT, f"{p.child!r} already has an anchor", p.span,
-                      [Related(prev.span, "first anchor")], "Keep one anchor per root item.")
-            if _first_leaf(children[item]).id != p.child:
-                _fail(Code.PLACEMENT, f"{p.child!r} is not the first leaf of its root item", p.child_span)
-            if self.path[p.anchor][0] >= item:
-                _fail(Code.PLACEMENT, f"anchor {p.anchor!r} must be in an earlier root item", p.span,
-                      [Related(self.el[p.anchor].span, "anchor declaration")],
-                      "Anchor to an element declared in an earlier root item.")
-            self.anchor[item] = (p, p.anchor)
-        self.rows: list[list[int]] = []
-        self.row_of: dict[int, int] = {}
-        for i in range(len(children)):
-            if i not in self.anchor:
-                self.rows.append([i])
-            else:
-                p, anchor = self.anchor[i]
-                ar = self.row_of[self.path[anchor][0]]
-                if ar == len(self.rows) - 1:
-                    self.rows.append([i])
-                elif ar == len(self.rows) - 2:
-                    self.rows[-1].append(i)
-                else:
-                    _fail(Code.PLACEMENT, f"{p.child!r} cannot return to the row after {p.anchor!r}",
-                          p.span, fix="Reorder the root items or the anchor.")
-            self.row_of[i] = len(self.rows) - 1
-
-    # -- topology (E) -----------------------------------------------------
-
-    def _topology(self) -> None:
-        self.legs: list[_Leg] = []
-        for m in self.d.messages:
-            stops = [m.source] + ([m.via] if m.via else []) + [m.target]
-            for n, (a, b) in enumerate(itertools.pairwise(stops)):
-                self.legs.append(self._classify(_Leg(m, a, b, n == 0)))
-        stacks: dict = {}
-        for leg in self.legs:
-            if leg.kind == "b":
-                stacks.setdefault(leg.frame, []).append(leg)
-        for legs in stacks.values():
-            span = {l.msg.key: tuple(sorted(l.span)) for l in legs}
-            group, right = _stack.sides([l.msg for l in legs], span)
-            self.group.update(group)
-            for leg in legs:
-                k = leg.msg.key
-                east = right[k] != (group[k] in self.flipped)
-                leg.src_side = leg.dst_side = Side.EAST if east else Side.WEST
-            for side in (Side.EAST, Side.WEST):
-                same = [l for l in legs if l.src_side is side]
-                depth = _stack._depths([l.msg for l in same], span)
-                for leg in same:
-                    leg.depth = depth[leg.msg.key]
-
-    def _classify(self, leg: _Leg) -> _Leg:
-        p, q = self.path[leg.src], self.path[leg.dst]
-        n = 0
-        while p[n] == q[n]:
-            n += 1
-        frame = self.d.frame(p[:n])
-        if frame.is_root:
-            i, j, across = self.row_of[p[0]], self.row_of[q[0]], False
-        else:
-            i, j, across = p[n], q[n], frame.direction is Direction.ACROSS
-        if abs(i - j) > 1 and not across and self._bypassable(leg, frame, p, q):
-            # sides are assigned per stack in _topology
-            leg.kind, leg.frame, leg.gap, leg.span = "b", frame.key, min(i, j), (i, j)
-            return leg
-        if abs(i - j) != 1:
-            _fail(Code.ROUTE, f"e{leg.msg.key}: no routing rule joins {leg.src!r} and {leg.dst!r}",
-                  leg.msg.span, [Related(self.el[leg.dst].span, "unreachable endpoint")],
-                  "Make the endpoints adjacent slots or rows.")
-        leg.kind = "h" if across else "v"
-        sides = (Side.EAST, Side.WEST) if across else (Side.SOUTH, Side.NORTH)
-        leg.src_side, leg.dst_side = sides if i < j else sides[::-1]
-        leg.frame, leg.gap = frame.key, min(i, j)
-        return leg
-
-    def _bypassable(self, leg: _Leg, frame: Frame, p: tuple, q: tuple) -> bool:
-        """Spec E: an exterior bypass joins two ordinary leaves that are
-        direct children of one down arrangement, each alone in its row."""
-        n = len(frame.key)
-        if len(p) != n + 1 or len(q) != n + 1 or leg.msg.via:
-            return False
-        if any(self.el[e].role is Role.TRANSIT for e in (leg.src, leg.dst)):
-            return False
-        return not frame.is_root or all(len(self.rows[self.row_of[x[0]]]) == 1 for x in (p, q))
 
     # -- measurement (D, H) -----------------------------------------------
 
@@ -467,14 +366,15 @@ class _Layout:
 
     def _place_rows_x(self) -> None:
         children = self.d.root.children
+        anchors = self.topology.row_plan.anchors
         axis = None
-        for row in self.rows:
+        for row in self.topology.row_plan.rows:
             for i in row:
                 item = children[i]
                 self._place_x(item, 0)
-                if i in self.anchor:
-                    p, anchor = self.anchor[i]
-                    dx = (self._centre2(anchor) - self._centre2(p.child)) // 2
+                if i in anchors:
+                    p = anchors[i]
+                    dx = (self._centre2(p.anchor) - self._centre2(p.child)) // 2
                 elif axis is None:
                     dx = 0
                 else:
@@ -485,8 +385,8 @@ class _Layout:
             for a, b in itertools.pairwise(row):
                 ka, kb = _key(children[a]), _key(children[b])
                 if self.X[kb] < self.X[ka] + self.W[ka] + SP.gap:
-                    p = self.anchor[b][0]
-                    other = self.anchor[a][0].span if a in self.anchor else children[a].span
+                    p = anchors[b]
+                    other = anchors[a].span if a in anchors else children[a].span
                     _fail(Code.PLACEMENT, "anchored items in one row would overlap or reverse order; "
                           "more width cannot separate tied centres", p.span,
                           [Related(other, "competing item")], "Anchor the items to distinct, ordered columns.")
@@ -496,7 +396,7 @@ class _Layout:
     def _place_rows_y(self) -> None:
         children = self.d.root.children
         y = 0
-        for r, row in enumerate(self.rows):
+        for r, row in enumerate(self.topology.row_plan.rows):
             bottom = max(self._place_y(children[i], y) for i in row)
             self.gap_top[((), r)] = bottom
             y = bottom + self._vgap((), r, False)
@@ -857,14 +757,15 @@ class _Layout:
         if set(first) != set(last) or len(first) > 1:
             # Anchored items at the ends sit where their anchors' centres put
             # them, so whatever spaces those anchors also sets the width.
+            anchors = self.topology.row_plan.anchors
             todo, seen = [*first, *last], set()
             while todo:
                 i = todo.pop()
-                if i in seen or i not in self.anchor:
+                if i in seen or i not in anchors:
                     continue
                 seen.add(i)
-                p, anchor = self.anchor[i]
-                host = self.path[anchor][0]
+                p = anchors[i]
+                host = self.topology.paths[p.anchor][0]
                 offsets += [_cite(p, "anchor"), self.why[_key(children[host])]]
                 todo.append(host)
         return list(_union(left, right, *offsets))
