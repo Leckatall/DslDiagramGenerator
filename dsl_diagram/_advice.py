@@ -4,9 +4,11 @@ On ``WIDTH``, ``advise`` tries a bounded, deterministic set of smaller
 ``wrap_px`` values, each changing the measured line breaks, starting with the
 labels the diagnostic cites. Every trial lays out the same resolved diagram
 with the same fonts, providers and width cap, so all geometry checks run
-again. The first fit is reported in the diagnostic's ``fix``; nothing is
-written and the caller still raises. Without a fit the original error is
-returned unchanged.
+again. The first fit is reported in the diagnostic's ``fix`` with the
+effective value and where it came from, the verified dimensions, the line
+changes and the per-diagram override in each host's spelling; the project
+file is cited only when it supplied the value. Nothing is written and the
+caller still raises. Without a fit the original error is returned unchanged.
 
 ``try_layout(diagram, config, fonts, providers) -> Scene`` must build a fresh
 layout and must not give advice itself.
@@ -157,17 +159,31 @@ def _overlaps(a: Span, b: Span) -> bool:
     return a.source == b.source and a.start < (b.end_line, b.end_column) and b.start < (a.end_line, a.end_column)
 
 
+def local_override(option: str | None, wrap_px: int) -> str:
+    """The per-diagram override in the calling host's spelling: ``wrap_px=98``
+    (Python), ``--wrap-px 98`` (CLI) or ``:wrap-px: 98`` (Sphinx)."""
+    if not option:
+        return f"a wrap_px override of {wrap_px}"
+    return f"{option} {wrap_px}" if option.startswith(("-", ":")) else f"{option}={wrap_px}"
+
+
 def _annotate(diagnostic: Diagnostic, advice: Advice, config: ProjectConfig) -> Diagnostic:
     plural = "" if advice.labels_changed == 1 else "s"
+    overridden = config.overrides.get("wrap_px")
+    span = None if overridden else config.value_spans.get("wrap_px")
+    origin = (f" set by {overridden}" if overridden
+              else f" in {config.path.name}" if span is not None else "")
+    local = local_override(config.host_options.get("wrap_px"), advice.wrap_px)
     note = (
-        f"With wrap_px = {advice.wrap_px} (now {config.wrap_px}) in {config.path.name}, "
+        f"With wrap_px = {advice.wrap_px} (now {config.wrap_px}){origin}, "
         f"this diagram fits at {advice.width} x {advice.height} px. "
         f"Rewrapping {advice.labels_changed} label{plural} changes the total label lines "
         f"from {advice.lines_before} to {advice.lines_after}. "
-        f"wrap_px applies to every diagram in the project. Only this one was checked."
+        f"Use {local} to rewrap only this diagram"
     )
+    note += (f"; {config.path.name} applies to every diagram in the project, "
+             f"and only this one was checked." if span is not None else ".")
     related = diagnostic.related
-    span = config.value_spans.get("wrap_px")
     if span is not None:
         related += (Related(span, f"wrap_px {config.wrap_px} set here"),)
     fix = f"{diagnostic.fix} {note}" if diagnostic.fix else note

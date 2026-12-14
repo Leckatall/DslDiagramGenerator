@@ -24,12 +24,14 @@ DEFAULT_CONFIG = "diagram.toml"
 DEFAULT_INSTANCE = "diagram"
 ANONYMOUS = "<string>"
 
-# Host option names used in diagnostics. The CLI passes its flag spellings.
+# Host option names used in diagnostics and advice. The CLI and the Sphinx
+# directive call _pipeline with their own spellings.
 LIBRARY_OPTIONS: Mapping[str, str] = {
     "alt": "alt",
     "config": "config",
     "providers": "providers",
     "width": "width",
+    "wrap_px": "wrap_px",
     "numbered": "numbered",
     "instance": "instance",
 }
@@ -45,13 +47,15 @@ def render(
     alt: str | None = None,
     width: int | None = None,
     numbered: bool | None = None,
+    wrap_px: int | None = None,
 ) -> RenderResult:
     """Render one diagram body.
 
     ``source`` names the input for diagnostics and, when it names a file,
     locates ``diagram.toml`` beside it. An explicit ``config`` path is
-    resolved from the working directory. ``width`` and ``numbered`` override
-    the project. Raises DiagramError with diagnostics and no result.
+    resolved from the working directory. ``width``, ``numbered`` and
+    ``wrap_px`` override the project for this call only. Raises DiagramError
+    with diagnostics and no result.
     """
     return _pipeline(
         text,
@@ -62,6 +66,7 @@ def render(
         alt=alt,
         width=width,
         numbered=numbered,
+        wrap_px=wrap_px,
         options=LIBRARY_OPTIONS,
     )
 
@@ -78,6 +83,7 @@ def _check_host(
     numbered: bool | None,
     instance: str,
     options: Mapping[str, str],
+    wrap_px: int | None = None,
 ) -> None:
     problems = []
     if not isinstance(alt, str) or not alt.strip():
@@ -89,16 +95,15 @@ def _check_host(
                 "Describe the flow the diagram shows.",
             )
         )
-    if width is not None and (
-        isinstance(width, bool) or not isinstance(width, int) or width <= 0
-    ):
-        problems.append(
-            _host_error(
-                Code.OPTIONS,
-                f"Width must be a positive integer, got {width!r}.",
-                options["width"],
+    for key, label, value in (("width", "Width", width), ("wrap_px", "Wrap width", wrap_px)):
+        if value is not None and not _positive(value):
+            problems.append(
+                _host_error(
+                    Code.OPTIONS,
+                    f"{label} must be a positive integer, got {value!r}.",
+                    options[key],
+                )
             )
-        )
     if numbered is not None and not isinstance(numbered, bool):
         problems.append(
             _host_error(
@@ -116,6 +121,10 @@ def _check_host(
         )
     if problems:
         raise DiagramError(problems)
+
+
+def _positive(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 def _is_anonymous(source: str | None) -> bool:
@@ -165,17 +174,14 @@ def _apply_overrides(
     width: int | None,
     numbered: bool | None,
     options: Mapping[str, str],
+    wrap_px: int | None = None,
 ) -> ProjectConfig:
-    changes: dict = {}
+    changes: dict = {"host_options": options}
     overrides = dict(project.overrides)
-    if width is not None:
-        changes["width"] = width
-        overrides["width"] = options["width"]
-    if numbered is not None:
-        changes["numbered"] = numbered
-        overrides["numbered"] = options["numbered"]
-    if not changes:
-        return project
+    for key, value in (("width", width), ("numbered", numbered), ("wrap_px", wrap_px)):
+        if value is not None:
+            changes[key] = value
+            overrides[key] = options[key]
     return dataclasses.replace(project, overrides=overrides, **changes)
 
 
@@ -190,14 +196,16 @@ def _pipeline(
     width: int | None,
     numbered: bool | None,
     options: Mapping[str, str],
+    wrap_px: int | None = None,
 ) -> RenderResult:
     _check_host(
-        alt=alt, width=width, numbered=numbered, instance=instance, options=options
+        alt=alt, width=width, numbered=numbered, instance=instance, options=options,
+        wrap_px=wrap_px,
     )
     names = (providers,) if isinstance(providers, str) else tuple(providers)
     path = _find_config(config, source, options["config"])
     project = _apply_overrides(
-        _load_project(path, options["config"]), width, numbered, options
+        _load_project(path, options["config"]), width, numbered, options, wrap_px
     )
 
     from . import language, layout, metrics, svg

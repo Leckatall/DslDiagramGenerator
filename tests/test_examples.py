@@ -128,14 +128,25 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(diagnostic.code, "WIDTH")
         self.assertIn("692", str(caught.exception))
         self.assertIn(19, [r.span.line for r in diagnostic.related if r.span.source == "opening.diagram"])
-        self.assertIn("wrap_px = 105 (now 112)", diagnostic.fix)
-        self.assertIn("683 x 775 px", diagnostic.fix)
+        self.assertIn("wrap_px = 105 (now 112) in chess.toml, this diagram fits at 683 x 775 px", diagnostic.fix)
+        self.assertIn("Use wrap_px=105 to rewrap only this diagram; chess.toml applies", diagnostic.fix)
         suggested = self.directory / "suggested.toml"
         suggested.write_text((self.directory / "chess.toml").read_text(encoding="utf-8")
                              .replace("wrap_px = 112", "wrap_px = 105"), encoding="utf-8")
         fitted = render(source("opening"), source="opening.diagram", config=suggested, providers=["elbow"],
                         instance="opening", alt="Check < & >", numbered=True, width=691).geometry
         self.assertEqual((fitted.width, fitted.height), (683, 775))
+        local = self.draw("opening", width=691, wrap_px=105).geometry
+        self.check_routes(local)
+        self.assertEqual(local, fitted)
+        self.assertEqual(self.draw("opening", width=692).geometry, scene)
+        with self.assertRaises(DiagramError) as caught:
+            self.draw("opening", width=691, wrap_px=112)
+        explicit = caught.exception.diagnostics[0]
+        self.assertIn("wrap_px = 105 (now 112) set by wrap_px, this diagram fits at 683 x 775 px",
+                      explicit.fix)
+        self.assertNotIn("chess.toml", explicit.fix)
+        self.assertNotIn(str(self.directory / "chess.toml"), [r.span.source for r in explicit.related])
         changed = source("opening").replace("Announces position", "Announces a new position")
         longer = self.draw("opening", text=changed, width=691).geometry
         self.check_routes(longer)
@@ -208,5 +219,16 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(failure.returncode, 1)
         self.assertEqual(failure.stdout, b"")
         self.assertIn(b"WIDTH", failure.stderr)
-        self.assertIn(b"wrap_px = 105", failure.stderr)
+        self.assertIn(b"wrap_px = 105 (now 112) in chess.toml", failure.stderr)
+        self.assertIn(b"Use --wrap-px 105 to rewrap only this diagram", failure.stderr)
         self.assertEqual(output.read_text(encoding="utf-8"), expected)
+        for value in ("0", "x"):
+            invalid = subprocess.run(args + ["--width", "691", "--wrap-px", value], input=body,
+                                     capture_output=True, check=False)
+            self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
+            self.assertIn(b"--wrap-px", invalid.stderr)
+            self.assertEqual(output.read_text(encoding="utf-8"), expected)
+        subprocess.run(args + ["--width", "691", "--wrap-px", "105"], input=body,
+                       capture_output=True, check=True)
+        self.assertEqual(output.read_text(encoding="utf-8"),
+                         self.draw("opening", width=691, wrap_px=105).svg)

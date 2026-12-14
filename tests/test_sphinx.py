@@ -1,6 +1,7 @@
-"""Tests for dsl_diagram.sphinx (spec L). The core ``render`` is replaced by a
-fake so these tests exercise only the directive: options, instance keys,
-config resolution, dependencies, builder support and source mapping."""
+"""Tests for dsl_diagram.sphinx (spec L). The core ``_pipeline`` is replaced
+by a fake so most tests exercise only the directive: options, instance keys,
+config resolution, dependencies, builder support and source mapping.
+``RealRenderTest`` builds the packaged starter project with the real renderer."""
 
 from __future__ import annotations
 
@@ -59,17 +60,19 @@ SCENE = Scene(100, 60, (), (SceneNode("a", Role.NODE, "box", Rect(0, 0, 100, 60)
 
 
 class FakeRender:
-    """Stands in for dsl_diagram.render with the documented signature."""
+    """Stands in for dsl_diagram._pipeline, which the directive calls with its
+    own option spellings."""
 
     def __init__(self, fail=None):
         self.calls = []
         self.fail = fail
 
     def __call__(self, text, *, source, config, providers, instance, alt,
-                 width=None, numbered=None):
+                 width, numbered, wrap_px, options):
         self.calls.append({"text": text, "source": source, "config": config,
-                               "providers": providers, "instance": instance, "alt": alt,
-                               "width": width, "numbered": numbered})
+                           "providers": providers, "instance": instance, "alt": alt,
+                           "width": width, "numbered": numbered, "wrap_px": wrap_px,
+                           "options": options})
         if self.fail:
             raise self.fail(source)
         return RenderResult(render_svg(SCENE, CONFIG, alt=alt, instance=instance), SCENE)
@@ -132,7 +135,7 @@ class SphinxCase(unittest.TestCase):
         out = src.parent / "out"
         app = Sphinx(str(src), str(src), str(out), str(src.parent / "doctrees"),
                      builder, status=None, warning=io.StringIO(), freshenv=True)
-        with mock.patch.object(dsl_diagram, "render", render, create=True):
+        with mock.patch.object(dsl_diagram, "_pipeline", render):
             app.build()
         return app, out
 
@@ -153,6 +156,11 @@ class DirectiveTest(SphinxCase):
         self.assertEqual(first["source"], "index.rst")
         self.assertEqual((first["numbered"], first["width"]), (True, 300))
         self.assertEqual((second["numbered"], second["width"]), (False, None))
+        self.assertEqual((first["wrap_px"], second["wrap_px"]), (None, None))
+        self.assertEqual(
+            [(c["options"]["width"], c["options"]["wrap_px"], c["options"]["numbered"])
+             for c in render.calls],
+            [(":width:", ":wrap-px:", ":numbered:"), (":width:", ":wrap-px:", ":unnumbered:")])
         self.assertEqual(first["alt"], "A goes to B.")
         self.assertEqual(Path(first["config"]), (src / "diagram.toml").resolve())
         self.assertEqual(first["providers"], [])
@@ -205,6 +213,26 @@ class DirectiveTest(SphinxCase):
                 error = self.failure(self.project({"index.rst": page, "diagram.toml": TOML}),
                                      FakeRender())
                 self.assertEqual(error.error.diagnostics[0].code, Code.OPTIONS)
+
+    def test_wrap_px_applies_to_its_own_fence_only(self):
+        page = RST_PAGE.replace("   :width: 300\n", "   :width: 300\n   :wrap-px: 108\n", 1)
+        render = FakeRender()
+        self.build(self.project({"index.rst": page, "diagram.toml": TOML}), render)
+        self.assertEqual([c["wrap_px"] for c in render.calls], [108, None])
+        self.assertEqual([c["width"] for c in render.calls], [300, None])
+
+    def test_invalid_wrap_px(self):
+        for value in ("0", "-3", "wide", "1.5", "", "true", "１２"):
+            page = RST_PAGE.replace("   :width: 300\n", f"   :wrap-px: {value}\n", 1)
+            with self.subTest(value=value):
+                render = FakeRender()
+                error = self.failure(self.project({"index.rst": page, "diagram.toml": TOML}),
+                                     render)
+                diagnostic, = error.error.diagnostics
+                self.assertEqual((diagnostic.code, diagnostic.option), (Code.OPTIONS, ":wrap-px:"))
+                self.assertEqual(diagnostic.span.line, 4)
+                self.assertEqual(error.error.exit_status, 2)
+                self.assertEqual(render.calls, [])
 
     def test_render_error_maps_to_page_line_and_indentation(self):
         # Body line 2 is page line 10, indented by three spaces.
@@ -266,11 +294,75 @@ class MystTest(SphinxCase):
         for key in keys:
             self.assertEqual(html.count(f'id="{instance_prefix(key)}"'), 1)
 
+    def test_wrap_px_option_in_a_fence(self):
+        page = self.page().replace(":alt: Session", ":wrap-px: 98\n:alt: Session", 1)
+        render = FakeRender()
+        self.build(self.myst_project(page), render)
+        self.assertEqual([c["wrap_px"] for c in render.calls], [98, None])
+
     def test_deleting_the_first_alt_reports_page_line_3(self):
         page = "\n".join(l for l in self.page().splitlines()
                          if not l.startswith(":alt: Session")) + "\n"
         error = self.failure(self.myst_project(page), FakeRender())
         self.assertIn("ALT page.md:3:1", str(error))
+
+
+@unittest.skipUnless(HAVE_SPHINX, "Sphinx is not installed")
+class RealRenderTest(SphinxCase):
+    """The packaged starter (Lato) through the real renderer: a :wrap-px:
+    override changes only its own fence, and width advice names it."""
+
+    ALT = "Client sends a request to Server, which returns the result."
+
+    def starter_project(self, *fences: str) -> tuple[Path, str]:
+        from dsl_diagram import starter
+
+        src = self.project({})
+        starter.create(src)
+        body = (src / starter.SOURCE).read_text(encoding="utf-8").rstrip("\n")
+        indented = textwrap.indent(body, "   ")
+        blocks = [f".. diagram::\n   :alt: {self.ALT}\n{options}\n{indented}\n"
+                  for options in fences]
+        (src / "index.rst").write_text("Starter\n=======\n\n" + "\n".join(blocks),
+                                       encoding="utf-8", newline="\n")
+        return src, body
+
+    def direct(self, src: Path, body: str, instance: str, **options):
+        return dsl_diagram.render(body, source="index.rst", config=src / "diagram.toml",
+                                  instance=instance, alt=self.ALT, **options)
+
+    def test_override_changes_only_its_fence(self):
+        src, body = self.starter_project("   :width: 360\n   :wrap-px: 108\n", "")
+        _, out = self.build(src, dsl_diagram._pipeline)
+        html = (out / "index.html").read_text(encoding="utf-8")
+        first = self.direct(src, body, "index#1", width=360, wrap_px=108)
+        second = self.direct(src, body, "index#2")
+        self.assertEqual((first.geometry.width, first.geometry.height), (340, 256))
+        self.assertEqual((second.geometry.width, second.geometry.height), (382, 216))
+        self.assertEqual(html.count(first.svg), 1)
+        self.assertEqual(html.count(second.svg), 1)
+
+    def test_width_failure_names_the_directive_option(self):
+        for options, origin in (("   :width: 360\n", ") in diagram.toml,"),
+                                ("   :width: 360\n   :wrap-px: 118\n", "(now 118) set by :wrap-px:,")):
+            with self.subTest(options=options):
+                src, body = self.starter_project(options)
+                error = self.failure(src, dsl_diagram._pipeline)
+                self.assertIsInstance(error, ext.DiagramBuildError)
+                diagnostic = error.error.diagnostics[0]
+                self.assertEqual(diagnostic.code, Code.WIDTH)
+                page = (src / "index.rst").read_text(encoding="utf-8").splitlines()
+                line = page.index("   " + body.splitlines()[0]) + 1
+                self.assertEqual(diagnostic.span, Span("index.rst", line, 4, line, 5))
+                self.assertIn("requested width 360 set by :width:", diagnostic.message)
+                self.assertIn("wrap_px = 108 (now 1", diagnostic.fix)
+                self.assertIn(origin, diagnostic.fix)
+                self.assertIn("at 340 x 256 px", diagnostic.fix)
+                self.assertIn("Use :wrap-px: 108 to rewrap only this diagram", diagnostic.fix)
+                self.assertNotIn("wrap_px=", diagnostic.fix)
+                self.assertEqual(error.error.exit_status, 1)
+                cited = [r.span.source for r in diagnostic.related]
+                self.assertEqual(str(src / "diagram.toml") in cited, "118" not in options)
 
 
 @unittest.skipUnless(HAVE_SPHINX, "Sphinx is not installed")
