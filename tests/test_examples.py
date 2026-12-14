@@ -202,17 +202,30 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual([e.points for e in scene.edges], [e.points for e in other.edges])
         self.assertEqual([n.rect for n in scene.nodes], [n.rect for n in other.nodes])
 
-    def test_invalid_placement_and_interleaved_bypasses(self):
-        conflict = source("opening").replace("adapter under port", "adapter under explore")
+    def test_interleaved_bypasses_take_opposite_sides(self):
         crossed = '\n'.join([f'{k} = component "{k.upper()}"' for k in "abcd"]
                             + ['a -> c "first"', 'b -> d "second"'])
-        for body, code, line, related in [(conflict, "PLACEMENT", 17, 16), (crossed, "ROUTE", 6, 5)]:
+        result = self.draw("opening", text=crossed)
+        scene = result.geometry
+        self.check_routes(scene)
+        boxes = [node.rect for node in scene.nodes]
+        self.assertGreater(scene.edge(1).points[1][0], max(r.right for r in boxes))
+        self.assertLess(scene.edge(2).points[1][0], min(r.left for r in boxes))
+        self.assertEqual(len(ET.fromstring(result.svg).findall(".//{*}polygon")), 2)
+        self.assertEqual(self.draw("opening", text=crossed).svg, result.svg)
+
+    def test_invalid_placement_and_bypass_cycle(self):
+        conflict = source("opening").replace("adapter under port", "adapter under explore")
+        cycle = '\n'.join([f'{k} = component "{k.upper()}"' for k in "abcdef"]
+                          + ['a -> d "first"', 'b -> e "second"', 'c -> f "third"'])
+        for body, code, line, related in [(conflict, "PLACEMENT", 17, [16]), (cycle, "ROUTE", 9, [7, 8])]:
             with self.subTest(code=code):
                 with self.assertRaises(DiagramError) as caught:
                     self.draw("opening", text=body)
                 diagnostic = caught.exception.diagnostics[0]
                 self.assertEqual((diagnostic.code, diagnostic.span.start), (code, (line, 1)))
-                self.assertIn(related, [ref.span.line for ref in diagnostic.related])
+                lines = [ref.span.line for ref in diagnostic.related]
+                self.assertTrue(set(related) <= set(lines), lines)
 
     def test_transit_failure_points_at_the_message(self):
         def outside(request):

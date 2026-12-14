@@ -1,11 +1,15 @@
-"""Interval ordering for exterior bypasses in one vertical stack (spec E).
+"""Side and interval ordering for exterior bypasses in one vertical stack
+(spec E).
 
 ``layout`` classifies a message between nonadjacent siblings of one ``down``
-arrangement as a bypass and asks these helpers for its lane and attachment
-order. Each bypass projects onto its closed interval of row indices.
-Contained intervals go inside containing ones; equal spans put the earlier
-message outside; disjoint intervals share a lane; interleaving intervals on
-one side are rejected.
+arrangement as a bypass and asks these helpers for its side, lane and
+attachment order. Each bypass projects onto its closed interval of row
+indices. Bypasses whose endpoints strictly alternate would cross on one
+side, so they take opposite sides: each connected group of them is
+two-coloured in message order with its earliest message on the right, and
+an odd cycle is rejected. On each side, contained intervals go inside
+containing ones; equal spans put the earlier message outside; disjoint
+intervals share a lane.
 """
 
 from __future__ import annotations
@@ -21,16 +25,63 @@ def _route_error(primary: Message, others: list[Message], message: str, fix: str
     return DiagramError(Diagnostic(Code.ROUTE, message, Stage.LAYOUT, primary.span, related, fix))
 
 
-def _check_interleaving(bypasses: list[Message], span: dict[int, tuple[int, int]]) -> None:
-    for i, a in enumerate(bypasses):
-        for b in bypasses[i + 1:]:
-            (a0, a1), (b0, b1) = span[a.key], span[b.key]
-            if a0 < b0 < a1 < b1 or b0 < a0 < b1 < a1:
-                raise _route_error(
-                    b, [a],
-                    f"e{a.key} and e{b.key} interleave in the stack; their exterior paths on one side would cross",
-                    "Reorder the declarations so one bypass contains the other or they are adjacent.",
-                )
+def _interleave(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    (a0, a1), (b0, b1) = a, b
+    return a0 < b0 < a1 < b1 or b0 < a0 < b1 < a1
+
+
+def sides(bypasses: list[Message], span: dict[int, tuple[int, int]]) -> tuple[dict[int, int], dict[int, bool]]:
+    """Each bypass's group, named by its earliest ordinal, and whether it
+    takes the preferred right side before any group is flipped.
+
+    Interleaving bypasses are linked; each connected group is two-coloured
+    breadth first in message order from its earliest message, which goes
+    right. An isolated bypass is its own group and goes right. Raises
+    ``ROUTE`` citing the cycle when a group cannot use two sides."""
+    order = sorted(bypasses, key=lambda m: m.key)
+    links = {m.key: [o.key for o in order if o is not m and _interleave(span[m.key], span[o.key])] for m in order}
+    group: dict[int, int] = {}
+    right: dict[int, bool] = {}
+    parent: dict[int, int | None] = {}
+    for start in order:
+        if start.key in group:
+            continue
+        group[start.key], right[start.key], parent[start.key] = start.key, True, None
+        queue = [start.key]
+        for k in queue:
+            for o in links[k]:
+                if o not in group:
+                    group[o], right[o], parent[o] = start.key, not right[k], k
+                    queue.append(o)
+                elif right[o] == right[k]:
+                    raise _odd_cycle({m.key: m for m in order}, parent, k, o)
+    return group, right
+
+
+def _odd_cycle(msgs: dict[int, Message], parent: dict[int, int | None], a: int, b: int) -> DiagramError:
+    """``a`` and ``b`` interleave but got the same side: their tree paths and
+    the link between them form an odd cycle."""
+    def up(k: int | None) -> list[int]:
+        path = []
+        while k is not None:
+            path.append(k)
+            k = parent[k]
+        return path
+
+    pa, pb = up(a), up(b)
+    while len(pa) > 1 and len(pb) > 1 and pa[-2] == pb[-2]:
+        pa.pop()
+        pb.pop()
+    cycle = sorted(pa + pb[:-1])
+    *others, last = (msgs[k] for k in cycle)
+    names = ", ".join(f"e{k}" for k in cycle)
+    return _route_error(
+        last, others,
+        f"e{last.key} closes an odd cycle of interleaving bypasses ({names}) in the stack; "
+        "each pair must take opposite sides, but a stack has only two",
+        f"Reorder the declarations so e{last.key} contains, sits inside or is adjacent to the other bypasses, "
+        "or route it through another node.",
+    )
 
 
 def _depths(bypasses: list[Message], span: dict[int, tuple[int, int]]) -> dict[int, int]:

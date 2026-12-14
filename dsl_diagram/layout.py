@@ -69,23 +69,27 @@ def layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
 def _layout_once(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
     """One complete layout of the given inputs, without width advice.
 
-    Bypasses prefer the right channel. When the placed geometry blocks a
-    right bypass, lay out again from scratch with that bypass mirrored to
-    the left. Mirroring only grows, so the search is bounded and depends on
-    ordinals, never names. If no mirror helps, report the conflict of the
-    preferred construction."""
-    mirror: frozenset[int] = frozenset()
+    Each group of interleaving bypasses in a stack starts with its earliest
+    message in the right channel and alternates sides; an isolated bypass
+    prefers the right. When the placed geometry blocks a bypass on either
+    side, lay out again from scratch with that bypass's whole group flipped.
+    The implicated group is chosen in ordinal order and each group flips at
+    most once, so the search is bounded and depends on ordinals, never
+    names; it may miss a fit that needs backtracking. If no flip helps,
+    report the conflict of the preferred construction."""
+    flipped: frozenset[int] = frozenset()
     first: Blocked | None = None
     while True:
-        attempt = _Layout(diagram, config, fonts, providers, mirror)
+        attempt = _Layout(diagram, config, fonts, providers, flipped)
         try:
             return attempt.run()
         except Blocked as err:
             first = first or err
-            k = next((k for k in err.edges if k in attempt.right_bypasses), None)
-            if k is None:
+            group = next((attempt.group[k] for k in sorted(err.edges)
+                          if k in attempt.group and attempt.group[k] not in flipped), None)
+            if group is None:
                 raise first from None
-            mirror |= {k}
+            flipped |= {group}
         except DiagramError as error:
             if first is None or error.diagnostics[0].code != Code.ROUTE:
                 raise
@@ -141,9 +145,10 @@ class _Leg:
 
 
 class _Layout:
-    def __init__(self, diagram: ResolvedDiagram, config, fonts, providers, mirror=frozenset()):
+    def __init__(self, diagram: ResolvedDiagram, config, fonts, providers, flipped=frozenset()):
         self.d, self.config, self.fonts, self.reg = diagram, config, fonts, providers
-        self.mirror = mirror  # bypass ordinals routed in the left channel
+        self.flipped = flipped  # bypass groups, by earliest ordinal, on their non-preferred sides
+        self.group: dict[int, int] = {}  # bypass ordinal -> earliest ordinal of its interleaving group
         self.el = {e.id: e for e in diagram.elements}
         self.path: dict[str, tuple[int, ...]] = {}
         self._paths(diagram.root)
@@ -227,18 +232,23 @@ class _Layout:
             stops = [m.source] + ([m.via] if m.via else []) + [m.target]
             for n, (a, b) in enumerate(itertools.pairwise(stops)):
                 self.legs.append(self._classify(_Leg(m, a, b, n == 0)))
-        groups: dict = {}
+        stacks: dict = {}
         for leg in self.legs:
             if leg.kind == "b":
-                groups.setdefault((leg.frame, leg.src_side), []).append(leg)
-        for legs in groups.values():
-            msgs = [l.msg for l in legs]
+                stacks.setdefault(leg.frame, []).append(leg)
+        for legs in stacks.values():
             span = {l.msg.key: tuple(sorted(l.span)) for l in legs}
-            _stack._check_interleaving(msgs, span)
-            depth = _stack._depths(msgs, span)
+            group, right = _stack.sides([l.msg for l in legs], span)
+            self.group.update(group)
             for leg in legs:
-                leg.depth = depth[leg.msg.key]
-        self.right_bypasses = {l.msg.key for l in self.legs if l.kind == "b" and l.src_side is Side.EAST}
+                k = leg.msg.key
+                east = right[k] != (group[k] in self.flipped)
+                leg.src_side = leg.dst_side = Side.EAST if east else Side.WEST
+            for side in (Side.EAST, Side.WEST):
+                same = [l for l in legs if l.src_side is side]
+                depth = _stack._depths([l.msg for l in same], span)
+                for leg in same:
+                    leg.depth = depth[leg.msg.key]
 
     def _classify(self, leg: _Leg) -> _Leg:
         p, q = self.path[leg.src], self.path[leg.dst]
@@ -251,9 +261,8 @@ class _Layout:
         else:
             i, j, across = p[n], q[n], frame.direction is Direction.ACROSS
         if abs(i - j) > 1 and not across and self._bypassable(leg, frame, p, q):
-            side = Side.WEST if leg.msg.key in self.mirror else Side.EAST
+            # sides are assigned per stack in _topology
             leg.kind, leg.frame, leg.gap, leg.span = "b", frame.key, min(i, j), (i, j)
-            leg.src_side = leg.dst_side = side
             return leg
         if abs(i - j) != 1:
             _fail(Code.ROUTE, f"e{leg.msg.key}: no routing rule joins {leg.src!r} and {leg.dst!r}",
@@ -664,8 +673,8 @@ class _Layout:
 
     def _channels(self, f: Frame) -> None:
         """Spec E: bypass lanes beyond the whole arrangement and its lane
-        labels, past each source label, nested outward by depth. The right
-        channel is preferred; mirrored bypasses use the left."""
+        labels, past each source label, nested outward by depth on the side
+        _topology assigned."""
         legs = [l for l in self.legs if l.kind == "b" and l.frame == f.key]
         if not legs:
             return
