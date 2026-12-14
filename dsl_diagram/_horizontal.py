@@ -235,10 +235,12 @@ class _LaneSolver:
                 sides[leg] = Side.WEST
             pairs.setdefault((leg.gap_index, frozenset((leg.source, leg.target))), []).append(leg)
         for legs in pairs.values():
-            free = [leg for leg in legs if not self.topology.transit_of(leg)]
+            free: list[PlannedLeg] = []
             for leg in legs:
-                if leg not in free:
+                if self.topology.transit_of(leg):
                     self._transit_lane(leg, placed, lane_x, sides)
+                else:
+                    free.append(leg)
             if not free:
                 continue
             free.sort(key=lambda leg: leg.message.key)
