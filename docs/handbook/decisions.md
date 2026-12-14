@@ -43,7 +43,7 @@ for border crossings and the complete arrow for clearance.
 
 | Target | Current limit | Consequence |
 | --- | --- | --- |
-| [Route topology](../spec.md#e-route-topology-before-coordinates) | The [mirror retry](layout.md#when-a-bypass-fits) moves blocked bypasses left without exploring every combination | A route error can reflect the available routing rules |
+| [Route topology](../spec.md#e-route-topology-before-coordinates) | The [retry](layout.md#when-a-bypass-fits) flips each group of interleaving bypasses at most once per trial | A fit that needs backtracking can be missed |
 | [Fit and preferences](../spec.md#f-fit-and-failure) | Layout measures the chosen arrangement with fixed line breaks | A smaller drawing may exist. A proof like [Opening Explorer's](../examples/README.md#opening-explorer) needs separate reasoning |
 | [Provider contract](../spec.md#h-installed-providers) | Layout takes the first passage candidate and leaves some [slot constraints](providers.md#where-to-check-your-own-results) unused | A second candidate cannot rescue a failed first choice |
 

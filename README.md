@@ -60,23 +60,32 @@ For Sphinx, install `python -m pip install -e ".[sphinx]"` and follow the
 
 The [examples](docs/examples/README.md) show opposing messages, aligned
 rows and a west/south transit. A vertical bypass can skip siblings at
-the root or inside a down frame. See [which routes fit](docs/handbook/layout.md#when-a-bypass-fits)
+the root or inside a down frame. For A, B, C, D in order, A → C and
+B → D take opposite sides. See [which routes fit](docs/handbook/layout.md#when-a-bypass-fits)
 for the two-lane limit, blocked sides and unsupported jumps between stacks.
 Custom shapes have [additional limits](docs/handbook/providers.md#where-to-check-your-own-results).
 
-`width` caps the drawing at its natural size. A `WIDTH` error describes
-the measured arrangement. If it suggests a smaller `wrap_px`, the renderer
-has checked that setting on this diagram. Check the [effect of changing
-wrapping](docs/handbook/walkthrough.md#keep-the-original-words) on other
-diagrams using the project.
+## Fit one diagram
+
+`width` caps the whole drawing. `wrap_px` sets the target line width for
+message labels. Try the starter with `--width 360`. The `WIDTH` diagnostic
+suggests a wrap target of 108 px. Apply it to get a **340 × 256** SVG.
+
+```sh
+dsl-diagram demo/starter.diagram --width 360 --wrap-px 108 --alt "Client requests a result from Server and receives a reply." -o demo/narrow.svg
+```
+
+Use `width=360, wrap_px=108` in the Python call or put `:width: 360` and
+`:wrap-px: 108` on separate lines in a MyST fence. The [suggestion](docs/handbook/walkthrough.md#keep-the-original-words)
+has been checked for this diagram. Other diagrams keep the project settings.
 
 ## Development
 
-Run `python -m unittest discover -s tests` after installation. The reference
-rendering tests look for four matching font files in `docs/examples/fonts/`
-or the Windows Fonts folder. Set `DSL_DIAGRAM_FONTS` to select a different
-directory. The expected hashes are in [metrics.json](docs/examples/metrics.json).
-Supply these reference fonts separately. The starter uses its own Lato files.
+Run `python -m unittest discover -s tests -v` after installation. Portable
+checks use the bundled Lato files. [Reference tests](docs/handbook/changes.md#establish-a-baseline)
+look for matching faces in `docs/examples/fonts/`, then Windows Fonts.
+Set `DSL_DIAGRAM_FONTS` to search only the directory you name. Missing or
+mismatched faces skip the cases that need them.
 
 The [v1 specification](docs/spec.md) describes the target behaviour. The
 [acceptance matrix](docs/examples/README.md#acceptance-matrix) lists checks

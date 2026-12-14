@@ -8,10 +8,10 @@ lane. A vertical jump over another row may need a bypass.
 
 The chess examples use the [reference fonts](../examples/metrics.json) and
 [chess configuration](../examples/chess.toml). As in [the example
-tests](../../tests/test_examples.py#L57-L64), Shared and Pair have
+tests](../../tests/test_examples.py#L67-L75), Shared and Pair have
 numbering off. Opening Explorer has numbering on.
 Coordinates are in CSS pixels, measured rightwards and downwards. The
-[spacing record](../../dsl_diagram/model.py#L653-L676) gives the constants.
+[spacing record](../../dsl_diagram/model.py#L658-L681) gives the constants.
 
 ## When a bypass fits
 
@@ -20,7 +20,19 @@ Both must be direct children of the same down frame, or both must be
 at the root and each alone in its row. The message must be direct.
 A `via` message needs a supported route for each adjacent leg.
 
-Try this with the chess configuration and `--provider elbow --unnumbered`.
+Keep A, B, C, D in order and draw A → C followed by B → D.
+Their endpoints alternate, so the first arrow takes the right side
+and the second takes the left. Reversing an arrow leaves that choice
+alone. Swapping the two messages swaps their sides.
+
+[`sides`](../../dsl_diagram/_stack.py#L33-L58) links each such pair
+before measurement. In each connected group the earliest message starts
+on the right. Each link switches sides. A chain that comes back to the
+start after an odd number of switches gives [`ROUTE`](../examples/errors.md#interleaving-bypasses).
+Layout orders the lanes and attachments separately on each side.
+
+An arrow can also block a bypass after placement. Try this
+with the chess configuration and `--provider elbow --unnumbered`.
 
 ```text
 group "Row" across {
@@ -42,11 +54,15 @@ retries with that bypass on the left. To block both sides, insert
 
 The [composition tests](../../tests/test_composition.py) cover both
 versions. If the left route works but exceeds the cap by a pixel,
-the [narrow case](../../tests/test_composition.py#L64-L68) gives `WIDTH`.
+the [narrow case](../../tests/test_composition.py#L66-L70) gives `WIDTH`.
 
-The retry mirrors implicated bypasses in message order.
-It cannot detour between separate stacks, skip a horizontal slot or
-untangle [interleaving spans](../examples/errors.md#layout-and-source-maps).
+When either side is blocked, [layout](../../dsl_diagram/layout.py#L69-L97)
+takes the first implicated message whose group has yet to flip. It
+swaps sides for that entire group and lays out the diagram afresh.
+An isolated bypass counts as one group. Each group can flip once per
+trial. A fit requiring backtracking can be missed. If routing stays
+blocked, the first obstruction is reported. Cross-stack jumps and
+horizontal skips remain unsupported.
 
 ## A stack with two bypasses
 
@@ -87,7 +103,7 @@ allow room for both bypass leads. Take the largest of these values.
 | e2 from the right of `explore` | 182 + 96 + 16 = 294 |
 | e7 from the right of `session` | 157 + 113 + 16 = 286 |
 
-So e7 runs at x = 294 and e2 at 318. The [outer stroke](../../tests/test_stack.py#L190-L196) reaches x = 319,
+So e7 runs at x = 294 and e2 at 318. The [outer stroke](../../tests/test_stack.py#L326-L333) reaches x = 319,
 giving **319 × 544**. At ExplorePosition e2 leaves
 above e7. At Session e2 arrives below e7. Reversing the order lets
 the two routes nest. Boxes can grow taller to fit these attachments.
@@ -101,7 +117,7 @@ the same gap in opposite directions. The digits in `"2: request"` and
 
 ### Find the neighbours
 
-[`_classify`](../../dsl_diagram/layout.py#L242-L265) follows the two
+[`_classify`](../../dsl_diagram/layout.py#L253-L275) follows the two
 paths down the tree to their last common frame. A is at `(0, 0)` and
 B at `(0, 1, 0)`. In Exchange, key `(0,)`, their paths first diverge
 at children 0 and 1. These are adjacent in an `across` frame, so both
@@ -111,7 +127,7 @@ invisible root the comparison uses row numbers.
 A horizontal leg must span exactly one slot boundary. Its endpoint
 must be a direct leaf or a member of a down frame containing only
 leaves. A deeper endpoint can fail during
-[the vertical sweep](../../dsl_diagram/layout.py#L512-L534).
+[the vertical sweep](../../dsl_diagram/layout.py#L523-L545).
 
 ### Reserve width from the inside out
 
@@ -126,7 +142,7 @@ left padding    A    gap    Receiver    right padding
 ```
 
 A ends at x = 112. Receiver begins at 195. Its padding puts B at 211,
-where e1 ends. In general [`_width`](../../dsl_diagram/layout.py#L365-L394)
+where e1 ends. In general [`_width`](../../dsl_diagram/layout.py#L376-L405)
 adds widths and gaps across. Down a stack it combines the left and
 right reaches, including labels and channels. Both calculations respect
 the container's padding and minimum width.
@@ -134,7 +150,7 @@ the container's padding and minimum width.
 ### Place the horizontal lines
 
 A **track** is the y coordinate of a horizontal leg. The
-[sweep](../../dsl_diagram/layout.py#L535-L597) visits legs by the later
+[sweep](../../dsl_diagram/layout.py#L546-L608) visits legs by the later
 stack member they need, breaking ties by message key. A aligns with
 its sole stacked neighbour B. Both start at y = 82.
 
@@ -152,16 +168,16 @@ their partners' lower edges.
 
 ## How Opening Explorer combines the rules
 
-[`_rows`](../../dsl_diagram/layout.py#L186-L221) starts a new row for
+[`_rows`](../../dsl_diagram/layout.py#L192-L227) starts a new row for
 an unanchored item. Anchoring to the last row opens the next one.
 Anchoring to the penultimate row joins the current one. Reaching further
 back fails. In [Opening Explorer](../examples/opening.diagram#L1-L17),
 App occupies row 0. Presentation opens row 1 under `explore`. Data joins
-row 1 under `port`. [Horizontal placement](../../dsl_diagram/layout.py#L457-L483)
+row 1 under `port`. [Horizontal placement](../../dsl_diagram/layout.py#L468-L494)
 aligns the named leaves' centres and rejects overlap or reversed order.
 
 A **lane** is the x coordinate of a vertical leg. For an ordinary pair,
-[`_lanes`](../../dsl_diagram/layout.py#L611-L661) takes the overlap of
+[`_lanes`](../../dsl_diagram/layout.py#L622-L672) takes the overlap of
 the boxes' horizontal spans, trims 16 px from each end and centres one
 or two lanes there. It can shift them right to clear a frame title.
 A transit fixes its lane through a slot. The lane must still reach the

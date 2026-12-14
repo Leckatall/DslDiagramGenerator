@@ -3,7 +3,7 @@
 These are acceptance inputs for the [v1 contract](../spec.md).
 Each row is an independent test. Locations are 1-based `line:column`.
 Use [chess.toml](chess.toml), the enabled elbow provider, matching fonts and
-a nonblank host alt unless the test changes one of them. Expect no SVG.
+a nonblank host alt unless the test changes one of them. Expect no SVG on failure.
 Message wording may vary. Check the code, locations and actionable detail.
 
 ## Source and resolution
@@ -57,8 +57,10 @@ leaves an unresolved reference.
   corridor. Expect `ROUTE opening.diagram:21:1` with `e3`, the port declaration
   on line 7 and the blocked side. Distinguish this from an exception.
 
-The smallest pair of interleaving bypasses requires four ordered endpoints.
-Use this as `cross.diagram`.
+### Interleaving bypasses
+
+As a positive control, render this as `cross.diagram`. Expect A → C on
+the right and B → D on the left, with two clear labels and two heads.
 
 ```text
 a = component "A"
@@ -69,11 +71,23 @@ a -> c "first"
 b -> d "second"
 ```
 
-Expect `ROUTE cross.diagram:6:1` citing 5:1. Two paths on the same exterior
-side would cross. Layout rejects interleaving before it tries a mirror.
-Swap the declarations of b and c to get two adjacent pairs without changing
-edge ordinals. See the [blocked bypass](../handbook/layout.md#when-a-bypass-fits)
-for a case where a mirror helps.
+Now try `cycle.diagram`. Every pair needs opposite sides.
+
+```text
+a = component "A"
+b = component "B"
+c = component "C"
+d = component "D"
+e = component "E"
+f = component "F"
+a -> d "first"
+b -> e "second"
+c -> f "third"
+```
+
+Expect `ROUTE cycle.diagram:9:1` citing 7:1 and 8:1. More width cannot
+give the stack a third side. Move the declaration of D just after A to
+make the first pair adjacent. The other two can now use opposite sides.
 
 ## Project and host
 
@@ -84,6 +98,9 @@ for a case where a mirror helps.
 | Repeat the `port` key on the following line | `CONFIG chess.toml:15:1`, cite 14:1, CLI 2 |
 | Omit the provider allowlist with the original chess config | `PROVIDER chess.toml:14:9` at the quoted value, enable the installed entry or remove the mapping, CLI 2 |
 | Request a missing entry, two packages claiming `elbow`, or API 2 | `PROVIDER` at the host's provider option with the requested name and reason, CLI 2 |
+| Pass `--wrap-px 0` | `OPTIONS` at `--wrap-px`, CLI 2. A non-integer is also a usage error. |
+| Return two passages for e4 in [Opening Explorer](opening.diagram) | `PLUGIN opening.diagram:22:1`, name `elbow.transit`, `route` and e4, cite line 7 |
+| Return a conflict with no edges | `PLUGIN` from `route`. A declared blockage must identify a message through the port. |
 | Throw while routing e3 or return a path outside the allocated port | `PLUGIN opening.diagram:21:1`, identify `elbow.transit` and `route`, CLI 1 |
 | Remove the regular face | `FONT chess.toml:4:1`, name the required file, CLI 2 |
 | Use a face missing the arrow in [board-move.diagram](board-move.diagram) | `GLYPH board-move.diagram:11:21`, identify U+2192 and face, CLI 1 |

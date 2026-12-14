@@ -17,17 +17,17 @@ In [chess.toml](../examples/chess.toml#L10-L16), `port` selects
 name `transit`. Loading an entry point executes Python in the host
 process. Enable only packages you trust.
 
-[`load_registry`](../../dsl_diagram/providers.py#L184-L275) starts with
+[`load_registry`](../../dsl_diagram/providers.py#L191-L282) starts with
 `box`, `frame`, `solid` and `dashed`. It checks the requested names,
 loads each descriptor and checks **every** project alias against the
 result. Removing `via` from the source still leaves the elbow dependency
 if the configuration names it. A missing or ambiguous registration gives
-`PROVIDER`. See [the registry tests](../../tests/test_providers.py#L292-L373).
+`PROVIDER`. See [the registry tests](../../tests/test_providers.py#L414-L495).
 
 ## What the host asks for
 
-The [API 1 protocol](../../dsl_diagram/model.py#L818-L844) requires
-deterministic results. [Registration](../../dsl_diagram/providers.py#L287-L312)
+The [API 1 protocol](../../dsl_diagram/model.py#L823-L849) requires
+deterministic results. [Registration](../../dsl_diagram/providers.py#L294-L319)
 checks the role and that all four operations are callable. The role determines
 which operations run.
 
@@ -38,18 +38,18 @@ which operations run.
 | Transit | `measure`, `slots`, `route` when used, `paint` |
 | Message | Read `dash` |
 
-[`measure`](../../dsl_diagram/layout.py#L279-L307) receives a measured
+[`measure`](../../dsl_diagram/layout.py#L289-L318) receives a measured
 title, spacing and the messages meeting the element. Each such *incident*
 records the edge key, entry or exit sides as applicable, and measured
 label. The provider returns minimum sizes and can reserve padding,
 protected areas and corridors. A container receives no incidents and its
 display title serves as the request's element name.
 
-[`slots`](../../dsl_diagram/model.py#L740-L762) describes named places
+[`slots`](../../dsl_diagram/model.py#L745-L767) describes named places
 along the perimeter. Layout uses transit slots for routing. An ordinary
-node's plan passes a type check, then the core chooses its attachments.
+node can return an empty plan. The core chooses its attachments.
 
-[`paint`](../../dsl_diagram/_geometry.py#L318-L337) gets final local bounds
+[`paint`](../../dsl_diagram/_geometry.py#L318-L339) gets final local bounds
 and a measured title. A box may have grown since measurement. Centre the
 title using the final dimensions and let the host translate the drawing
 commands to the page.
@@ -100,8 +100,8 @@ e3   (0, 128) → (138, 128) → (138, 224)
 e4   (114, 224) → (114, 144) → (0, 144)
 ```
 
-To implement another transit, trace the [request records](../../dsl_diagram/model.py#L735-L809)
-alongside the [elbow tests](../../tests/test_providers.py#L483-L508).
+To implement another transit, trace the [request records](../../dsl_diagram/model.py#L740-L814)
+alongside the [elbow tests](../../tests/test_providers.py#L605-L630).
 
 1. In `slots(SlotRequest)`, use the measurement and incidents to return
    a `SlotPlan` containing an entry and exit per message. Give each slot
@@ -125,7 +125,7 @@ with a Python exception, which the host reports as `PLUGIN`.
 ## Try a small extension
 
 In an installable package exposing a module called `acme`, reuse the
-[built-in box](../../dsl_diagram/providers.py#L83-L108) and change its
+[built-in box](../../dsl_diagram/providers.py#L90-L115) and change its
 corner radius from 8 to 16 px.
 
 ```python
@@ -171,32 +171,40 @@ in a temporary directory. The example depends on the current
 
 ## Where to check your own results
 
-The [operation wrapper](../../dsl_diagram/providers.py#L327-L337) retains
-the cause of a provider exception. [Result checks](../../dsl_diagram/providers.py#L340-L412)
-run afterwards. They cover non-negative sizes, regions inside the minimum
-box, orthogonal passages inside final bounds and a limited set of paint
-commands. Providers cannot paint arrowhead polygons.
+A malformed result gives `PLUGIN` with the provider, operation, reason
+and source location. For example, two passages for e4 in [Opening
+Explorer](../examples/opening.diagram#L22) point to line 22 and cite
+the port on line 7. The [operation wrapper](../../dsl_diagram/providers.py#L334-L344)
+preserves exception causes. Keep all diagnostics when handling a
+`DiagramError` from a provider.
 
-There are gaps worth testing in an extension.
+Check these values before returning them.
 
-* [`check_passage`](../../dsl_diagram/providers.py#L379-L410) verifies
-  the chosen entry and exit, reserved label and protected regions.
-  Test repeatability separately by comparing identical requests.
-* A `SlotPlan` can carry `equalities` and `min_separation`. The current
-  layout does not solve them. Check the actual slot offsets yourself.
-* [Passage selection](../../dsl_diagram/layout.py#L770-L799) uses the first
-  candidate's points. The core places the label. A returned rectangle
-  must match the reserved pocket.
-  A conflict's requested extra space goes into the diagnostic. There is
-  no automatic resize and retry.
-* Malformed nested values can fail inside the checker. For example,
-  `check_measure` reads the fields of `padding` before checking their
-  types. Passing `None` there can raise a raw `TypeError`.
-* A stroked rectangle 2 px wide can pass the bounds check. The
-  [SVG writer](../../dsl_diagram/svg.py#L197-L205) then subtracts the
-  stroke and raises `ValueError` because no width remains. Check small
-  shapes with a full render as well as a provider unit test.
+* **Measurement.** Supply nonnegative integer minima and `Insets` for
+  padding. Keep protected regions, corridors and pockets inside the
+  minimum box. Use incident edge IDs for corridors and external labels.
+* **Slots.** Give each slot a unique name and the correct side. Use
+  `END` for an endpoint and one `ENTRY` and one `EXIT` per passage.
+  Use integer offsets with `0 <= low <= high`. The upper bound can
+  exceed the minimum box size. Equalities must name slots in the plan. Layout does not solve `equalities` or enforce
+  `min_separation`, so check the actual offsets.
+* **Routes.** Return exactly one passage per transit edge. Each needs
+  at least one candidate with orthogonal segments between integer
+  points inside the box. [Layout](../../dsl_diagram/layout.py#L781-L812)
+  takes the first candidate and checks its endpoints, protected regions
+  and reserved label pocket. It never tries a second candidate.
+* **Paint.** Keep commands inside the final bounds. A stroked rectangle
+  must leave positive width and height after subtracting the 2 px stroke.
+  Use `start`, `middle` or `end` for text anchors and a boolean for `bold`.
+  Dash patterns, including a message provider's `dash`, are tuples of
+  positive integers. Use `()` for solid lines. The core draws arrowheads.
 
-Use the [provider tests](../../tests/test_providers.py#L413-L545) for
-individual operations and [transit failure tests](../../tests/test_examples.py#L178-L195)
+If a passage is blocked, return a `RouteConflict` with a nonempty tuple
+of edge IDs through this transit, a reason and nonnegative extra space
+requirements. A valid conflict gives `ROUTE`. The diagnostic reports
+the requested space without resizing the box. An empty or unrelated
+edge list gives `PLUGIN`.
+
+See the [malformed result tests](../../tests/test_provider_validation.py)
+and [transit failure tests](../../tests/test_examples.py#L230-L247)
 for what the author sees. Continue to [output and diagnostics](output.md).
