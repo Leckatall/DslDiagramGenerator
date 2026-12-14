@@ -42,7 +42,7 @@ from .model import (
     Stage,
     TextBlock,
 )
-from .providers import call, check_commands, check_dash
+from . import _provider_calls as checked
 
 SP = Spacing()
 LABEL_BASELINE = 15  # below the top of a 20 px label line
@@ -316,13 +316,10 @@ class Draft:
         dx, dy = -min_x, -min_y
 
         def paint(name: str, element: str, span, k, title: TextBlock) -> tuple[Command, ...]:
-            """Call the provider, then check every command, its fields and
-            its stroke against the local box before moving it into place."""
+            """Checked commands in the local box, moved into place."""
             r = self.rects[k]
             local = Rect(0, 0, r.width, r.height)
-            cmds = check_commands(name, call(name, providers[name], "paint",
-                                             PaintRequest(element, span, local, title), span, element=element),
-                                  local, span, element=element)
+            cmds = checked.paint(providers, name, PaintRequest(element, span, local, title))
             return tuple(move(c, r.x + dx, r.y + dy) for c in cmds)
 
         frames = tuple(
@@ -349,7 +346,7 @@ class Draft:
                      line, w, block.size_px, block.bold)
             for n, (line, w) in enumerate(zip(block.lines, block.line_widths))
         )
-        dash = check_dash(m.provider, getattr(providers[m.provider], "dash", ()), m.span, element=f"e{m.key}")
+        dash = checked.message_dash(providers, m.provider, m.span, element=f"e{m.key}")
         return SceneEdge(m.key, m.source, m.target, pts, shaft, head, texts, r, dash, m.via, m.span)
 
 
