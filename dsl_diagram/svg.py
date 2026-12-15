@@ -370,7 +370,8 @@ def render_svg(
     description = describe(scene)
     desc_id = f"{prefix}-desc"
     style = _svg_style.stylesheet(prefix, scene, config, mode=mode, hook=hook,
-                                  usage=writer.usage(), aliases=aliases)
+                                  usage=writer.usage(), aliases=aliases,
+                                  size=(scene.width, scene.height))
     title_id = f"{prefix}-title"
     out = [
         (f'<svg xmlns="{SVG_NS}" id="{prefix}" width="{width}" height="{height}"'

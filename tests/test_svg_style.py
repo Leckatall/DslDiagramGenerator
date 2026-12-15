@@ -115,7 +115,8 @@ class ModeBlockTest(unittest.TestCase):
     def test_root_reset_and_usage_classes(self):
         css = sheet(scene(shape()), usage=Usage(frozenset({3, 2}), frozenset({16}),
                                                 frozenset({700})))
-        self.assertIn("#dsl-p{max-width:none;letter-spacing:normal;", css)
+        self.assertIn("#dsl-p,#dsl-p text,#dsl-p tspan{max-width:none;letter-spacing:normal;", css)
+        self.assertIn("#dsl-p{width:10px;height:10px}", sheet(scene(shape()), size=(10, 10)))
         self.assertIn("user-select:text}", css)
         self.assertLess(css.index(".w2{stroke-width:2px}"), css.index(".w3{stroke-width:3px}"))
         self.assertIn("#dsl-p .s16{font-size:16px}", css)
