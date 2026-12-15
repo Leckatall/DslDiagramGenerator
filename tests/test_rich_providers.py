@@ -131,5 +131,44 @@ class Elbow(unittest.TestCase):
         self.assertEqual(plan.min_separation, spacing.horizontal_lane)
 
 
+
+class HeaderAndDivider(unittest.TestCase):
+    """Paint tokens for the header band and divider (D11); paint only."""
+
+    PORT = block(["Gateway"], TextRole.TITLE, 16, 700, 20, 16)
+
+    def style(self, header):
+        from dsl_diagram.providers import ModeColour
+
+        return SimpleNamespace(header_fill=ModeColour(*header), radius=8, dash=(), stroke_width=2)
+
+    def paint(self, header):
+        from dsl_diagram.providers import DrawLine, DrawRect, Paint
+
+        commands = elbow.ElbowTransit().paint(PaintRequest("p", SPAN, Rect(0, 0, 160, 120), self.PORT,
+                                                           style=self.style(header)))
+        rects = [c for c in commands if isinstance(c, DrawRect)]
+        lines = [c for c in commands if isinstance(c, DrawLine)]
+        return rects, lines, Paint
+
+    def test_divider_uses_its_token(self):
+        _rects, lines, Paint = self.paint(("none", "none"))
+        self.assertEqual([line.stroke for line in lines], [Paint.DIVIDER])
+
+    def test_no_header_rect_by_default(self):
+        rects, _lines, _ = self.paint(("none", "none"))
+        self.assertEqual(len(rects), 1)
+
+    def test_header_band_inside_the_outline(self):
+        rects, lines, Paint = self.paint(("#ddeeff", "#223344"))
+        outer, header, cover = rects
+        band = lines[0].points[0][1]
+        self.assertIs(header.fill, Paint.HEADER)
+        self.assertIs(header.stroke, Paint.NONE)
+        self.assertEqual((header.rect.x, header.rect.y, header.rect.right), (2, 2, 158))
+        self.assertEqual((cover.fill, cover.rect.top, cover.rect.bottom), (Paint.FILL, band, header.rect.bottom))
+        self.assertEqual(header.radius, 6)
+
+
 if __name__ == "__main__":
     unittest.main()
