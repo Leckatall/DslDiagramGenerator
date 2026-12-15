@@ -204,10 +204,15 @@ class StraightUnit(unittest.TestCase):
         self.transit = elbow.ElbowTransit()
         self.measure = self.transit.measure(MeasureRequest("bus", self.span, title, Spacing(), self.incidents))
 
-    def test_slots_pair_west_and_east_as_equal(self):
+    def test_slots_can_pair_west_and_east_as_equal(self):
         from dsl_diagram.model import SlotRequest
 
+        from unittest import mock
+
         plan = self.transit.slots(SlotRequest("bus", self.span, self.measure, self.incidents))
+        self.assertEqual(plan.equalities, ())  # jog fallback until the core raises earlier tracks
+        with mock.patch.object(elbow, "EQUAL_STRAIGHT", True):
+            plan = self.transit.slots(SlotRequest("bus", self.span, self.measure, self.incidents))
         self.assertEqual(plan.equalities, (("e1.west.entry", "e1.east.exit"), ("e2.west.exit", "e2.east.entry")))
         self.assertFalse(self.measure.external_labels)
         self.assertTrue(all(c.pocket is None for c in self.measure.corridors))

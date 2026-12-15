@@ -316,9 +316,16 @@ def _straight_measure(request: MeasureRequest) -> Measure:
                    protected=(Rect(0, 0, width, band + outline_extra(s)),), corridors=corridors)
 
 
+EQUAL_STRAIGHT = False
+"""Declare each straight message's west and east slots equal. Off until the
+core can raise an earlier track to meet a later one (G10 limit): with it on,
+a pass whose east track lands lower fails ROUTE instead of jogging."""
+
+
 def _straight_slots(request: SlotRequest) -> SlotPlan:
-    """West and east slots per message from its track down; each pair is
-    declared equal, so the passage is straight when the core honours it."""
+    """West and east slots per message from its track down. With
+    ``EQUAL_STRAIGHT`` each pair is declared equal, so the passage is
+    straight; otherwise the route jogs where the offsets differ."""
     m, s = request.measure, request.spacing
     lows = {c.edge: c.rect.y for c in m.corridors}
     slots: list[Slot] = []
@@ -331,7 +338,8 @@ def _straight_slots(request: SlotRequest) -> SlotPlan:
             names.append(slot_name(k, side, use))
             slots.append(Slot(names[-1], k, side, use, low, OPEN))
         equal.append((names[0], names[1]))
-    return SlotPlan(tuple(slots), min_separation=s.horizontal_lane, equalities=tuple(equal))
+    return SlotPlan(tuple(slots), min_separation=s.horizontal_lane,
+                    equalities=tuple(equal) if EQUAL_STRAIGHT else ())
 
 
 def _straight_route(request: RouteRequest) -> RouteResult:
