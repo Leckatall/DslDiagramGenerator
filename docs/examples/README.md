@@ -32,16 +32,21 @@ labels are literal text from the [regression case](../chess-diagrams.md).
 No chess checkout is needed.
 
 The [renderer tests](../../tests/test_examples.py) use the original inputs.
-Run `python -m unittest discover -s tests -p test_examples.py -v` after
-[setting up the fonts](../handbook/changes.md#establish-a-baseline).
+After [setting up the fonts](../handbook/changes.md#establish-a-baseline),
+run this from the repository root.
+
+```sh
+uv run --locked --extra sphinx python -m unittest discover -s tests -p test_examples.py -v
+```
+
 The stack widths reflect [independent left and right bounds](../handbook/layout.md#make-room-between-neighbours)
 and the stroke at the outermost bypass. The sketches use symmetric bands.
 For the frame examples, compare the [vertical metrics](../handbook/decisions.md#which-measurements-should-a-test-trust).
 
 ## How to check the evidence
 
-From the repository root, run `python docs/examples/check.py` with Python
-3.11 or later. [The checker](check.py) uses only the standard library.
+From the repository root, run `uv run --locked python docs/examples/check.py`.
+[The checker](check.py) uses only the Python 3.11+ standard library.
 It checks the two fenced bodies, sizes, IDs across sketches, message text,
 dashes, endpoints, port turns, head counts, title and label rectangles, first-segment projection,
 orthogonality, path separation and avoidance of ordinary box interiors.

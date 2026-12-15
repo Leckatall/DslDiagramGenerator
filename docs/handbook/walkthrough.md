@@ -155,7 +155,7 @@ diagram's target from [112](../examples/chess.toml#L8) to 105 px.
 From `docs/examples`, with the Arial paths set in `chess.toml`, run
 
 ```sh
-dsl-diagram opening.diagram --config chess.toml --provider elbow --width 691 --wrap-px 105 --alt "Session requests opening statistics through OpeningExplorer." -o lookup.svg
+uv run --locked dsl-diagram opening.diagram --config chess.toml --provider elbow --width 691 --wrap-px 105 --alt "Session requests opening statistics through OpeningExplorer." -o lookup.svg
 ```
 
 In Python pass `width=691, wrap_px=105`. In the [first fence](../examples/page.md)
@@ -187,11 +187,11 @@ override leaves the next call or fence free to inherit the project value.
 
 ## Reproduce the checks
 
-After [installation](../../README.md#render-your-first-diagram), run this
-from the repository root.
+After [setting up the reference fonts](changes.md#establish-a-baseline),
+run this from the repository root.
 
 ```sh
-python -m unittest discover -s tests -p test_examples.py -v
+uv run --locked --extra sphinx python -m unittest discover -s tests -p test_examples.py -v
 ```
 
 Look for `test_opening_transit_and_identity` and `test_opening_width_and_reflow`.

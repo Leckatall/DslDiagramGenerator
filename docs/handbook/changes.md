@@ -10,13 +10,32 @@ in [the Opening Explorer test](../../tests/test_examples.py#L184-L203).
 
 ## Establish a baseline
 
-From the repository root, use a Python 3.11 or newer virtual environment.
-Install the optional dependencies if you want to exercise the Sphinx host.
+From the repository root, use [uv](https://docs.astral.sh/uv/getting-started/installation/)
+with Python 3.11 or newer. Include the `sphinx` extra for the full suite.
+The `--locked` flag makes a stale lockfile an error.
 
 ```sh
-python -m pip install -e ".[sphinx]"
-python -m unittest discover -s tests -v
+uv sync --locked --extra sphinx
+uv run --locked --extra sphinx python -m unittest discover -s tests -v
+uv run --locked --extra sphinx python -m unittest discover -s tests -p test_examples.py -v
+uv run --locked python docs/examples/check.py
+uv lock --check
 ```
+
+To check the library and CLI without Sphinx or MyST, run the commands below.
+`uv sync` removes packages outside the selected dependencies. To keep a full
+environment alongside the minimal one, set `UV_PROJECT_ENVIRONMENT` to
+a new directory such as `.venv-base` in a separate shell before running
+both commands.
+
+```sh
+uv sync --locked
+uv run --locked python -m unittest discover -s tests -v
+```
+
+Expect Sphinx and MyST tests to skip in the minimal environment. To check
+a particular interpreter, add `--python 3.11` or `--python 3.13` after
+`--locked` on both commands. Use a separate environment for each version.
 
 Read the skip messages. For the reference run, point
 `DSL_DIAGRAM_FONTS` at the directory containing `arial.ttf`, `arialbd.ttf`,
@@ -25,7 +44,7 @@ For example, in PowerShell, if Windows has the matching files, run
 
 ```powershell
 $env:DSL_DIAGRAM_FONTS = Join-Path $env:WINDIR Fonts
-python -m unittest discover -s tests
+uv run --locked --extra sphinx python -m unittest discover -s tests
 ```
 
 The [test helper](../../tests/reference_fonts.py) uses only the directory
@@ -40,15 +59,39 @@ replacement, and wrong-family errors. For an exact reference run install
 the Sphinx extra, supply all four matching faces and check for zero skips.
 This lookup applies only to tests. A real render reads paths from TOML.
 
-The separate command `python docs/examples/check.py` checks the
+The separate command `uv run --locked python docs/examples/check.py` checks the
 [hand-drawn studies](../examples/check.py#L1-L14). Use
 `test_examples.py` to exercise the renderer.
+
+## Update dependencies and check the package
+
+Keep supported version ranges in [pyproject.toml](../../pyproject.toml).
+After changing a range, run `uv lock`. To update one dependency within its
+range, use `uv lock --upgrade-package fonttools`, substituting the package
+you want to upgrade. Review the [lockfile](../../uv.lock) diff, including
+Python version markers and the optional Sphinx dependencies. Run both
+test configurations above and commit the lockfile with any metadata changes.
+
+Run `uv build` to create a source archive and wheel in `dist/`. The build
+uses setuptools in an isolated environment. Check both archives for all
+Python modules and the six [starter files](../../dsl_diagram/starter_data),
+including both Lato fonts, the licence and the source notes.
+
+From outside the checkout, create a fresh environment with `uv venv`.
+Activate it and run `uv pip install "<wheel-path>"` with the path to the new
+wheel. Confirm that `dsl_diagram.__file__` points inside the environment,
+Sphinx is absent and the `elbow` entry point loads. Repeat the
+[starter](../../README.md#render-your-first-diagram) and
+[narrow render](../../README.md#fit-one-diagram) offline using the installed
+commands directly. Expect 382 × 216 and 340 × 256 respectively. In a second
+environment with pip, run `python -m pip install "<wheel-path>[sphinx]"`
+and verify that `import dsl_diagram.sphinx, myst_parser` succeeds.
 
 ## Find the first wrong value
 
 For a quick inspection without installing fonts, the layout tests
 provide [a small in-memory profile](../../tests/test_layout.py#L31-L56).
-Run this from the repository root in a Python session.
+Start `uv run --locked python` from the repository root.
 
 ```python
 import sys
@@ -130,7 +173,7 @@ where no trial fits and a success that never calls the advice search.
 Use a focused run while editing. Substitute a file name from the table.
 
 ```sh
-python -m unittest discover -s tests -p test_layout.py -v
+uv run --locked --extra sphinx python -m unittest discover -s tests -p test_layout.py -v
 ```
 
 | Change | Focused tests |
