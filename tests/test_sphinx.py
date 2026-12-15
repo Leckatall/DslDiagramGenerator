@@ -125,7 +125,8 @@ class SphinxCase(unittest.TestCase):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         src = root / "src"
-        for name, text in {"conf.py": 'extensions = ["dsl_diagram.sphinx"]\n' + conf,
+        base = 'extensions = ["dsl_diagram.sphinx"]\ndiagram_on_error = "raise"\n'
+        for name, text in {"conf.py": base + conf,
                            **files}.items():
             path = src / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -266,16 +267,49 @@ class DirectiveTest(SphinxCase):
         self.assertIn("UNKNOWN index.rst:10:8", str(error))
         self.assertIsInstance(error.__cause__, DiagramError)
 
-    def test_unsupported_builder_fails(self):
-        error = self.failure(self.project({"index.rst": RST_PAGE, "diagram.toml": TOML}),
-                             FakeRender(), builder="text")
-        self.assertIsInstance(error, ext.DiagramBuildError)
-        self.assertIn("HTML", str(error))
+    def build_logged(self, src: Path, render, builder: str = "html"):
+        out = src.parent / f"out-{builder}"
+        warnings = io.StringIO()
+        app = Sphinx(str(src), str(src), str(out), str(src.parent / f"dt-{builder}"),
+                     builder, status=None, warning=warnings, freshenv=True)
+        with mock.patch.object(dsl_diagram, "_pipeline", render):
+            app.build()
+        return app, out, warnings.getvalue()
+
+    def test_non_html_builders_get_alt_text_and_one_warning(self):
+        src = self.project({"index.rst": RST_PAGE, "diagram.toml": TOML})
+        app, out, log = self.build_logged(src, FakeRender(), "text")
+        self.assertEqual(app.statuscode, 0)
+        self.assertEqual((out / "index.txt").read_text(encoding="utf-8").count("A goes to B."), 2)
+        self.assertEqual(log.count("[dsl_diagram.builder]"), 1)
+        for builder in ("dummy", "xml", "gettext"):
+            with self.subTest(builder=builder):
+                app, _, log = self.build_logged(src, FakeRender(), builder)
+                self.assertEqual((app.statuscode, log.count("dsl_diagram")), (0, 0))
+
+    def test_log_mode_keeps_errors_local_to_the_page(self):
+        src = self.project({"index.rst": RST_PAGE, "other.rst": "Other\n=====\n",
+                            "diagram.toml": TOML}, conf='diagram_on_error = "log"\n')
+        app, out, log = self.build_logged(src, FakeRender(unknown_at(3, 1, 4)))
+        self.assertEqual(app.statuscode, 0)
+        self.assertRegex(log, r"index\.rst:11: ERROR: UNKNOWN index\.rst:11:4: "
+                         r"No declaration for missing\.(?s:.*)\[dsl_diagram\.unknown\]")
+        html = (out / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(html.count('<div class="dsl-diagram dsl-diagram-error" role="note">'
+                                    '<p>A goes to B.</p><p>Diagram not rendered: UNKNOWN, '
+                                    'see build log</p></div>'), 2)
+        self.assertTrue((out / "other.html").is_file())
+
+    def test_invalid_on_error_value_is_a_config_error(self):
+        src = self.project({"index.rst": RST_PAGE, "diagram.toml": TOML},
+                           conf='diagram_on_error = "ignore"\n')
+        with self.assertRaises(SphinxError):
+            self.build(src, FakeRender())
 
 
 @unittest.skipUnless(HAVE_MYST, "myst_parser is not installed")
 class MystTest(SphinxCase):
-    CONF = 'extensions = ["myst_parser", "dsl_diagram.sphinx"]\n'
+    CONF = 'extensions = ["myst_parser", "dsl_diagram.sphinx"]\ndiagram_on_error = "raise"\n'
 
     def page(self) -> str:
         return (EXAMPLES / "page.md").read_text(encoding="utf-8")

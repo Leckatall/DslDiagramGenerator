@@ -15,16 +15,23 @@ embed; default link). Site options: ``diagram_scheme_attribute`` and
 the directive's options (``:width:``, ``:wrap-px:``) as their origin. Each fence renders with instance key ``<docname>#<ordinal>`` so
 duplicate blocks on one page get distinct IDs.
 
-Render failures and unsupported builders fail the build with
-:class:`DiagramBuildError`. Diagnostics are re-anchored from body coordinates
-to the original page line and column, including indentation the parser
-removed (e.g. inside a list item).
+Render failures stay local to their page (``diagram_on_error = "log"``, the
+default): each diagnostic is logged as an error at its page location
+(``type="dsl_diagram"``, ``subtype=<code>``), the fence becomes a visible
+placeholder holding the alt text, and the build continues, so ``-W`` fails
+it and ``--keep-going`` lists every error. ``"raise"`` aborts with
+:class:`DiagramBuildError`. Non-HTML builders get the alt text as a
+paragraph and one ``dsl_diagram.builder`` warning (none for analysis
+builders). Diagnostics are re-anchored from body coordinates to the original
+page line and column, including indentation the parser removed (e.g. inside
+a list item).
 
 Only this module imports Sphinx; the core and CLI never do.
 """
 
 from __future__ import annotations
 
+import html
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -34,7 +41,7 @@ from typing import Any, ClassVar
 
 from docutils import nodes
 from docutils.parsers.rst import directives
-from sphinx.errors import SphinxError
+from sphinx.errors import ConfigError, SphinxError
 from sphinx.util import logging as sphinx_logging
 from sphinx.util.docutils import SphinxDirective
 
@@ -84,9 +91,14 @@ class DiagramBuildError(SphinxError):
         self.error = error
 
 
+ON_ERROR = ("log", "raise")
+ANALYSIS_BUILDERS = frozenset({"linkcheck", "gettext", "dummy", "xml", "pseudoxml", "changes"})
+
+
 class diagram(nodes.General, nodes.Element):
     """Holds rendered SVG text in ``node["svg"]`` (without ``@font-face``)
-    and the font delivery plan in ``node["delivery"]``."""
+    and the font delivery plan in ``node["delivery"]``. A placeholder for a
+    failed render has ``node["error"]`` (the first code) and no SVG."""
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +253,29 @@ class DiagramDirective(SphinxDirective):
     }
 
     def run(self) -> list[nodes.Node]:
+        try:
+            return self._run()
+        except DiagramBuildError as failure:
+            if self.config.diagram_on_error == "raise" or failure.error is None:
+                raise
+            return [self._placeholder(failure.error)]
+
+    def _placeholder(self, error: DiagramError) -> nodes.Node:
+        """Log every diagnostic at its page location; stand in for the figure."""
+        docname = self.env.docname
+        page_name = Path(self.env.doc2path(docname, False)).as_posix()
+        for diagnostic in error.diagnostics:
+            span = diagnostic.span
+            line = span.line if span is not None and span.source == page_name else self.lineno
+            _LOGGER.error(str(diagnostic), location=(docname, line), type="dsl_diagram",
+                          subtype=diagnostic.code.value.lower())
+        alt = (self.options.get("alt") or "").strip()
+        node = diagram(alt=alt, error=error.diagnostics[0].code.value,
+                       instance=instance_key(docname, self.env.temp_data.get(_ORDINAL, 0)))
+        self.set_source_info(node)
+        return node
+
+    def _run(self) -> list[nodes.Node]:
         env = self.env
         docname = env.docname
         page_name = Path(env.doc2path(docname, False)).as_posix()
@@ -305,7 +340,7 @@ class DiagramDirective(SphinxDirective):
             faces = getattr(env, ENV_FACES).setdefault(docname, [])
             faces += [face for face in delivery.faces if face not in faces]
         node = diagram(svg=result.svg, instance=instance_key(docname, ordinal),
-                       delivery=delivery)
+                       delivery=delivery, alt=alt)
         self.set_source_info(node)
         return [node]
 
@@ -417,7 +452,14 @@ def _read_lines(path: str | None) -> list[str]:
 
 def visit_diagram_html(translator: Any, node: diagram) -> None:
     """A keyboard-scrollable region named by the figure's title (G15), with
-    the ``@font-face`` block resolved against this page's URI (G05)."""
+    the ``@font-face`` block resolved against this page's URI (G05). A failed
+    render becomes a note holding the alt text (G13)."""
+    if node.get("error"):
+        translator.body.append(
+            '<div class="dsl-diagram dsl-diagram-error" role="note">'
+            f'<p>{html.escape(node.get("alt", ""))}</p>'
+            f'<p>Diagram not rendered: {html.escape(node["error"])}, see build log</p></div>\n')
+        raise nodes.SkipNode
     markup = node["svg"]
     delivery = node.get("delivery")
     if delivery is not None:
@@ -433,17 +475,30 @@ def visit_diagram_html(translator: Any, node: diagram) -> None:
 
 
 def visit_diagram_unsupported(translator: Any, node: diagram) -> None:
-    raise DiagramBuildError(
-        f"The diagram directive needs an HTML builder, not {type(translator).__name__}."
-    )
+    """Fallback for writers that still meet a figure: draw nothing (the
+    doctree-resolved handler has already put the alt text in its place)."""
+    raise nodes.SkipNode
+
+
+_WARNED = "_dsl_diagram_builder_warned"
 
 
 def _check_builder(app: Any, doctree: nodes.document, docname: str) -> None:
-    if app.builder.format != "html" and any(doctree.findall(diagram)):
-        raise DiagramBuildError(
-            f"{docname}: the diagram directive supports HTML builders only, "
-            f"not {app.builder.name!r}."
-        )
+    """Replace figures with their alt text for non-HTML builders, warning
+    once per build and builder (not for analysis builders)."""
+    if app.builder.format == "html":
+        return
+    found = list(doctree.findall(diagram))
+    for node in found:
+        node.replace_self(nodes.paragraph(text=node.get("alt", "")))
+    if found and app.builder.name not in ANALYSIS_BUILDERS:
+        warned = getattr(app, _WARNED, set())
+        if app.builder.name not in warned:
+            warned.add(app.builder.name)
+            setattr(app, _WARNED, warned)
+            _LOGGER.warning(f"the diagram directive draws figures for HTML builders only; "
+                            f"{app.builder.name!r} gets their alt text", type="dsl_diagram",
+                            subtype="builder")
 
 
 def _purge(app: Any, env: Any, docname: str) -> None:
@@ -495,6 +550,9 @@ def _outdated(app: Any, env: Any, added: set, changed: set, removed: set) -> lis
 
 
 def _builder_inited(app: Any) -> None:
+    if app.config.diagram_on_error not in ON_ERROR:
+        raise ConfigError(f"diagram_on_error must be 'log' or 'raise', "
+                          f"not {app.config.diagram_on_error!r}")
     setattr(app.env, ENV_CONFDIR, str(app.confdir))
 
 
