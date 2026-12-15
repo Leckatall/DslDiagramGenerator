@@ -3,10 +3,10 @@ numbered = true
 font = "Lato"
 regular = "fonts/Lato-Regular.ttf"
 bold = "fonts/Lato-Bold.ttf"
-font_license = "fonts/OFL.txt"
 title_px = 16
 label_px = 15
 wrap_px = 120
+font_license = "fonts/OFL.txt"
 
 [kinds]
 group = "frame"
