@@ -20,7 +20,7 @@ from .model import (
 )
 
 __all__ = ["Diagnostic", "DiagramError", "RenderResult", "Scene", "render"]
-__version__ = "1.0.0"
+__version__ = "1.1.0.dev1"
 
 DEFAULT_CONFIG = "diagram.toml"
 DEFAULT_INSTANCE = "diagram"

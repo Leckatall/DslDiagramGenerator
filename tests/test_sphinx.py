@@ -467,7 +467,7 @@ class ThemeHostTest(RealRenderTest):
         src, _ = self.starter_project("")
         toml = src / "diagram.toml"
         toml.write_text(toml.read_text(encoding="utf-8")
-                        + '\n[role_styles.message]\nlabel_colour = "#dddddd"\n',
+                        + '\n[role_styles.message.light]\nlabel_colour = "#dddddd"\n',
                         encoding="utf-8")
         out = src.parent / "out"
         warnings = io.StringIO()
