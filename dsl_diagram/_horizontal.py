@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from . import _strokes as strokes
 from ._causes import Causes, Reach, bounds, cite, union
+from ._diagram import Role
 from ._measurement import LabelPlan, Measurements
 from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key, slot_leg
 from .model import (
@@ -36,6 +37,7 @@ from .model import (
 )
 
 SP = Spacing()
+WIDEN_ROUNDS = 4  # placements that may widen boxes to reach transit lanes
 
 
 @dataclass(frozen=True)
@@ -61,11 +63,22 @@ def place_horizontally(diagram: ResolvedDiagram, topology: Topology, measured: M
     """Widths, then x for each row of root items (C.2): the first item at
     0, later unanchored items centred on it, anchored items centred under
     their anchors. Raises ``PLACEMENT`` when anchored items in a row
-    would overlap or swap."""
-    placer = _Placer(topology, measured, labels, diagram)
-    for item in diagram.root.children:
-        placer.size(item)
-    placer.place_rows(diagram.root.children)
+    would overlap or swap.
+
+    A box at the far end of a transit lane widens symmetrically until the
+    lane meets it clear of its corners (G07); placement then repeats with
+    the wider box, a bounded number of times."""
+    widen: dict[str, int] = {}
+    for _ in range(WIDEN_ROUNDS):
+        placer = _Placer(topology, measured, labels, diagram, widen)
+        for item in diagram.root.children:
+            placer.size(item)
+        placer.place_rows(diagram.root.children)
+        need = placer.lanes.lane_reach(diagram, placer.placement)
+        if all(widen.get(e, 0) >= w for e, w in need.items()):
+            break
+        for e, w in need.items():
+            widen[e] = max(widen.get(e, 0), w)
     return placer.placement
 
 
@@ -110,8 +123,10 @@ class _Placer:
     """Sizes items from the inside out and places them, filling one
     ``HorizontalPlacement``."""
 
-    def __init__(self, topology: Topology, measured: Measurements, labels: LabelPlan, diagram=None):
+    def __init__(self, topology: Topology, measured: Measurements, labels: LabelPlan, diagram=None,
+                 widen: dict[str, int] | None = None):
         self.measured, self.labels, self.topology = measured, labels, topology
+        self.widen = widen or {}  # element id -> least width that reaches a transit lane
         self.lanes = _LaneSolver(topology, measured, labels, diagram)
         self.sp = self.lanes.sp
         self.placement = HorizontalPlacement({}, {}, {})
@@ -122,10 +137,12 @@ class _Placer:
         measure = self.measured.measures[key]
         width, causes = self.placement.width, self.placement.width_causes
         if isinstance(item, Element):
-            width[key] = measure.min_width
+            width[key] = max(measure.min_width, self.widen.get(key, 0))
             # the title limits only a box its text widens past the provider minimum
             titled = self.measured.titles[key].width + self.sp.box_padding >= measure.min_width - 1
             causes[key] = cite(item.title, "limiting box title") if titled else cite(item, "box at minimum width")
+            if width[key] > measure.min_width:
+                causes[key] = cite(item, "box widened to reach a transit lane")
             return width[key]
         widths = [self.size(c) for c in item.children]
         pad = measure.padding
@@ -277,6 +294,35 @@ class _LaneSolver:
         channel_x, channel_causes = self._channels(frame, placed, lane_x, sides)
         return Lanes(lane_x, sides, channel_x, channel_causes)
 
+    def _transit_slot(self, leg: PlannedLeg):
+        transit = self.topology.transit_of(leg)
+        side = leg.source_side if leg.source == transit else leg.target_side
+        return next((s for s in self.measured.slot_plans[transit].slots
+                     if s.side is side and slot_leg(s, transit, (leg,)) is leg), None)
+
+    def lane_reach(self, diagram, placed: HorizontalPlacement) -> dict[str, int]:
+        """Boxes a transit lane misses: element id -> the least width, of the
+        box's parity, that keeps its centre and meets the lane clear of
+        its corners."""
+        need: dict[str, int] = {}
+        for leg in self.topology.legs:
+            transit = self.topology.transit_of(leg) if leg.kind is LegKind.LANE else None
+            slot = self._transit_slot(leg) if transit else None
+            if slot is None:
+                continue
+            other = leg.target if leg.source == transit else leg.source
+            if self.topology.elements[other].role is Role.TRANSIT:
+                continue
+            x = placed.x[transit] + slot.low
+            left, right = placed.x_span(other)
+            if left + self.sp.corner <= x <= right - self.sp.corner:
+                continue
+            width = right - left
+            least = max(width, abs(2 * x - (left + right)) + 2 * self.sp.corner)
+            least += (least - width) % 2
+            need[other] = max(need.get(other, 0), least)
+        return need
+
     def _transit_lane(self, leg: PlannedLeg, placed: HorizontalPlacement, lane_x: dict[PlannedLeg, int],
                       sides: dict[PlannedLeg, Side]) -> None:
         """A lane at the transit's slot; its label takes the side of the
@@ -285,8 +331,7 @@ class _LaneSolver:
         transit = self.topology.transit_of(leg)
         side = leg.source_side if leg.source == transit else leg.target_side
         edge = leg.message.key
-        slot = next((s for s in self.measured.slot_plans[transit].slots
-                     if s.side is side and slot_leg(s, transit, (leg,)) is leg), None)
+        slot = self._transit_slot(leg)
         if slot is None:
             fail(Code.ROUTE, f"e{edge}: transit {transit!r} offers no {side.value} slot",
                  leg.message.span, [Related(self.topology.elements[transit].span, "transit declaration")])
@@ -296,10 +341,16 @@ class _LaneSolver:
             sides[leg] = Side.EAST if external.side is Side.EAST else Side.WEST
         other = leg.target if leg.source == transit else leg.source
         left, right = placed.x_span(other)
-        if not left + self.sp.corner <= x <= right - self.sp.corner or self._title_clearance(leg, x, placed):
-            fail(Code.ROUTE, f"e{edge}: transit lane x {x} does not reach {other!r} clear of corners "
-                 "and frame titles", leg.message.span, [Related(self.topology.elements[other].span, "endpoint")],
-                 "Anchor the endpoint's item under the transit.")
+        related = [Related(self.topology.elements[other].span, "endpoint")]
+        if not left + self.sp.corner <= x <= right - self.sp.corner:
+            width = right - left
+            least = max(width, abs(2 * x - (left + right)) + 2 * self.sp.corner)
+            fail(Code.ROUTE, f"e{edge}: transit lane x {x} does not reach {other!r} clear of its corners",
+                 leg.message.span, related,
+                 f"Give {other!r} room to widen to {least + (least - width) % 2} px, or place it under the transit.")
+        if self._title_clearance(leg, x, placed):
+            fail(Code.ROUTE, f"e{edge}: transit lane x {x} crosses a frame title above {other!r}",
+                 leg.message.span, related, "Shorten the frame title, or widen the transit so its lanes clear it.")
 
     def _title_clearance(self, leg: PlannedLeg, x: int, placed: HorizontalPlacement) -> int:
         """How far right the lane at ``x`` must move to clear the protected
