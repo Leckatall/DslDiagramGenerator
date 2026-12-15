@@ -31,7 +31,9 @@ Only this module imports Sphinx; the core and CLI never do.
 
 from __future__ import annotations
 
+import hashlib
 import html
+import importlib.util
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -226,7 +228,9 @@ def provider_entry_points() -> Sequence[Any]:
 
 
 def version_stamp(providers: Sequence[str]) -> tuple[tuple[str, str], ...]:
-    """Versions of the package and the distributions behind each provider."""
+    """Versions of the package and the distributions behind each provider.
+    Deprecated: the env records :func:`render_stamp`, which adds code
+    fingerprints; kept for one minor version."""
     try:
         own = metadata.version("dsl-diagram")
     except metadata.PackageNotFoundError:
@@ -239,6 +243,67 @@ def version_stamp(providers: Sequence[str]) -> tuple[tuple[str, str], ...]:
             f"{e.dist.name}=={e.dist.version}" if e.dist else e.value for e in found
         )
         stamp.append((name, ",".join(versions) or "missing"))
+    return tuple(stamp)
+
+
+_FINGERPRINTS: dict[str, str] = {}
+UNAVAILABLE = "unavailable"
+
+
+def fingerprint_path(directory: Path) -> str:
+    """SHA-256 (16 hex) over the sorted ``(relative path, bytes)`` of every
+    ``*.py`` below ``directory`` (``__pycache__`` excluded), or of one file."""
+    directory = Path(directory)
+    files = ([directory] if directory.is_file() else
+             sorted(p for p in directory.rglob("*.py") if "__pycache__" not in p.parts))
+    digest = hashlib.sha256()
+    for path in files:
+        relative = path.name if path == directory else path.relative_to(directory).as_posix()
+        data = path.read_bytes()
+        digest.update(f"{relative}\0{len(data)}\0".encode())
+        digest.update(data)
+    return digest.hexdigest()[:16]
+
+
+def package_dir(package: str) -> Path | None:
+    """Where ``package`` is imported from: its directory, or its file."""
+    try:
+        spec = importlib.util.find_spec(package)
+    except (ImportError, ValueError):
+        return None
+    if spec is None:
+        return None
+    locations = list(spec.submodule_search_locations or ())
+    if locations:
+        return Path(locations[0])
+    return Path(spec.origin) if spec.origin and spec.origin.endswith(".py") else None
+
+
+def fingerprint(package: str) -> str:
+    """The package's code fingerprint, computed once per process (G14).
+    ``unavailable`` for zip or frozen imports: use ``-E`` after code changes."""
+    if package not in _FINGERPRINTS:
+        where = package_dir(package)
+        try:
+            _FINGERPRINTS[package] = fingerprint_path(where) if where else UNAVAILABLE
+        except OSError:
+            _FINGERPRINTS[package] = UNAVAILABLE
+    return _FINGERPRINTS[package]
+
+
+def render_stamp(providers: Sequence[str]) -> tuple[tuple[str, str, str], ...]:
+    """Version and code fingerprint of this package and of the top-level
+    package behind each provider: any code change, even at the same version
+    (editable or hand-patched installs), rereads every diagram page (G14)."""
+    stamp = [("dsl-diagram", _own_version(), fingerprint("dsl_diagram"))]
+    entries = provider_entry_points()
+    for name in sorted(set(providers)):
+        found = [e for e in entries if e.name == name]
+        versions = ",".join(sorted(
+            f"{e.dist.name}=={e.dist.version}" if e.dist else e.value for e in found))
+        prints = ",".join(sorted({fingerprint(e.value.split(":")[0].split(".")[0])
+                                  for e in found}))
+        stamp.append((name, versions or "missing", prints))
     return tuple(stamp)
 
 
@@ -319,7 +384,7 @@ class DiagramDirective(SphinxDirective):
             env.note_dependency(str(font))
         if not hasattr(env, ENV_STAMPS):
             setattr(env, ENV_STAMPS, {})
-        getattr(env, ENV_STAMPS)[docname] = version_stamp(providers)
+        getattr(env, ENV_STAMPS)[docname] = render_stamp(providers)
         theme = {key: self.options[key].strip() if self.options.get(key) else None
                  for key in ("mode", "fonts")}
 
@@ -576,7 +641,7 @@ def _copy_faces(app: Any, exception: BaseException | None) -> None:
 def _outdated(app: Any, env: Any, added: set, changed: set, removed: set) -> list[str]:
     """Reread pages whose provider or package versions changed."""
     stamps: Mapping[str, tuple] = getattr(env, ENV_STAMPS, {})
-    current = version_stamp(app.config.diagram_providers or ())
+    current = render_stamp(app.config.diagram_providers or ())
     return sorted(
         docname
         for docname, stamp in stamps.items()
@@ -589,6 +654,11 @@ def _builder_inited(app: Any) -> None:
         raise ConfigError(f"diagram_on_error must be 'log' or 'raise', "
                           f"not {app.config.diagram_on_error!r}")
     setattr(app.env, ENV_CONFDIR, str(app.confdir))
+    for name, version, prints in render_stamp(app.config.diagram_providers or ()):
+        if name == "dsl-diagram":
+            _LOGGER.info(f"dsl-diagram {version} from {package_dir('dsl_diagram')} (fp {prints})")
+        else:
+            _LOGGER.info(f"dsl-diagram provider {name}: {version} (fp {prints or '-'})")
 
 
 def _registered() -> Any:
@@ -646,7 +716,7 @@ def setup(app: Any) -> dict[str, Any]:
     app.connect("build-finished", _copy_faces)
     return {
         "version": _own_version(),
-        "env_version": 1,
+        "env_version": 2,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
