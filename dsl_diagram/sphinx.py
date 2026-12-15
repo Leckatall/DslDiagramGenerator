@@ -7,7 +7,11 @@ Without ``diagram_config`` each page uses ``diagram.toml`` beside it.
 
 Directive options: ``:alt:`` (required, nonblank), ``:numbered:`` or
 ``:unnumbered:``, ``:width:`` and ``:wrap-px:`` (positive integers, for this
-fence only). The body is the diagram source. Diagnostics and advice name
+fence only), ``:mode:`` (auto, light or dark) and ``:fonts:`` (name, link or
+embed; default link). Site options: ``diagram_scheme_attribute`` and
+``diagram_scheme_values`` name the page attribute that forces a scheme on
+``auto`` figures (C5, D16). Linked faces are copied to
+``_static/dsl-diagram/fonts/<sha12>/`` when the build finishes (G05). The body is the diagram source. Diagnostics and advice name
 the directive's options (``:width:``, ``:wrap-px:``) as their origin. Each fence renders with instance key ``<docname>#<ordinal>`` so
 duplicate blocks on one page get distinct IDs.
 
@@ -31,10 +35,12 @@ from typing import Any, ClassVar
 from docutils import nodes
 from docutils.parsers.rst import directives
 from sphinx.errors import SphinxError
+from sphinx.util import logging as sphinx_logging
 from sphinx.util.docutils import SphinxDirective
 
 import dsl_diagram
 
+from . import _font_delivery, svg
 from .model import Code, Diagnostic, DiagramError, Related, Span, Stage
 
 __all__ = [
@@ -49,14 +55,21 @@ __all__ = [
 
 ENV_STAMPS = "dsl_diagram_stamps"
 ENV_CONFDIR = "dsl_diagram_confdir"
+ENV_FACES = "dsl_diagram_faces"
 _ORDINAL = "dsl_diagram:ordinal"
 DEFAULT_CONFIG = "diagram.toml"
+_LOGGER = sphinx_logging.getLogger(__name__)
 SPHINX_OPTIONS: Mapping[str, str] = {
     **dsl_diagram.LIBRARY_OPTIONS,
     "alt": ":alt:",
     "width": ":width:",
     "wrap_px": ":wrap-px:",
     "numbered": ":numbered:",
+    "mode": ":mode:",
+    "fonts": ":fonts:",
+    "scheme_attribute": "diagram_scheme_attribute",
+    "scheme_light": "diagram_scheme_values",
+    "scheme_dark": "diagram_scheme_values",
 }
 
 
@@ -72,7 +85,8 @@ class DiagramBuildError(SphinxError):
 
 
 class diagram(nodes.General, nodes.Element):
-    """Holds rendered SVG text in ``node["svg"]``."""
+    """Holds rendered SVG text in ``node["svg"]`` (without ``@font-face``)
+    and the font delivery plan in ``node["delivery"]``."""
 
 
 # ---------------------------------------------------------------------------
@@ -222,6 +236,8 @@ class DiagramDirective(SphinxDirective):
         "unnumbered": directives.unchanged,
         "width": directives.unchanged,
         "wrap-px": directives.unchanged,
+        "mode": directives.unchanged,
+        "fonts": directives.unchanged,
     }
 
     def run(self) -> list[nodes.Node]:
@@ -247,6 +263,8 @@ class DiagramDirective(SphinxDirective):
         if not hasattr(env, ENV_STAMPS):
             setattr(env, ENV_STAMPS, {})
         getattr(env, ENV_STAMPS)[docname] = version_stamp(providers)
+        theme = {key: self.options[key].strip() if self.options.get(key) else None
+                 for key in ("mode", "fonts")}
 
         try:
             result = dsl_diagram._pipeline(
@@ -263,14 +281,37 @@ class DiagramDirective(SphinxDirective):
                     **SPHINX_OPTIONS,
                     "numbered": ":unnumbered:" if numbered is False else ":numbered:",
                 },
+                mode=theme["mode"],
+                fonts=theme["fonts"],
+                scheme_attribute=self.config.diagram_scheme_attribute,
+                scheme_values=self.config.diagram_scheme_values,
+                font_default="link",
+                defer_faces=True,
             )
         except DiagramError as error:
+            self._note(error.dependencies)
             mapped = map_error(error, page_name, lines, page_name)
             raise DiagramBuildError(str(mapped), mapped) from error
 
-        node = diagram(svg=result.svg, instance=instance_key(docname, ordinal))
+        self._note(result.dependencies)
+        for finding in result.diagnostics:
+            mapped = map_error(DiagramError(finding), page_name, lines, page_name)
+            _LOGGER.warning(str(mapped), location=(docname, self.lineno),
+                            type="dsl_diagram", subtype=finding.code.value.lower())
+        delivery = getattr(result, "delivery", None)
+        if delivery is not None and delivery.faces:
+            if not hasattr(env, ENV_FACES):
+                setattr(env, ENV_FACES, {})
+            faces = getattr(env, ENV_FACES).setdefault(docname, [])
+            faces += [face for face in delivery.faces if face not in faces]
+        node = diagram(svg=result.svg, instance=instance_key(docname, ordinal),
+                       delivery=delivery)
         self.set_source_info(node)
         return [node]
+
+    def _note(self, paths: Sequence[Path]) -> None:
+        for path in paths:
+            self.env.note_dependency(str(path))
 
     # -- helpers ----------------------------------------------------------
 
@@ -375,8 +416,18 @@ def _read_lines(path: str | None) -> list[str]:
 
 
 def visit_diagram_html(translator: Any, node: diagram) -> None:
+    """A keyboard-scrollable region named by the figure's title (G15), with
+    the ``@font-face`` block resolved against this page's URI (G05)."""
+    markup = node["svg"]
+    delivery = node.get("delivery")
+    if delivery is not None:
+        builder = translator.builder
+        page = builder.get_target_uri(builder.current_docname)
+        markup = svg.with_faces(markup, _font_delivery.face_css(delivery, page_uri=page))
+    title = f"{svg.instance_prefix(node['instance'])}-title"
     translator.body.append(
-        f'<div class="dsl-diagram" style="overflow-x:auto">{node["svg"]}</div>\n'
+        f'<div class="dsl-diagram" role="region" tabindex="0" aria-labelledby="{title}"'
+        f' style="overflow-x:auto">{markup}</div>\n'
     )
     raise nodes.SkipNode
 
@@ -396,17 +447,40 @@ def _check_builder(app: Any, doctree: nodes.document, docname: str) -> None:
 
 
 def _purge(app: Any, env: Any, docname: str) -> None:
-    getattr(env, ENV_STAMPS, {}).pop(docname, None)
+    for name in (ENV_STAMPS, ENV_FACES):
+        getattr(env, name, {}).pop(docname, None)
 
 
 def _merge(app: Any, env: Any, docnames: set[str], other: Any) -> None:
-    stamps = getattr(env, ENV_STAMPS, None)
-    if stamps is None:
-        stamps = {}
-        setattr(env, ENV_STAMPS, stamps)
-    for docname, stamp in getattr(other, ENV_STAMPS, {}).items():
-        if docname in docnames:
-            stamps[docname] = stamp
+    for name in (ENV_STAMPS, ENV_FACES):
+        records = getattr(env, name, None)
+        if records is None:
+            records = {}
+            setattr(env, name, records)
+        for docname, record in getattr(other, name, {}).items():
+            if docname in docnames:
+                records[docname] = record
+
+
+def _copy_faces(app: Any, exception: BaseException | None) -> None:
+    """Copy every linked face (and licence) the env records into
+    ``_static`` once per build, content-addressed (G05, G14)."""
+    if exception is not None or app.builder.format != "html":
+        return
+    faces: dict = {}
+    for docname in sorted(getattr(app.env, ENV_FACES, {})):
+        for face in getattr(app.env, ENV_FACES)[docname]:
+            faces.setdefault(face, None)
+    if not faces:
+        return
+    try:
+        _font_delivery.copy_faces(faces, Path(app.outdir) / "_static")
+    except DiagramError as error:
+        if app.config.diagram_on_error == "raise":
+            raise DiagramBuildError(str(error), error) from error
+        for diagnostic in error.diagnostics:
+            _LOGGER.error(str(diagnostic), type="dsl_diagram",
+                          subtype=diagnostic.code.value.lower())
 
 
 def _outdated(app: Any, env: Any, added: set, changed: set, removed: set) -> list[str]:
@@ -427,6 +501,9 @@ def _builder_inited(app: Any) -> None:
 def setup(app: Any) -> dict[str, Any]:
     app.add_config_value("diagram_config", None, "env", [str])
     app.add_config_value("diagram_providers", [], "env", [list, tuple])
+    app.add_config_value("diagram_scheme_attribute", None, "env", [str])
+    app.add_config_value("diagram_scheme_values", None, "env", [dict])
+    app.add_config_value("diagram_on_error", "log", "env", [str])
     unsupported = (visit_diagram_unsupported, None)
     app.add_node(
         diagram,
@@ -443,6 +520,7 @@ def setup(app: Any) -> dict[str, Any]:
     app.connect("env-purge-doc", _purge)
     app.connect("env-merge-info", _merge)
     app.connect("env-get-outdated", _outdated)
+    app.connect("build-finished", _copy_faces)
     return {
         "version": _own_version(),
         "env_version": 1,
