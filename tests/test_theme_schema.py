@@ -238,6 +238,61 @@ class Rejected(Base):
         self.config_error('[canvas]\nforeground = "ink"\n', 2, 1, "Unknown canvas key")
 
 
+class ControlCharacters(Base):
+    """Control characters in font names and paths are CONFIG at the value,
+    never an unhandled ValueError (NUL breaks Path.resolve)."""
+
+    def replaced(self, key: str, value: str) -> str:
+        line = next(row for row in BASE.splitlines() if row.startswith(f"{key} = "))
+        return BASE.replace(line, f"{key} = {value}")
+
+    def assert_top_level(self, key: str, line: int):
+        path = Path(self.tmp.name) / "p.toml"
+        path.write_text(self.replaced(key, '"abc\\u0000ttf"'), encoding="utf-8")
+        with self.assertRaises(DiagramError) as caught:
+            load_config(path)
+        d, = caught.exception.diagnostics
+        self.assertEqual((d.code, d.span.line, d.span.column), (Code.CONFIG, line,
+                                                                len(key) + 5))
+        self.assertIn(f"'{key}' contains control character U+0000", d.message)
+        return path
+
+    def test_top_level_font_paths(self):
+        for key, line in (("font", 3), ("regular", 4), ("bold", 5)):
+            with self.subTest(key):
+                self.assert_top_level(key, line)
+
+    def test_render_reports_config(self):
+        from dsl_diagram import render
+
+        path = self.assert_top_level("regular", 4)
+        with self.assertRaises(DiagramError) as caught:
+            render('a = docs "A"\n', config=path, alt="A diagram")
+        self.assertEqual([d.code for d in caught.exception.diagnostics], [Code.CONFIG])
+
+    def test_font_license(self):
+        self.config_error("", 1, 17, "'font_license' contains control character U+001F",
+                          top='font_license = "OFL\\u001f.txt"\n')
+
+    def test_font_tables(self):
+        entry = {"family": '"S"', "regular": '"s.ttf"', "bold": '"b.ttf"',
+                 "license": '"l.txt"'}
+        for key in entry:
+            with self.subTest(key):
+                rows = dict(entry, **{key: '"x\\u0000y"'})
+                extra = "[fonts.serif]\n" + "".join(f"{k} = {v}\n" for k, v in rows.items())
+                line = list(entry).index(key) + 2
+                self.config_error(extra, line, len(key) + 5,
+                                  f"'fonts.serif.{key}' contains control character U+0000")
+
+    def test_tab_in_family_rejected_escaped_quotes_kept(self):
+        self.config_error('[fonts.serif]\nfamily = "A\\tB"\nregular = "s.ttf"\n'
+                          'bold = "b.ttf"\n', 2, 11, "U+0009")
+        config = self.load('[fonts.q]\nfamily = "Say \\"Hi\\" \\\\ Sans"\n'
+                           'regular = "q.ttf"\nbold = "qb.ttf"\n')
+        self.assertEqual(config.fonts["q"].family, 'Say "Hi" \\ Sans')
+
+
 class RegistryChecks(Base):
     TEXT = 'area "A" @g {\n  a = docs "A"\n}\nb = api "B"\na -> b "go"\n'
 
