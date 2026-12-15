@@ -53,7 +53,7 @@ from .model import (
     TextBlock,
 )
 from .providers import RADIUS, Code, Diagnostic, DiagramError, Stage, even
-from ._provider_builtins import CONTENT_GAP, outline_extra, text_lines
+from ._provider_builtins import CONTENT_GAP, header_band, outline_extra, text_lines
 
 TRACK_GAP = 16  # between horizontal tracks
 TURN_GAP = 24  # between vertical runs
@@ -262,11 +262,12 @@ class ElbowTransit:
         commands: list[Command] = [
             DrawRect(b, Paint.FILL, Paint.LINE, style.radius if style is not None else RADIUS,
                      style.dash if style is not None else ()),
+            *header_band(b, band, style, Paint.FILL),
             *text_lines(t, b.width // 2, top, Anchor.MIDDLE),
         ]
         if subtitle is not None:
             commands.extend(text_lines(subtitle, b.width // 2, top + t.height + CONTENT_GAP, Anchor.MIDDLE))
-        commands.append(DrawLine(((0, band), (b.width, band))))
+        commands.append(DrawLine(((0, band), (b.width, band)), Paint.DIVIDER))
         return tuple(commands)
 
 

@@ -79,6 +79,27 @@ def outline_extra(spacing: Spacing) -> int:
     return max(0, reach(spacing.stroke) - 1)
 
 
+def header_band(bounds: Rect, band: int, style, body: Paint) -> tuple[Command, ...]:
+    """Fill the header band ``0..band`` with ``Paint.HEADER`` when the style
+    gives it a colour; none by default (``header_fill = "none"``), so the band
+    shows the body fill. The band sits inside the outline and follows the
+    rounded top corners; a square strip of ``body`` under the divider hides
+    the band's own lower corners. Paint only: geometry never changes."""
+    if style is None or (style.header_fill.light, style.header_fill.dark) == ("none", "none"):
+        return ()
+    inset = style.stroke_width
+    radius = max(0, style.radius - inset)
+    width = bounds.width - 2 * inset
+    if width <= 0 or band <= inset:
+        return ()
+    below = min(radius, bounds.height - inset - band)
+    commands: list[Command] = [DrawRect(Rect(inset, inset, width, band - inset + below), Paint.HEADER,
+                                        Paint.NONE, radius if band - inset + below >= 2 * radius else 0)]
+    if below > 0:
+        commands.append(DrawRect(Rect(inset, band, width, below), body, Paint.NONE))
+    return tuple(commands)
+
+
 def _radius(request) -> int:
     return request.style.radius if request.style is not None else RADIUS
 
@@ -147,9 +168,11 @@ class FrameProvider:
 
     def paint(self, request: PaintRequest) -> tuple[Command, ...]:
         b, t, s = request.bounds, request.title, request.spacing
-        top = (frame_header(t, s) - t.height) // 2
+        header = frame_header(t, s)
+        top = (header - t.height) // 2
         return (
             DrawRect(b, Paint.PAPER, Paint.LINE, _radius(request), _dash(request, FRAME_DASH)),
+            *header_band(b, header, request.style, Paint.PAPER),
             *text_lines(t, frame_title_x(s), top, Anchor.START),
         )
 
