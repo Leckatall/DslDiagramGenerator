@@ -14,7 +14,8 @@ from dsl_diagram.model import Code, Diagnostic, Span, Stage
 ROOT = Path(__file__).resolve().parent.parent
 RECORDS = ("_diagnostics", "_project", "_diagram", "_text_metrics", "_scene",
            "_provider_api", "_readonly", "_style")
-STAGES = ("_lexical", "_placement", "_parser", "_resolution", "_project_toml")
+STAGES = ("_lexical", "_placement", "_parser", "_resolution", "_project_toml",
+          "_style_resolution")
 PRIVATE = RECORDS + STAGES
 
 
