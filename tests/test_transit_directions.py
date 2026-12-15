@@ -161,14 +161,6 @@ class Directions(Base):
         turn = lambda e: min(x for x, y in e.points if gw.rect.x < x < gw.rect.right)  # noqa: E731
         self.assertLess(turn(upper), turn(lower))  # upper track takes the outer (left) turn
 
-    # Expected to fail until the vertical sweep lets a message's two legs on
-    # opposite sides of a transit share one track: _vertical places every
-    # track at least horizontal_lane below the previous one in the
-    # arrangement, so raising the west leg to meet the east leg pushes the
-    # east leg down again (G10, 83c149a: "e1.east.exit at 120 must equal
-    # e1.west.entry at 104"). Unexpected success means the core is fixed:
-    # remove the decorator.
-    @unittest.expectedFailure
     def test_straight_both_directions(self):
         text = ('zone "Ingest" across {\n  sensor = client "Sensor"\n  bus = gateway "Bus"\n'
                 '  archive = service "Archive"\n}\nsensor -> archive "store" request via bus\n'
