@@ -30,6 +30,7 @@ from .model import (
 )
 
 SP = Spacing()
+EQUALITY_ROUNDS = 4  # placements that may raise tracks to meet equal slots
 
 
 @dataclass(frozen=True)
@@ -42,21 +43,34 @@ class VerticalPlacement:
 
 def place_vertically(diagram: ResolvedDiagram, topology: Topology, measured: Measurements,
                      labels: LabelPlan) -> VerticalPlacement:
-    placer = _VerticalPlacer(topology, measured, labels, diagram)
-    top = 0
-    for r, row in enumerate(topology.row_plan.rows):
-        bottom = max(placer.place(diagram.root.children[i], top) for i in row)
-        placer.placement.gap_tops[((), r)] = bottom
-        top = bottom + placer.row_gap((), r, False)
+    """Rows top-down. Equal transit slots (G10) whose tracks the sweep
+    placed apart raise the lower one to the other's y and place again, a
+    bounded number of times; validation reports any that still differ."""
+    floors: dict = {}
+    for _ in range(EQUALITY_ROUNDS):
+        placer = _VerticalPlacer(topology, measured, labels, diagram, floors)
+        top = 0
+        for r, row in enumerate(topology.row_plan.rows):
+            bottom = max(placer.place(diagram.root.children[i], top) for i in row)
+            placer.placement.gap_tops[((), r)] = bottom
+            top = bottom + placer.row_gap((), r, False)
+        raised = placer.equality_floors()
+        if all(floors.get(k, y - 1) >= y for k, y in raised.items()):
+            break
+        for k, y in raised.items():
+            floors[k] = max(floors.get(k, y), y)
     return placer.placement
 
 
 class _VerticalPlacer:
     """Places items top-down, filling one ``VerticalPlacement``."""
 
-    def __init__(self, topology: Topology, measured: Measurements, labels: LabelPlan, diagram=None):
+    def __init__(self, topology: Topology, measured: Measurements, labels: LabelPlan, diagram=None,
+                 floors=None):
         self.topology, self.measured, self.labels = topology, measured, labels
         self.diagram = diagram
+        self.floors = floors or {}  # (transit, slot name) -> least track y, from equal slots
+        self.placed_slot: dict = {}  # (transit, slot name) -> its track's y
         self.sp = strokes.stage_spacing(diagram, measured) if diagram is not None else SP
         self.placement = VerticalPlacement({}, {}, {}, {})
 
@@ -136,7 +150,7 @@ class _VerticalPlacer:
 
         previous = None
         last_on_side: dict = {}  # (transit, side) -> the last track's y there
-        placed_slot: dict = {}  # (transit, slot name) -> its track's y
+        placed_slot = self.placed_slot
         for leg in legs:
             for e in (leg.source, leg.target):
                 slot, member = slot_of[e]
@@ -153,6 +167,7 @@ class _VerticalPlacer:
                           if elements[t].role is Role.TRANSIT), default=base)
             for t, slot, plan in self._transit_slots(leg):
                 # G10: keep the side's separation and meet an already placed equal slot
+                lowest = max(lowest, self.floors.get((t, slot.name), lowest))
                 last = last_on_side.get((t, slot.side))
                 if last is not None:
                     lowest = max(lowest, last + plan.min_separation)
@@ -190,6 +205,17 @@ class _VerticalPlacer:
             height[stack.key] = bottom - top
             bottoms.append(bottom)
         return max(bottoms)
+
+    def equality_floors(self) -> dict:
+        """For each equal pair placed apart, the lower slot's needed y."""
+        need: dict = {}
+        for t in {t for t, _ in self.placed_slot}:
+            for a, b in self.measured.slot_plans[t].equalities:
+                ya, yb = self.placed_slot.get((t, a)), self.placed_slot.get((t, b))
+                if ya is not None and yb is not None and ya != yb:
+                    low = (t, a) if ya < yb else (t, b)
+                    need[low] = max(ya, yb)
+        return need
 
     def _transit_slots(self, leg):
         """The west or east transit slots this track leg uses, with plans."""
