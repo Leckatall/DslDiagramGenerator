@@ -116,6 +116,11 @@ class WidthTest(unittest.TestCase):
         self.assertEqual(sp.corner, corner_clear(32, 0, 6, 18))
         self.assertEqual(sp.box_padding, Spacing().box_padding)
 
+    def test_frame_padding_holds_a_head(self):
+        sp = effective_spacing(StrokeScope(outline=1, route_width=4, head_length=18, head_width=18))
+        self.assertEqual(sp.frame_padding, 18 + contact(1, 4))  # mixed-pair acceptance regression
+        self.assertEqual(effective_spacing().frame_padding, Spacing().frame_padding)
+
 
 class HeadTest(unittest.TestCase):
     """G06 · C3 heads: shaft cover, hollow ring and paint-only inner ring."""
