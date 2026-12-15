@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from . import _strokes as strokes
 from ._causes import Causes, Reach, bounds, cite, union
 from ._measurement import LabelPlan, Measurements
-from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key
+from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key, slot_leg
 from .model import (
     Code,
     Direction,
@@ -285,7 +285,8 @@ class _LaneSolver:
         transit = self.topology.transit_of(leg)
         side = leg.source_side if leg.source == transit else leg.target_side
         edge = leg.message.key
-        slot = next((s for s in self.measured.slot_plans[transit].slots if s.edge == edge and s.side is side), None)
+        slot = next((s for s in self.measured.slot_plans[transit].slots
+                     if s.side is side and slot_leg(s, transit, (leg,)) is leg), None)
         if slot is None:
             fail(Code.ROUTE, f"e{edge}: transit {transit!r} offers no {side.value} slot",
                  leg.message.span, [Related(self.topology.elements[transit].span, "transit declaration")])

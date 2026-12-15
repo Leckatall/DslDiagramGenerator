@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from . import _strokes as strokes
 from ._measurement import Gap, LabelPlace, LabelPlan, Measurements
-from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key
+from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key, slot_leg
 from .model import (
     Code,
     Direction,
@@ -147,7 +147,7 @@ class _VerticalPlacer:
             base = max(y[leg.source], y[leg.target]) + self.sp.corner
             if previous is not None:
                 base = max(base, previous + self.sp.horizontal_lane)
-            lowest = max((y[t] + self._lowest_slot(t, leg.message.key) for t in (leg.source, leg.target)
+            lowest = max((y[t] + self._lowest_slot(t, leg) for t in (leg.source, leg.target)
                           if elements[t].role is Role.TRANSIT), default=base)
             if self.labels.places.get(leg) in (LabelPlace.GAP, LabelPlace.POCKET):
                 track = max(base + self.measured.labels[leg.message.key].height
@@ -178,9 +178,9 @@ class _VerticalPlacer:
             bottoms.append(bottom)
         return max(bottoms)
 
-    def _lowest_slot(self, transit: str, edge: int) -> int:
-        """The least offset below the transit's top for the edge's track:
-        the largest low end of its west and east slots."""
+    def _lowest_slot(self, transit: str, leg) -> int:
+        """The least offset below the transit's top for this track leg: the
+        low end of the slot it uses (``slot_leg``)."""
         lows = [s.low for s in self.measured.slot_plans[transit].slots
-                if s.edge == edge and s.side in (Side.WEST, Side.EAST)]
+                if s.side in (Side.WEST, Side.EAST) and slot_leg(s, transit, (leg,)) is leg]
         return max(lows, default=self.sp.corner)
