@@ -1,0 +1,104 @@
+# G02 t5 parity fixture: one non-chess body (layered web app) exercising
+# every distinction of a site's hand-written diagram stylesheet as C1 styles:
+# per-layer frame fill, outline, divider and heading colour; element fill,
+# stroke and text; a soft transit fill; per-kind relationship lines, heads,
+# labels and backings in both modes; a hollow head for "implements".
+width = 720
+numbered = false
+font = "Lato"
+regular = "../../../dsl_diagram/starter_data/fonts/Lato-Regular.ttf"
+bold = "../../../dsl_diagram/starter_data/fonts/Lato-Bold.ttf"
+title_px = 16
+label_px = 14
+wrap_px = 140
+contrast_check = "error"
+
+[kinds]
+ui = "frame"
+app = "frame"
+data = "frame"
+group = "frame"
+component = "box"
+port = "elbow.transit"
+call = "solid"
+notification = "dashed"
+implements = "solid"
+
+[light]
+paper = "#ffffff"
+fill = "#eef3fa"
+ink = "#14213d"
+line = "#3b5b85"
+
+[dark]
+paper = "#0f141b"
+fill = "#1a2433"
+ink = "#e9eef6"
+line = "#9bb7dc"
+
+[canvas]
+background = "#ffffff"
+
+[canvas.dark]
+background = "#0f141b"
+
+[kind_styles.ui]
+fill = "#f3f8ff"
+stroke = "#5b7fb0"
+heading_colour = "#1d3a66"
+
+[kind_styles.ui.dark]
+fill = "#141d2a"
+stroke = "#6f93c4"
+heading_colour = "#cfe0ff"
+
+[kind_styles.app]
+fill = "#f5fbf6"
+stroke = "#4f8a5b"
+heading_colour = "#1f4d29"
+
+[kind_styles.app.dark]
+fill = "#131f16"
+stroke = "#6fae7c"
+heading_colour = "#cdeed4"
+
+[kind_styles.data]
+fill = "#fff8ef"
+stroke = "#a5743a"
+heading_colour = "#5a3a12"
+
+[kind_styles.data.dark]
+fill = "#211a12"
+stroke = "#d29d5c"
+heading_colour = "#f5dfc0"
+
+[kind_styles.port]
+fill = "#e6f0ec"
+stroke = "#3b5b85"
+divider = "#3b5b85"
+
+[kind_styles.port.dark]
+fill = "#1c2a25"
+stroke = "#9bb7dc"
+divider = "#9bb7dc"
+
+[kind_styles.notification]
+stroke = "#7a4fa3"
+head = "#7a4fa3"
+label_colour = "#4b2a6b"
+
+[kind_styles.notification.dark]
+stroke = "#c3a2e6"
+head = "#c3a2e6"
+label_colour = "#e4d3f5"
+
+[kind_styles.implements]
+stroke = "#2f6b4f"
+head = "#2f6b4f"
+head_style = "hollow"
+head_size = 14
+label_backing = "canvas"
+
+[kind_styles.implements.dark]
+stroke = "#7cc49f"
+head = "#7cc49f"

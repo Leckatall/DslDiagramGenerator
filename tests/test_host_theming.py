@@ -164,3 +164,51 @@ class CliThemingTest(unittest.TestCase):
             code, err = self.run_cli(env={"DSL_DIAGRAM_TRACEBACK": "1"})
         self.assertEqual(code, 1)
         self.assertIn("Traceback (most recent call last)", err)
+
+
+class ParityFixtureTest(unittest.TestCase):
+    """G02 t5 / G15: the layered parity fixture and the starter pass under
+    contrast_check = "error" and keep non-colour cues per relationship kind."""
+
+    def render_layered(self, **options):
+        text = (FIXTURE / "layered.diagram").read_text(encoding="utf-8")
+        return render(text, source=str(FIXTURE / "layered.diagram"),
+                      config=FIXTURE / "layered.toml", providers=["elbow"],
+                      alt="Checkout flow", **options)
+
+    def test_every_distinction_reaches_the_figure(self):
+        result = self.render_layered()  # contrast_check = "error" in the fixture
+        svg = result.svg
+        for value in ("#f3f8ff", "#f5fbf6", "#fff8ef", "#e6f0ec", "#7a4fa3", "#2f6b4f",
+                      "#141d2a", "#c3a2e6", "#7cc49f"):
+            self.assertIn(value, svg)
+        root = ET.fromstring(svg)
+        ns = "{http://www.w3.org/2000/svg}"
+        groups = root.findall(f"{ns}g")
+        kinds = {e.key: e.kind for e in result.geometry.edges}
+        cues = {}
+        for g in groups:
+            shaft = g.find(f"{ns}polyline")
+            head = g.find(f"{ns}path") if g.find(f"{ns}path") is not None else g.find(f"{ns}polygon")
+            cues[kinds[int(g.get("data-edge"))]] = (shaft.get("stroke-dasharray"), head.tag,
+                                                    g.find(f"{ns}rect") is not None)
+        self.assertEqual(cues["notification"][0], "7 4")
+        self.assertEqual(cues["implements"], (None, f"{ns}path", True))
+        self.assertEqual(cues["call"], (None, f"{ns}polygon", False))
+        dark = self.render_layered(mode="dark")
+        self.assertEqual(dark.geometry.geometry_key(), result.geometry.geometry_key())
+
+    def test_starter_and_contract_fixture_pass_under_error(self):
+        from dsl_diagram import starter
+        from dsl_diagram._svg_style import contrast
+
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory)
+        starter.create(directory)
+        body = (directory / starter.SOURCE).read_text(encoding="utf-8")
+        result = render(body, source=str(directory / starter.SOURCE), alt=starter.ALT)
+        config = dsl_diagram.language.load_config(directory / "diagram.toml")
+        self.assertEqual(contrast(result.geometry, config), ())
+        styled = render(TEXT, config=project(directory), alt="Pipeline")
+        self.assertEqual(contrast(styled.geometry, dsl_diagram.language.load_config(
+            directory / "diagram.toml")), ())
