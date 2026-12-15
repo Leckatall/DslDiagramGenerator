@@ -8,6 +8,14 @@ from pathlib import Path
 
 from ._diagnostics import Span
 from ._readonly import freeze_mapping_fields
+from ._style import (
+    DEFAULT_FONT,
+    ColourMode,
+    ContrastCheck,
+    FontDelivery,
+    FontFamily,
+    Theme,
+)
 
 
 @dataclass(frozen=True)
@@ -38,6 +46,15 @@ class ProjectConfig:
     (``"wrap_px"``, ``"--wrap-px"``, ``":wrap-px:"``), so advice can name
     the local override; it is empty outside a host.
     Font paths are resolved relative to the project file.
+
+    Theming (C1, C6): ``mode`` is the project's colour mode, ``font_delivery``
+    its default font delivery (None: the host decides) and ``contrast_check``
+    its contrast policy. ``fonts`` holds every registered family by key and
+    always has ``"default"``, rebuilt from ``font``/``regular``/``bold`` (it
+    keeps that entry's licence). ``theme`` holds the validated style tables;
+    only style resolution reads it. ``files`` is derived, not a TOML key: the
+    project file, then each family's faces and licence, deduplicated in
+    first-use order, for host dependency tracking.
     """
 
     path: Path
@@ -56,6 +73,25 @@ class ProjectConfig:
     value_spans: Mapping[str, Span] = field(default_factory=dict)
     overrides: Mapping[str, str] = field(default_factory=dict)
     host_options: Mapping[str, str] = field(default_factory=dict)
+    mode: ColourMode = ColourMode.AUTO
+    font_delivery: FontDelivery | None = None
+    contrast_check: ContrastCheck = ContrastCheck.WARN
+    fonts: Mapping[str, FontFamily] = field(default_factory=dict)
+    theme: Theme = field(default_factory=Theme)
+    files: tuple[Path, ...] = ()  # derived: always recomputed
 
     def __post_init__(self) -> None:
-        freeze_mapping_fields(self, "kinds", "key_spans", "value_spans", "overrides", "host_options")
+        fonts = dict(self.fonts)
+        previous = fonts.get(DEFAULT_FONT)
+        fonts[DEFAULT_FONT] = FontFamily(DEFAULT_FONT, self.font, self.regular, self.bold,
+                                         previous.license if previous else None)
+        fonts = {DEFAULT_FONT: fonts.pop(DEFAULT_FONT), **fonts}
+        object.__setattr__(self, "fonts", fonts)
+        files: list[Path] = [self.path]
+        for family in fonts.values():
+            for file in (family.regular, family.bold, family.license):
+                if file is not None and file not in files:
+                    files.append(file)
+        object.__setattr__(self, "files", tuple(files))
+        freeze_mapping_fields(self, "kinds", "key_spans", "value_spans", "overrides",
+                              "host_options", "fonts")
