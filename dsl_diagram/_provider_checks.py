@@ -196,7 +196,50 @@ def check_slots(name: str, plan: object, incidents: Iterable[Incident], span: Sp
     if not _all(plan.equalities, lambda pair: isinstance(pair, tuple) and len(pair) == 2
                 and all(isinstance(n, str) and n in names for n in pair)):
         invalid("equalities must be pairs of slot names from the plan")
+    problem = slot_plan_problem(plan)
+    if problem:
+        invalid(problem)
     return plan
+
+
+_OPPOSITE = ({Side.WEST, Side.EAST}, {Side.NORTH, Side.SOUTH})
+
+
+def slot_plan_problem(plan: SlotPlan) -> str | None:
+    """Why no offsets can satisfy ``plan``, or None (G10). Equal slots must
+    lie on opposite sides and share a range; on each side, slots taken in
+    ascending ``low`` at the least offsets ``min_separation`` apart must
+    stay within their ``high``. A necessary check, without geometry."""
+    by_name = {s.name: s for s in plan.slots}
+    parent = {name: name for name in by_name}
+
+    def root(name: str) -> str:
+        while parent[name] != name:
+            name = parent[name]
+        return name
+
+    for a, b in plan.equalities:
+        if {by_name[a].side, by_name[b].side} not in _OPPOSITE:
+            return (f"equality {a!r} = {b!r} joins the {by_name[a].side.value} and {by_name[b].side.value} "
+                    "sides; only opposite sides can share an offset")
+        parent[root(a)] = root(b)
+    ranges: dict[str, tuple[int, int, list[str]]] = {}
+    for name, slot in by_name.items():
+        lo, hi, members = ranges.get(root(name), (slot.low, slot.high, []))
+        ranges[root(name)] = (max(lo, slot.low), min(hi, slot.high), [*members, name])
+    for lo, hi, members in ranges.values():
+        if lo > hi:
+            return f"equal slots {', '.join(map(repr, sorted(members)))} share no offset ({lo} > {hi})"
+    for side in Side:
+        placed = sorted((ranges[root(s.name)][:2], s.name) for s in plan.slots if s.side is side)
+        previous = None
+        for (lo, hi), name in placed:
+            offset = lo if previous is None else max(lo, previous + plan.min_separation)
+            if offset > hi:
+                return (f"slots on the {side.value} side cannot keep {plan.min_separation} px apart: "
+                        f"{name!r} would need offset {offset}, beyond its high {hi}")
+            previous = offset
+    return None
 
 
 def check_route(name: str, result: object, bounds: Rect, span: Span | None, *, element: str = "",
