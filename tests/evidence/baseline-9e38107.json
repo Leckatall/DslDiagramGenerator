@@ -1,0 +1,103 @@
+{
+  "revision": "9e38107",
+  "recorded": "2026-12-15",
+  "machine": "AMD Ryzen 7 5800X, Windows 11",
+  "fonts": "bundled Lato 2.015",
+  "method": "render() 30 times after one first call; numbering on for opening and board-move; instance = example name",
+  "python": "3.13.15",
+  "repeats": 30,
+  "rows": [
+    {
+      "name": "opening",
+      "size": "691 x 752",
+      "svg_bytes": 7108,
+      "style_bytes": 934,
+      "style_rules": 15,
+      "heads": 7,
+      "first_ms": 410.77,
+      "median_ms": 9.9,
+      "min_ms": 9.28,
+      "max_ms": 10.79,
+      "repeat_hashes": 1,
+      "sha256": "3a24ef2f66550880"
+    },
+    {
+      "name": "board-move",
+      "size": "277 x 456",
+      "svg_bytes": 4828,
+      "style_bytes": 1036,
+      "style_rules": 15,
+      "heads": 6,
+      "first_ms": 8.75,
+      "median_ms": 8.08,
+      "min_ms": 7.76,
+      "max_ms": 9.5,
+      "repeat_hashes": 1,
+      "sha256": "9d74c540d2d780e8"
+    },
+    {
+      "name": "shared",
+      "size": "313 x 544",
+      "svg_bytes": 5048,
+      "style_bytes": 917,
+      "style_rules": 15,
+      "heads": 7,
+      "first_ms": 9.28,
+      "median_ms": 9.21,
+      "min_ms": 8.71,
+      "max_ms": 11.99,
+      "repeat_hashes": 1,
+      "sha256": "3296226bf1f94641"
+    },
+    {
+      "name": "pair",
+      "size": "339 x 216",
+      "svg_bytes": 2705,
+      "style_bytes": 883,
+      "style_rules": 15,
+      "heads": 2,
+      "first_ms": 8.25,
+      "median_ms": 7.9,
+      "min_ms": 7.39,
+      "max_ms": 8.53,
+      "repeat_hashes": 1,
+      "sha256": "729488009ab448f9"
+    },
+    {
+      "name": "flat",
+      "size": "307 x 160",
+      "svg_bytes": 2469,
+      "style_bytes": 883,
+      "style_rules": 15,
+      "heads": 2,
+      "first_ms": 7.77,
+      "median_ms": 7.58,
+      "min_ms": 7.21,
+      "max_ms": 10.91,
+      "repeat_hashes": 1,
+      "sha256": "36fa8a6fc112fa82"
+    },
+    {
+      "name": "build",
+      "size": "137 x 172",
+      "svg_bytes": 1957,
+      "style_bytes": 900,
+      "style_rules": 15,
+      "heads": 1,
+      "first_ms": 13.09,
+      "median_ms": 7.1,
+      "min_ms": 6.66,
+      "max_ms": 8.21,
+      "repeat_hashes": 1,
+      "sha256": "94010f206586fbf2"
+    }
+  ],
+  "cli_opening_ms": [
+    552,
+    552,
+    584,
+    615,
+    661
+  ],
+  "cli_error": ""
+}

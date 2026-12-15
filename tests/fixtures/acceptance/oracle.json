@@ -1,0 +1,22 @@
+{
+  "_about": "G18 precedence oracle for fulfilment.diagram with fulfilment.toml (light values; dark pairs in the TOML). Written from the C1 rules. Messages are 1-based ordinals in source order.",
+  "elements": {
+    "checker": {"fill": "#e0f2f5"},
+    "packer": {"fill": "#e0f2f5", "stroke": "#b3261e", "stroke_width": 3},
+    "intake": {"fill": "#fff3dc"},
+    "portal": {"fill": "#e6eefb"},
+    "ledger": {"fill": "#e6eefb"},
+    "van": {"fill": "#f4f6f2"}
+  },
+  "frames": {"Warehouse": {"fill": "#fafaf7", "radius": 6}, "Packing": {"radius": 0}},
+  "messages": {
+    "1": {"stroke": "#8a5a12"},
+    "2": {"stroke": "#8a5a12"},
+    "3": {"stroke": "#b3261e", "head": "#7a1712", "head_style": "hollow", "head_size": 14, "stroke_width": 3},
+    "4": {"stroke": "#6b4fa0"},
+    "5": {"stroke": "#8a5a12"},
+    "6": {"stroke": "#6b4fa0"},
+    "7": {"stroke": "#3d5a2f"}
+  },
+  "transit_subtitle": {"dock": "Carrier handover"}
+}
