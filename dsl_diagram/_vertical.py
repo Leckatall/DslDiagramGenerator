@@ -135,6 +135,8 @@ class _VerticalPlacer:
                 current[slot] = m + 1
 
         previous = None
+        last_on_side: dict = {}  # (transit, side) -> the last track's y there
+        placed_slot: dict = {}  # (transit, slot name) -> its track's y
         for leg in legs:
             for e in (leg.source, leg.target):
                 slot, member = slot_of[e]
@@ -149,12 +151,23 @@ class _VerticalPlacer:
                 base = max(base, previous + self.sp.horizontal_lane)
             lowest = max((y[t] + self._lowest_slot(t, leg) for t in (leg.source, leg.target)
                           if elements[t].role is Role.TRANSIT), default=base)
+            for t, slot, plan in self._transit_slots(leg):
+                # G10: keep the side's separation and meet an already placed equal slot
+                last = last_on_side.get((t, slot.side))
+                if last is not None:
+                    lowest = max(lowest, last + plan.min_separation)
+                for a, b in plan.equalities:
+                    other = b if a == slot.name else a if b == slot.name else None
+                    if (t, other) in placed_slot:
+                        lowest = max(lowest, placed_slot[(t, other)])
             if self.labels.places.get(leg) in (LabelPlace.GAP, LabelPlace.POCKET):
                 track = max(base + self.measured.labels[leg.message.key].height
                             + strokes.label_gap(self.diagram, leg.message.key, self.sp), lowest)
             else:
                 track = max(base, lowest)
             track_y[leg] = lowest_track[leg.source] = lowest_track[leg.target] = previous = track
+            for t, slot, _plan in self._transit_slots(leg):
+                last_on_side[(t, slot.side)] = placed_slot[(t, slot.name)] = track
         for slot, stack in stacks.items():
             advance(slot, len(stack.children) - 1)
         for e, (_slot, member) in slot_of.items():
@@ -177,6 +190,16 @@ class _VerticalPlacer:
             height[stack.key] = bottom - top
             bottoms.append(bottom)
         return max(bottoms)
+
+    def _transit_slots(self, leg):
+        """The west or east transit slots this track leg uses, with plans."""
+        for t in (leg.source, leg.target):
+            if self.topology.elements[t].role is not Role.TRANSIT:
+                continue
+            plan = self.measured.slot_plans[t]
+            for slot in plan.slots:
+                if slot.side in (Side.WEST, Side.EAST) and slot_leg(slot, t, (leg,)) is leg:
+                    yield t, slot, plan
 
     def _lowest_slot(self, transit: str, leg) -> int:
         """The least offset below the transit's top for this track leg: the
