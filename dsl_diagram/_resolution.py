@@ -13,8 +13,8 @@ from typing import assert_never
 from ._diagram import StyleRef
 from ._parser import Document, _Block, _Decl, _PlacementStmt, _Token
 from ._placement import placement_issue
+from ._provider_api import provider_capabilities
 from ._style_resolution import (
-    capabilities,
     check_styles,
     check_theme,
     contributes,
@@ -99,7 +99,7 @@ def resolve(document: Document, config: ProjectConfig,
                     (Related(decl.kind.span, f"{alias} used here"),)))
             fields = (None, None, extra[0] if extra else None)
         shown = next((text for text in fields if text is not None), None)
-        if shown is not None and "content" not in capabilities(name, providers[name]):
+        if shown is not None and "content" not in provider_capabilities(providers[name]):
             errors.append(_resolve_error(
                 Code.KIND, shown.span,
                 f"Kind '{alias}' uses provider '{name}', which shows only a title.",

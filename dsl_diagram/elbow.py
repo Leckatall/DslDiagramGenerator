@@ -98,6 +98,7 @@ def _tracks(title: TextBlock, spacing: Spacing, incidents: tuple[Incident, ...])
 
 class ElbowTransit:
     role = Role.TRANSIT
+    capabilities = frozenset({"content", "styles"})
 
     def measure(self, request: MeasureRequest) -> Measure:
         s, title = request.spacing, request.title

@@ -47,6 +47,7 @@ class BoxProvider:
     """``box``: an ordinary node with core perimeter slots and straight leads."""
 
     role = Role.NODE
+    capabilities = frozenset({"content", "styles"})
 
     def measure(self, request: MeasureRequest) -> Measure:
         s, t = request.spacing, request.title
@@ -74,6 +75,7 @@ class FrameProvider:
     """``frame``: a container with padding and a protected title header."""
 
     role = Role.CONTAINER
+    capabilities = frozenset({"styles"})
 
     def measure(self, request: MeasureRequest) -> Measure:
         s, t = request.spacing, request.title

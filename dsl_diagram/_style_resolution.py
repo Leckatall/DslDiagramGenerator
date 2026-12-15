@@ -22,6 +22,7 @@ import dataclasses
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from ._provider_api import provider_capabilities
 from ._style import (
     CANVAS_TOKEN,
     DEFAULT_CONTENT_WRAP_PX,
@@ -63,27 +64,7 @@ from .model import (
 GEOMETRIC_SHAPE_KEYS = ("stroke_width", "radius")
 """Author-set shape keys a provider must declare ``styles`` to accept."""
 
-_BUILTIN_CAPABILITIES: Mapping[str, frozenset[str]] = {
-    "box": frozenset({"content", "styles"}),
-    "frame": frozenset({"styles"}),
-    "elbow.transit": frozenset({"content", "styles"}),
-}
 _BUILTIN_DASH: Mapping[str, tuple[int, ...]] = {"solid": (), "dashed": (7, 4)}
-
-
-def capabilities(name: str, provider: object) -> frozenset[str]:
-    """A provider's C7 capabilities. Uses ``providers.provider_capabilities``
-    when it exists, else a declared ``capabilities`` attribute, else the
-    built-in defaults by registered name; anything else has none."""
-    from . import providers
-
-    probe = getattr(providers, "provider_capabilities", None)
-    if probe is not None:
-        return frozenset(probe(provider))
-    declared = getattr(provider, "capabilities", None)
-    if isinstance(declared, (set, frozenset, tuple, list)):
-        return frozenset(c for c in declared if isinstance(c, str))
-    return _BUILTIN_CAPABILITIES.get(name, frozenset())
 
 
 def _config_error(span: Span | None, message: str, fix: str,
@@ -417,7 +398,7 @@ def check_styles(diagram: ResolvedDiagram, styles: ResolvedStyles,
     for item, style in items:
         provider_name = item.provider or ""
         provider = registry.get(provider_name)
-        if provider is None or "styles" in capabilities(provider_name, provider):
+        if provider is None or "styles" in provider_capabilities(provider):
             continue
         for key in GEOMETRIC_SHAPE_KEYS:
             span = style.sources.get(key)
