@@ -7,10 +7,20 @@ returns a ``ResolvedDiagram``.
 
 from __future__ import annotations
 
+import difflib
 from typing import assert_never
 
+from ._diagram import StyleRef
 from ._parser import Document, _Block, _Decl, _PlacementStmt, _Token
 from ._placement import placement_issue
+from ._style_resolution import (
+    capabilities,
+    check_styles,
+    check_theme,
+    contributes,
+    resolve_styles,
+    setting_span,
+)
 from .model import (
     Code,
     Diagnostic,
@@ -28,6 +38,7 @@ from .model import (
     Role,
     Span,
     Stage,
+    Text,
 )
 
 DEFAULT_MESSAGE_KIND = "call"
@@ -41,9 +52,60 @@ def _resolve_error(code: Code, span: Span | None, message: str, fix: str,
 
 def resolve(document: Document, config: ProjectConfig,
             providers: Registry) -> ResolvedDiagram:
-    """Resolve kinds, references and ordinals. Raises DiagramError."""
-    errors: list[Diagnostic] = []
+    """Resolve kinds, references, ordinals, content fields and styles.
+    Raises DiagramError. Registry-dependent theme errors (CONFIG) are
+    reported alone, before name resolution."""
+    errors: list[Diagnostic] = check_theme(config, providers)
+    if errors:
+        raise DiagramError(errors)
     source = document.source
+    styles = config.theme.styles
+
+    def style_ref(token: _Token | None, role: Role | None) -> StyleRef | None:
+        if token is None:
+            return None
+        name = token.value
+        rule = styles.get(name)
+        if rule is None:
+            close = difflib.get_close_matches(name, list(styles), n=1)
+            hint = f" Did you mean '{close[0]}'?" if close else ""
+            errors.append(_resolve_error(
+                Code.UNKNOWN, token.span, f"No style '{name}'.{hint}",
+                f"Define it under [styles.{name}] in {config.path.name} or correct "
+                "the name."))
+        elif role is not None and not contributes(rule, role):
+            errors.append(_resolve_error(
+                Code.KIND, token.span,
+                f"Style '{name}' sets no property that applies to a {role.value}.",
+                f"Add {role.value} keys to [styles.{name}] or remove @{name}.",
+                (Related(setting_span(config, f"styles.{name}"), "style defined here"),)))
+        return StyleRef(name, token.span)
+
+    def content(decl: _Decl, alias: str, name: str, role: Role
+                ) -> tuple[Text | None, Text | None, Text | None]:
+        """Assign the extra strings by role: (description, type, subtitle)."""
+        extra = decl.extra
+        if role is Role.NODE:
+            fields = (extra[0] if extra else None,
+                      extra[1] if len(extra) > 1 else decl.type, None)
+        else:
+            stray = (extra[1].span if len(extra) > 1 else decl.type_span)
+            if stray is not None:
+                errors.append(_resolve_error(
+                    Code.ROLE, stray,
+                    f"Kind '{alias}' is a transit: write a title and an optional "
+                    "subtitle.",
+                    "Remove the type, or map the kind to a node provider.",
+                    (Related(decl.kind.span, f"{alias} used here"),)))
+            fields = (None, None, extra[0] if extra else None)
+        shown = next((text for text in fields if text is not None), None)
+        if shown is not None and "content" not in capabilities(name, providers[name]):
+            errors.append(_resolve_error(
+                Code.KIND, shown.span,
+                f"Kind '{alias}' uses provider '{name}', which shows only a title.",
+                f'Remove "{shown.display}" or map \'{alias}\' to a provider with '
+                "content support."))
+        return fields
 
     def kind_role(alias: str, span: Span, wanted: tuple[Role, ...], what: str):
         if alias not in config.kinds:
@@ -104,8 +166,11 @@ def resolve(document: Document, config: ProjectConfig,
             found = kind_role(child.kind.value, child.kind.span,
                               (Role.NODE, Role.TRANSIT), "element")
             name, role = found if found else ("", Role.NODE)
+            fields = (content(child, child.kind.value, name, role) if found
+                      else (None, None, None))
             element = Element(ident, child.kind.value, name, role, child.title,
-                              key, child.span, child.id.span, child.kind.span)
+                              key, child.span, child.id.span, child.kind.span,
+                              *fields, style_ref(child.style, role if found else None))
             if found and ident not in elements and declared[ident] is child:
                 elements[ident] = element
             children.append(element)
@@ -116,7 +181,8 @@ def resolve(document: Document, config: ProjectConfig,
         found = kind_role(block.kind.value, block.kind.span, (Role.CONTAINER,), "frame")
         return Frame(key, block.direction, tuple(children), block.kind.value,
                      found[0] if found else None, block.title, block.span,
-                     block.kind.span)
+                     block.kind.span,
+                     style_ref(block.style, Role.CONTAINER if found else None))
 
     root = build(document.root, ())
 
@@ -166,7 +232,8 @@ def resolve(document: Document, config: ProjectConfig,
             found[0] if found else "", stmt.span, stmt.source.span,
             stmt.target.span, stmt.kind.span if stmt.kind else None,
             stmt.via.value if stmt.via else None,
-            stmt.via.span if stmt.via else None))
+            stmt.via.span if stmt.via else None,
+            style_ref(stmt.style, Role.MESSAGE if found else None)))
 
     placements: list[Placement] = []
     anchored: dict[int, _PlacementStmt] = {}
@@ -184,8 +251,14 @@ def resolve(document: Document, config: ProjectConfig,
 
     if errors:
         raise DiagramError(errors)
+    diagram = ResolvedDiagram(source, root, tuple(order), tuple(messages),
+                              tuple(placements))
+    resolved = resolve_styles(diagram, config, providers)
+    errors = check_styles(diagram, resolved, config, providers)
+    if errors:
+        raise DiagramError(errors)
     return ResolvedDiagram(source, root, tuple(order), tuple(messages),
-                           tuple(placements))
+                           tuple(placements), resolved)
 
 
 def _check_placement(stmt: _PlacementStmt, document: Document, root: Frame,
@@ -205,7 +278,8 @@ def _check_placement(stmt: _PlacementStmt, document: Document, root: Frame,
 
     if isinstance(parsed_item, _Block) and parsed_item.direction is not Direction.DOWN:
         return fail(f"'{child}' is inside an across frame.",
-                    "Place a leaf or a down stack.", (Related(parsed_item.span, "frame"),))
+                    "Anchor a down wrapper or leave it unanchored.",
+                    (Related(parsed_item.span, "frame"),))
     issue = placement_issue(root.children[item_index], child, item_index,
                             top_index[anchor], anchored=item_index in anchored)
     if issue is None:

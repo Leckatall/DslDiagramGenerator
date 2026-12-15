@@ -1,0 +1,5 @@
+stage "Package" {
+    fetch = job "Fetch sources"
+    bundle = artifact "Source bundle"
+}
+fetch -> bundle "archives"
