@@ -114,7 +114,16 @@ def compare(perf: dict, baseline: dict) -> list[dict]:
     findings = []
     for row in perf["rows"]:
         old = base.get(row["name"])
-        if old is None or "error" in row:
+        # A baseline export records errors for features it predates. Those
+        # cases have no timing or size limits, but still check repeatability.
+        if "error" in row:
+            if old is not None and "error" not in old:
+                findings.append(dict(case=row["name"], check="render", value=row["error"],
+                                     limit="success", ok=False))
+            continue
+        if old is None or "error" in old:
+            findings.append(dict(case=row["name"], check="repeat_hashes", value=row["repeat_hashes"],
+                                 limit=1, ok=row["repeat_hashes"] == 1))
             continue
         growth = row["style_bytes"] - old["style_bytes"]
         checks = {
