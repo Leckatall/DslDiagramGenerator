@@ -69,11 +69,11 @@ class FakeRender:
         self.fail = fail
 
     def __call__(self, text, *, source, config, providers, instance, alt,
-                 width, numbered, wrap_px, options):
+                 width, numbered, wrap_px, options, **theme):
         self.calls.append({"text": text, "source": source, "config": config,
                            "providers": providers, "instance": instance, "alt": alt,
                            "width": width, "numbered": numbered, "wrap_px": wrap_px,
-                           "options": options})
+                           "options": options, "theme": theme})
         if self.fail:
             raise self.fail(source)
         return RenderResult(render_svg(SCENE, CONFIG, alt=alt, instance=instance), SCENE)
@@ -350,6 +350,19 @@ class RealRenderTest(SphinxCase):
         return dsl_diagram.render(body, source="index.rst", config=src / "diagram.toml",
                                   instance=instance, alt=self.ALT, **options)
 
+    def as_page(self, src: Path, body: str, instance: str, **options) -> str:
+        """The SVG Sphinx writes into index.html: link delivery, faces
+        resolved against the page (G05)."""
+        from dsl_diagram import _font_delivery, svg
+
+        result = dsl_diagram._pipeline(
+            body, source="index.rst", config=src / "diagram.toml", providers=(),
+            instance=instance, alt=self.ALT, width=options.get("width"), numbered=None,
+            wrap_px=options.get("wrap_px"), options=ext.SPHINX_OPTIONS,
+            font_default="link", defer_faces=True)
+        return svg.with_faces(result.svg, _font_delivery.face_css(result.delivery,
+                                                                  page_uri="index.html"))
+
     def test_override_changes_only_its_fence(self):
         src, body = self.starter_project("   :width: 360\n   :wrap-px: 108\n", "")
         _, out = self.build(src, dsl_diagram._pipeline)
@@ -358,8 +371,11 @@ class RealRenderTest(SphinxCase):
         second = self.direct(src, body, "index#2")
         self.assertEqual((first.geometry.width, first.geometry.height), (340, 256))
         self.assertEqual((second.geometry.width, second.geometry.height), (382, 216))
-        self.assertEqual(html.count(first.svg), 1)
-        self.assertEqual(html.count(second.svg), 1)
+        self.assertEqual(html.count(self.as_page(src, body, "index#1", width=360,
+                                                 wrap_px=108)), 1)
+        self.assertEqual(html.count(self.as_page(src, body, "index#2")), 1)
+        self.assertEqual(len(list((out / "_static" / "dsl-diagram" / "fonts").glob("*/*.ttf"))),
+                         2)
 
     def test_width_failure_names_the_directive_option(self):
         for options, origin in (("   :width: 360\n", ") in diagram.toml,"),
@@ -382,6 +398,52 @@ class RealRenderTest(SphinxCase):
                 self.assertEqual(error.error.exit_status, 1)
                 cited = [r.span.source for r in diagnostic.related]
                 self.assertEqual(str(src / "diagram.toml") in cited, "118" not in options)
+
+
+class ThemeHostTest(RealRenderTest):
+    """G02/G13/G15: Sphinx mode, scheme hook, warnings, wrapper and faces."""
+
+    def test_mode_option_and_scheme_config_reach_the_pipeline(self):
+        page = RST_PAGE.replace("   :width: 300\n", "   :mode: dark\n   :fonts: name\n")
+        src = self.project({"index.rst": page, "diagram.toml": TOML},
+                           conf='diagram_scheme_attribute = "data-theme"\n'
+                                'diagram_scheme_values = {"light": ["light"], "dark": ["dark"]}\n')
+        render = FakeRender()
+        self.build(src, render)
+        first, second = (call["theme"] for call in render.calls)
+        self.assertEqual((first["mode"], first["fonts"]), ("dark", "name"))
+        self.assertEqual((second["mode"], second["fonts"]), (None, None))
+        self.assertEqual(first["scheme_attribute"], "data-theme")
+        self.assertEqual(first["scheme_values"], {"light": ["light"], "dark": ["dark"]})
+        self.assertEqual((first["font_default"], first["defer_faces"]), ("link", True))
+
+    def test_real_render_hook_and_focusable_region(self):
+        src, _ = self.starter_project("   :mode: auto\n")
+        (src / "conf.py").write_text('extensions = ["dsl_diagram.sphinx"]\n'
+                                     'diagram_scheme_attribute = "data-theme"\n',
+                                     encoding="utf-8")
+        _, out = self.build(src, dsl_diagram._pipeline)
+        html = (out / "index.html").read_text(encoding="utf-8")
+        self.assertIn(':where([data-theme="dark"]) #dsl-index_23_1{', html)
+        self.assertIn('<div class="dsl-diagram" role="region" tabindex="0" '
+                      'aria-labelledby="dsl-index_23_1-title"', html)
+        self.assertIn('src:url("_static/dsl-diagram/fonts/', html)
+
+    def test_contrast_warning_is_logged_and_build_continues(self):
+        src, _ = self.starter_project("")
+        toml = src / "diagram.toml"
+        toml.write_text(toml.read_text(encoding="utf-8")
+                        + '\n[role_styles.message]\nlabel_colour = "#dddddd"\n',
+                        encoding="utf-8")
+        out = src.parent / "out"
+        warnings = io.StringIO()
+        app = Sphinx(str(src), str(src), str(out), str(src.parent / "doctrees"), "html",
+                     status=None, warning=warnings, freshenv=True)
+        app.build()
+        self.assertEqual(app.statuscode, 0)
+        self.assertRegex(warnings.getvalue(), r"(?s)index\.rst:\d+: WARNING: CONFIG .*"
+                         r"Label text contrast.*\[dsl_diagram\.config\]")
+        self.assertTrue((out / "index.html").is_file())
 
 
 @unittest.skipUnless(HAVE_SPHINX, "Sphinx is not installed")
