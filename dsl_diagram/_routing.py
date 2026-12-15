@@ -10,9 +10,11 @@ place puts it.
 from __future__ import annotations
 
 from . import _provider_calls as checked
+from . import _strokes as strokes
 from ._geometry import Route, Run, merge
 from ._horizontal import HorizontalPlacement, Lanes
 from ._measurement import LabelPlace, LabelPlan, Measurements
+from ._provider_api import provider_capabilities
 from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key
 from ._vertical import VerticalPlacement
 from .model import (
@@ -26,10 +28,7 @@ from .model import (
     RouteConflict,
     RouteRequest,
     Side,
-    Spacing,
 )
-
-SP = Spacing()
 
 
 def item_rects(diagram: ResolvedDiagram, placed: HorizontalPlacement,
@@ -51,6 +50,7 @@ class _Router:
                  rects: dict[ItemKey, Rect], vertical: VerticalPlacement, lanes: Lanes):
         self.diagram, self.topology, self.measured, self.labels = diagram, topology, measured, labels
         self.rects, self.vertical, self.lanes = rects, vertical, lanes
+        self.sp = strokes.stage_spacing(diagram, measured)
 
     def routes(self, registry: Registry) -> list[Route]:
         passages = self._passages(registry)
@@ -71,7 +71,9 @@ class _Router:
                 if n == 0 and m.via:
                     points.extend(passages.get(m.key, ()))
             owner = next(leg for leg in legs_of[m.key] if leg.owns_label)
-            routes.append(Route(m, tuple(runs), merge(points), self._label_rect(owner)))
+            style = strokes.message_style(self.diagram, m.key)
+            routes.append(Route(m, tuple(runs), merge(points), self._label_rect(owner),
+                                strokes.edge_line(style), strokes.edge_head(style)))
         return routes
 
     def _attach(self, leg: PlannedLeg, element: str, side: Side) -> Point:
@@ -95,22 +97,23 @@ class _Router:
     def _label_rect(self, leg: PlannedLeg) -> Rect:
         label = self.measured.labels[leg.message.key]
         place = self.labels.places[leg]
+        gap = strokes.label_gap(self.diagram, leg.message.key, self.sp)
         if place is LabelPlace.GAP:
             left_slot = self.diagram.frame(leg.arrangement).children[leg.gap_index]
-            left = self.rects[item_key(left_slot)].right + SP.lane_text
-            return Rect(left, self.vertical.track_y[leg] - SP.lane_text - label.height, label.width, label.height)
+            left = self.rects[item_key(left_slot)].right + gap
+            return Rect(left, self.vertical.track_y[leg] - gap - label.height, label.width, label.height)
         if place is LabelPlace.POCKET:
-            left = self.rects[leg.target].left + SP.pocket_end
-            return Rect(left, self.vertical.track_y[leg] - SP.lane_text - label.height, label.width, label.height)
+            left = self.rects[leg.target].left + self.sp.pocket_end
+            return Rect(left, self.vertical.track_y[leg] - gap - label.height, label.width, label.height)
         if place is LabelPlace.LEAD:
             (x, y), _ = self._bypass_points(leg)[:2]
-            left = x + SP.lane_text if leg.source_side is Side.EAST else x - SP.lane_text - label.width
-            return Rect(left, y - SP.lane_text - label.height, label.width, label.height)
-        top = self.vertical.gap_tops[(leg.arrangement, leg.gap_index)] + SP.corner
+            left = x + gap if leg.source_side is Side.EAST else x - gap - label.width
+            return Rect(left, y - gap - label.height, label.width, label.height)
+        top = self.vertical.gap_tops[(leg.arrangement, leg.gap_index)] + self.sp.corner
         x = self.lanes.lane_x[leg]
         if self.lanes.lane_label_sides[leg] is Side.EAST:
-            return Rect(x + SP.lane_text, top, label.width, label.height)
-        return Rect(x - SP.lane_text - label.width, top, label.width, label.height)
+            return Rect(x + gap, top, label.width, label.height)
+        return Rect(x - gap - label.width, top, label.width, label.height)
 
     def _passages(self, registry: Registry) -> dict[int, tuple[Point, ...]]:
         """Each used transit's chosen passages, by message ordinal, in
@@ -138,7 +141,11 @@ class _Router:
                 if self.labels.places.get(leg) is LabelPlace.POCKET:
                     pockets[slot.edge] = self._label_rect(leg).translate(-r.left, -r.top)
             local = Rect(0, 0, r.width, r.height)
-            request = RouteRequest(t.id, t.span, local, offsets, pockets, self.measured.measures[t.id].protected)
+            spacings = getattr(self.measured, "spacings", None) or {}
+            styled = "styles" in provider_capabilities(registry.get(t.provider))
+            style = self.diagram.styles.elements.get(t.id) if styled and self.diagram.styles else None
+            request = RouteRequest(t.id, t.span, local, offsets, pockets, self.measured.measures[t.id].protected,
+                                   spacing=spacings.get(t.id, self.sp), style=style)
             first = next((m for m in self.diagram.messages if m.via == t.id), None)
             if first is None:
                 continue  # an unused transit owns no passage

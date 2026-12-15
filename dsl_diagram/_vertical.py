@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from . import _strokes as strokes
 from ._measurement import Gap, LabelPlace, LabelPlan, Measurements
 from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key
 from .model import (
@@ -41,7 +42,7 @@ class VerticalPlacement:
 
 def place_vertically(diagram: ResolvedDiagram, topology: Topology, measured: Measurements,
                      labels: LabelPlan) -> VerticalPlacement:
-    placer = _VerticalPlacer(topology, measured, labels)
+    placer = _VerticalPlacer(topology, measured, labels, diagram)
     top = 0
     for r, row in enumerate(topology.row_plan.rows):
         bottom = max(placer.place(diagram.root.children[i], top) for i in row)
@@ -53,16 +54,18 @@ def place_vertically(diagram: ResolvedDiagram, topology: Topology, measured: Mea
 class _VerticalPlacer:
     """Places items top-down, filling one ``VerticalPlacement``."""
 
-    def __init__(self, topology: Topology, measured: Measurements, labels: LabelPlan):
+    def __init__(self, topology: Topology, measured: Measurements, labels: LabelPlan, diagram=None):
         self.topology, self.measured, self.labels = topology, measured, labels
+        self.diagram = diagram
+        self.sp = strokes.stage_spacing(diagram, measured) if diagram is not None else SP
         self.placement = VerticalPlacement({}, {}, {}, {})
 
     def row_gap(self, key: FrameKey, i: int, in_across: bool) -> int:
         """Space below row ``i``: lane labels deepen it; a stack in an
         across slot is tighter."""
         if (key, i) in self.labels.lane_label_heights:
-            return SP.stack_gap + self.labels.lane_label_heights[(key, i)]
-        return SP.stack_gap_slot if in_across else SP.stack_gap
+            return self.sp.stack_gap + self.labels.lane_label_heights[(key, i)]
+        return self.sp.stack_gap_slot if in_across else self.sp.stack_gap
 
     def place(self, item: Element | Frame, top: int, in_across: bool = False) -> int:
         """Place ``item`` with its top at ``top``; return its bottom."""
@@ -119,7 +122,7 @@ class _VerticalPlacer:
         lowest_track: dict[str, int] = {}  # leaf -> its lowest track so far
 
         def close(e: str) -> int:
-            height[e] = max(self.measured.min_heights[e], lowest_track.get(e, 0) + SP.corner - y[e])
+            height[e] = max(self.measured.min_heights[e], lowest_track.get(e, 0) + self.sp.corner - y[e])
             return y[e] + height[e]
 
         def advance(slot: int, member: int) -> None:
@@ -141,13 +144,14 @@ class _VerticalPlacer:
                 if e not in y:  # a leaf slot aligns to a single stacked neighbour
                     single = len(set(partners[e])) == 1 and slot_of[other][1] is not None
                     y[e] = y[other] if single else top
-            base = max(y[leg.source], y[leg.target]) + SP.corner
+            base = max(y[leg.source], y[leg.target]) + self.sp.corner
             if previous is not None:
-                base = max(base, previous + SP.horizontal_lane)
+                base = max(base, previous + self.sp.horizontal_lane)
             lowest = max((y[t] + self._lowest_slot(t, leg.message.key) for t in (leg.source, leg.target)
                           if elements[t].role is Role.TRANSIT), default=base)
             if self.labels.places.get(leg) in (LabelPlace.GAP, LabelPlace.POCKET):
-                track = max(base + self.measured.labels[leg.message.key].height + SP.lane_text, lowest)
+                track = max(base + self.measured.labels[leg.message.key].height
+                            + strokes.label_gap(self.diagram, leg.message.key, self.sp), lowest)
             else:
                 track = max(base, lowest)
             track_y[leg] = lowest_track[leg.source] = lowest_track[leg.target] = previous = track
@@ -179,4 +183,4 @@ class _VerticalPlacer:
         the largest low end of its west and east slots."""
         lows = [s.low for s in self.measured.slot_plans[transit].slots
                 if s.edge == edge and s.side in (Side.WEST, Side.EAST)]
-        return max(lows, default=SP.corner)
+        return max(lows, default=self.sp.corner)
