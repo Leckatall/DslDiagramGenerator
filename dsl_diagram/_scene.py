@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TypeAlias
+from pathlib import Path
+from typing import TYPE_CHECKING, TypeAlias
 
 from ._diagnostics import Diagnostic, Span
 from ._diagram import EdgeKey, FrameKey, Role
+
+if TYPE_CHECKING:  # C1 records from G01's _style.py (language)
+    from ._style import CanvasStyle, EdgeStyle, ShapeStyle, TextRole
 
 Point: TypeAlias = tuple[int, int]
 
@@ -79,6 +83,8 @@ class Paint(StrEnum):
     INK = "ink"
     LINE = "line"
     NONE = "none"
+    HEADER = "header"
+    DIVIDER = "divider"
 
 
 class Anchor(StrEnum):
@@ -94,6 +100,8 @@ class DrawRect:
     stroke: Paint = Paint.LINE
     radius: int = 0
     dash: tuple[int, ...] = ()
+    width: int | None = None  # outline width; None = the element's resolved style
+
 
 
 @dataclass(frozen=True)
@@ -103,6 +111,7 @@ class DrawLine:
     points: tuple[Point, ...]
     stroke: Paint = Paint.LINE
     dash: tuple[int, ...] = ()
+    width: int | None = None  # outline width; None = the element's resolved style
 
 
 @dataclass(frozen=True)
@@ -116,7 +125,8 @@ class DrawPolygon:
 @dataclass(frozen=True)
 class DrawText:
     """One measured line. ``y`` is the baseline; ``x`` is the anchor point;
-    ``width`` is the measured advance width."""
+    ``width`` is the measured advance width. ``role`` None means TITLE for
+    nodes and transits, HEADING for frames and LABEL for edge lines."""
 
     x: int
     y: int
@@ -126,9 +136,24 @@ class DrawText:
     bold: bool = False
     anchor: Anchor = Anchor.START
     fill: Paint = Paint.INK
+    role: TextRole | None = None
 
 
 Command: TypeAlias = DrawRect | DrawLine | DrawPolygon | DrawText
+
+
+def command_key(c: Command) -> tuple:
+    """A command's geometric fields: positions, sizes, radius, outline width
+    and measured text. Paint tokens, dash patterns and text roles are left out."""
+    if isinstance(c, DrawRect):
+        return ("rect", c.rect, c.radius, c.width)
+    if isinstance(c, DrawLine):
+        return ("line", c.points, c.width)
+    if isinstance(c, DrawPolygon):
+        return ("polygon", c.points)
+    if isinstance(c, DrawText):
+        return ("text", c.x, c.y, c.text, c.width, c.size_px, c.bold, c.anchor)
+    return ("other", c)
 
 
 @dataclass(frozen=True)
@@ -140,6 +165,9 @@ class SceneFrame:
     rect: Rect
     commands: tuple[Command, ...]
     span: Span | None = None
+    kind: str = ""  # the DSL kind alias
+    style: str | None = None  # the explicit @name, if any
+    look: int = 0  # index into Scene.looks
 
 
 @dataclass(frozen=True)
@@ -152,6 +180,9 @@ class SceneNode:
     rect: Rect
     commands: tuple[Command, ...]
     span: Span | None = None
+    kind: str = ""  # the DSL kind alias
+    style: str | None = None  # the explicit @name, if any
+    look: int = 0  # index into Scene.looks
 
 
 @dataclass(frozen=True)
@@ -160,7 +191,9 @@ class SceneEdge:
     tip with collinear points merged. ``shaft`` is the drawn polyline, ending
     at the head base. ``head`` is (tip, base corner, base corner). ``label``
     holds one DrawText per line inside ``label_rect``. ``dash`` is empty for a
-    solid line."""
+    solid line. ``width`` is the shaft width (``_strokes.Line`` default).
+    ``head_inner`` is a hollow head's inner ring and ``backing`` marks a
+    painted label backing; both are paint-only."""
 
     key: EdgeKey
     source: str
@@ -173,18 +206,43 @@ class SceneEdge:
     dash: tuple[int, ...] = ()
     via: str | None = None
     span: Span | None = None
+    kind: str = ""  # the DSL kind alias
+    style: str | None = None  # the explicit @name, if any
+    look: int = 0  # index into Scene.looks
+    width: int = 2
+    head_inner: tuple[tuple[float, float], ...] | None = None
+    backing: bool = False
 
 
 @dataclass(frozen=True)
 class Scene:
     """Final geometry by model key. Paint order: frames (preorder), nodes
-    (declaration order), then edges (ordinal order) over the fills."""
+    (declaration order), then edges (ordinal order) over the fills.
+
+    ``looks`` holds the resolved ShapeStyle/EdgeStyle records, deduplicated by
+    value in first-use paint order, and ``canvas`` the CanvasStyle. Empty and
+    None fall back to the project palette. Equality compares everything;
+    ``geometry_key`` compares geometry only."""
 
     width: int
     height: int
     frames: tuple[SceneFrame, ...]
     nodes: tuple[SceneNode, ...]
     edges: tuple[SceneEdge, ...]
+    looks: tuple[ShapeStyle | EdgeStyle, ...] = ()
+    canvas: CanvasStyle | None = None
+
+    def geometry_key(self) -> tuple:
+        """The geometric fields only. Two renders that differ only in paint
+        (colours, hollow heads, backing colour, dash) have equal keys."""
+        return (
+            self.width,
+            self.height,
+            tuple((f.key, f.rect, tuple(map(command_key, f.commands))) for f in self.frames),
+            tuple((n.id, n.rect, tuple(map(command_key, n.commands))) for n in self.nodes),
+            tuple((e.key, e.source, e.target, e.via, e.points, e.shaft, e.head,
+                   tuple(map(command_key, e.label)), e.label_rect, e.width) for e in self.edges),
+        )
 
     def frame(self, key: FrameKey) -> SceneFrame:
         return next(f for f in self.frames if f.key == key)
@@ -198,6 +256,10 @@ class Scene:
 
 @dataclass(frozen=True)
 class RenderResult:
+    """``diagnostics`` holds nonfatal findings. ``dependencies`` lists the
+    files the render read (TOML, font faces, licences) for host rebuilds."""
+
     svg: str
     geometry: Scene
     diagnostics: tuple[Diagnostic, ...] = ()
+    dependencies: tuple[Path, ...] = ()

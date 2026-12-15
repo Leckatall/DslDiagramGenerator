@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 
 from . import _provider_calls as checked
@@ -370,10 +370,11 @@ def check_width(d: ResolvedDiagram, config: ProjectConfig, width: int,
 
 
 def move(c: Command, dx: int, dy: int) -> Command:
+    """Translate a provider command, keeping every other field."""
     if isinstance(c, DrawRect):
-        return DrawRect(c.rect.translate(dx, dy), c.fill, c.stroke, c.radius, c.dash)
+        return replace(c, rect=c.rect.translate(dx, dy))
     if isinstance(c, DrawLine):
-        return DrawLine(tuple((x + dx, y + dy) for x, y in c.points), c.stroke, c.dash)
+        return replace(c, points=tuple((x + dx, y + dy) for x, y in c.points))
     if isinstance(c, DrawText):
-        return DrawText(c.x + dx, c.y + dy, c.text, c.width, c.size_px, c.bold, c.anchor, c.fill)
+        return replace(c, x=c.x + dx, y=c.y + dy)
     return c
