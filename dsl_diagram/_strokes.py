@@ -214,6 +214,8 @@ def effective_spacing(scope: StrokeScope = StrokeScope(), base: Spacing = SP) ->
         vertical_lane=pitch(base.vertical_lane, w, hw),
         gap=gap_min(hl, w, base),
         corner=corner_clear(scope.radius, scope.outline, w, hw, base),
+        # a head ending at a child must stay inside its frame: padding >= head + contact
+        frame_padding=max(base.frame_padding, hl + contact(scope.outline, w)),
     )
 
 
