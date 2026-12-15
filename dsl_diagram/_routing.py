@@ -15,7 +15,7 @@ from ._geometry import Route, Run, merge
 from ._horizontal import HorizontalPlacement, Lanes
 from ._measurement import LabelPlace, LabelPlan, Measurements
 from ._provider_api import provider_capabilities
-from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key
+from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key, slot_leg
 from ._vertical import VerticalPlacement
 from .model import (
     Code,
@@ -125,12 +125,10 @@ class _Router:
             offsets: dict[str, int] = {}
             pockets: dict[int, Rect] = {}
             for slot in self.measured.slot_plans[t.id].slots:
-                kind = LegKind.TRACK if slot.side in (Side.WEST, Side.EAST) else LegKind.LANE
-                leg = next((leg for leg in self.topology.legs if leg.message.key == slot.edge and leg.kind is kind
-                            and t.id in (leg.source, leg.target)), None)
+                leg = slot_leg(slot, t.id, self.topology.legs)
                 if leg is None:
                     fail(Code.ROUTE, f"e{slot.edge}: slot {slot.name} has no matching leg", t.span)
-                if kind is LegKind.TRACK:
+                if slot.side in (Side.WEST, Side.EAST):
                     offset = self.vertical.track_y[leg] - r.top
                 else:
                     offset = self.lanes.lane_x[leg] - r.left

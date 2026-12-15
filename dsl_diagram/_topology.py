@@ -47,6 +47,22 @@ def item_key(item: Element | Frame) -> ItemKey:
     return item.id if isinstance(item, Element) else item.key
 
 
+def slot_leg(slot, element: str, legs) -> PlannedLeg | None:
+    """The leg a transit or endpoint slot serves (G10): an ENTRY slot the
+    leg ending at ``element``, an EXIT slot the leg leaving it, an END slot
+    the message's leg at that endpoint; the leg's side at ``element`` must
+    be the slot's side."""
+    for leg in legs:
+        if leg.message.key != slot.edge or element not in (leg.source, leg.target):
+            continue
+        if slot.use == "entry" and leg.target != element or slot.use == "exit" and leg.source != element:
+            continue
+        side = leg.target_side if leg.target == element else leg.source_side
+        if side is slot.side:
+            return leg
+    return None
+
+
 def fail(code: Code, message: str, span: Span | None, related=(), fix: str = "") -> NoReturn:
     """Raise one layout diagnostic."""
     raise DiagramError(Diagnostic(code, message, Stage.LAYOUT, span, tuple(related), fix))
