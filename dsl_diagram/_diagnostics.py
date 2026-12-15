@@ -54,14 +54,50 @@ class Code(StrEnum):
     IO = "IO"
 
     @property
+    def category(self) -> Category:
+        """The code's category (C9); every code has exactly one."""
+        return _CATEGORIES[self]
+
+    @property
     def exit_status(self) -> int:
-        """CLI exit status: 2 for usage, I/O or configuration, else 1."""
-        return 2 if self in _USAGE_CODES else 1
+        """CLI exit status, derived from the category."""
+        return self.category.exit_status
 
 
-_USAGE_CODES = frozenset(
-    {Code.CONFIG, Code.PROVIDER, Code.FONT, Code.ALT, Code.OPTIONS, Code.IO}
-)
+class Category(StrEnum):
+    """Diagnostic categories (C9): usage and config exit 2, else 1."""
+
+    USAGE = "usage"
+    CONFIG = "config"
+    DIAGRAM = "diagram"
+    PROVIDER = "provider"
+
+    @property
+    def exit_status(self) -> int:
+        return 2 if self in (Category.USAGE, Category.CONFIG) else 1
+
+
+_CATEGORIES: dict[Code, Category] = {
+    Code.ALT: Category.USAGE,
+    Code.OPTIONS: Category.USAGE,
+    Code.IO: Category.USAGE,
+    Code.CONFIG: Category.CONFIG,
+    Code.FONT: Category.CONFIG,
+    Code.PROVIDER: Category.CONFIG,
+    Code.SYNTAX: Category.DIAGRAM,
+    Code.ESCAPE: Category.DIAGRAM,
+    Code.DUPLICATE: Category.DIAGRAM,
+    Code.KIND: Category.DIAGRAM,
+    Code.ROLE: Category.DIAGRAM,
+    Code.UNKNOWN: Category.DIAGRAM,
+    Code.ENDPOINT: Category.DIAGRAM,
+    Code.TRANSIT: Category.DIAGRAM,
+    Code.PLACEMENT: Category.DIAGRAM,
+    Code.WIDTH: Category.DIAGRAM,
+    Code.ROUTE: Category.DIAGRAM,
+    Code.GLYPH: Category.DIAGRAM,
+    Code.PLUGIN: Category.PROVIDER,
+}
 
 
 class Stage(IntEnum):
