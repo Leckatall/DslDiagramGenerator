@@ -369,7 +369,7 @@ class Draft:
             request = PaintRequest(element, span, local, title, spacing=self.spacings.get(k, SP),
                                    content=self.contents.get(k, NO_CONTENT),
                                    style=self.shape_style(k) if styled else None)
-            cmds = checked.paint(providers, name, request)
+            cmds = checked.paint(providers, name, request, measure=self.measures.get(k))  # G04 §3
             return tuple(_with_role(move(c, r.x + dx, r.y + dy), role) for c in cmds)
 
         frames = tuple(
