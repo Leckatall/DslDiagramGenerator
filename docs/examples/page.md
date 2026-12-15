@@ -47,3 +47,5 @@ group "Exchange" across {
 a -> b "2: request"
 b -> a "5: result"
 ```
+
+Follow the two arrowheads in each exchange. In the lookup, steps 3 and 4\npass through the same port. In Exchange, both arrows cross the Receiver\nboundary. Use the keyboard to scroll a narrow figure.

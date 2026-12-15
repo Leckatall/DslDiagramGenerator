@@ -529,10 +529,10 @@ then light. Forced figures ignore toggles. Set `scheme_attribute` and
 on the CLI, or `diagram_scheme_attribute` and `diagram_scheme_values`
 in Sphinx. See [mode tests](../tests/test_svg_modes.py).
 
-`name` (Python and stdout default) relies on installed or site faces.
+`name` (Python without `font_base` and stdout default) relies on installed or site faces.
 Substitution can break fit. `link` (CLI file and Sphinx default) uses
 relative URLs and private aliases. Supply `font_base` as the output
-directory for Python links. Sphinx copies faces and supplied licences
+directory for Python links (selects link by default). Sphinx copies faces and supplied licences
 under `_static/dsl-diagram/fonts/<sha12>/`. `embed` includes full
 face data, increasing size but supporting isolated images. Check rights,
 keep attribution and distribute required licence files. See

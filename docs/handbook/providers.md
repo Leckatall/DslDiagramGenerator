@@ -4,7 +4,7 @@
 
 Suppose a project wants a rounded store symbol. If it needs an ordinary
 box called `store`, add `store = "box"` under `[kinds]`. If the corners
-need a different radius, change the painting through a node provider.
+need a different radius, set `radius = 16` under `[kind_styles.store]`.
 If an arrow must travel **through** the symbol, the shape also needs to
 describe where the arrow can enter, turn and leave. That is a transit.
 
@@ -12,24 +12,24 @@ describe where the arrow can enter, turn and leave. That is a transit.
 
 In [chess.toml](../examples/chess.toml#L10-L16), `port` selects
 `elbow.transit`. The host enables the entry point `elbow`. The installed
-[entry point declaration](../../pyproject.toml#L19-L20) points to
-[`register`](../../dsl_diagram/elbow.py#L207), which supplies the local
+[entry point declaration](../../pyproject.toml) points to
+[`register`](../../dsl_diagram/elbow.py#L293), which supplies the local
 name `transit`. Loading an entry point executes Python in the host
 process. Enable only packages you trust.
 
-[`load_registry`](../../dsl_diagram/providers.py#L150-L163) starts with
-the [built-ins](../../dsl_diagram/_provider_builtins.py#L127-L133)
-`box`, `frame`, `solid` and `dashed`. [Discovery](../../dsl_diagram/_provider_discovery.py#L41-L119)
+[`load_registry`](../../dsl_diagram/providers.py) starts with
+the [built-ins](../../dsl_diagram/_provider_builtins.py)
+`box`, `frame`, `solid` and `dashed`. [Discovery](../../dsl_diagram/_provider_discovery.py)
 loads the requested entries, qualifies each local name and checks
 **every** project alias against the resulting registry. Removing `via`
 from the source still leaves the elbow dependency if the configuration
 names it. A missing or ambiguous registration gives
-`PROVIDER`. See [the registry tests](../../tests/test_providers.py#L414-L495).
+`PROVIDER`. See [the registry tests](../../tests/test_providers.py).
 
 ## What the host asks for
 
-The [API 1 protocol](../../dsl_diagram/_provider_api.py#L186-L212) requires
-deterministic results. [Registration](../../dsl_diagram/_provider_discovery.py#L154-L174)
+The [API 1 protocol](../../dsl_diagram/_provider_api.py) requires
+deterministic results. [Registration](../../dsl_diagram/_provider_discovery.py)
 checks the role and that all four operations are callable. The role determines
 which operations run.
 
@@ -47,38 +47,38 @@ label. The provider returns minimum sizes and can reserve padding,
 protected areas and corridors. A container receives no incidents and its
 display title serves as the request's element name.
 
-[`slots`](../../dsl_diagram/_provider_api.py#L97-L130) describes named places
+[`slots`](../../dsl_diagram/_provider_api.py) describes named places
 along the perimeter. Layout uses transit slots for routing. An ordinary
 node can return an empty plan. The core chooses its attachments.
 
-[`paint`](../../dsl_diagram/_geometry.py#L318-L336) gets final local bounds
+[`paint`](../../dsl_diagram/_geometry.py) gets final local bounds
 and a measured title. A box may have grown since measurement. Centre the
 title using the final dimensions and let the host translate the drawing
 commands to the page.
 
 ## Why fonts belong to layout
 
-The [font loader](../../dsl_diagram/metrics.py#L48-L144) reads the exact
+The [font loader](../../dsl_diagram/metrics.py) reads the exact
 regular and bold files, checks family and weight and records file hashes.
 A family name alone cannot reproduce a measurement.
 
-* [Line width](../../dsl_diagram/metrics.py#L175-L183) sums glyph advances
+* [Line width](../../dsl_diagram/metrics.py) sums glyph advances
   in font units, includes any ink projecting beyond the first or last
   advance, then scales and rounds up once. Rounding every character
   separately would change the wrap points.
-* [Line height](../../dsl_diagram/metrics.py#L168-L172) is at least 20 px,
+* [Line height](../../dsl_diagram/metrics.py) is at least 20 px,
   at least the type size plus 2 px and large enough for the face's vertical
   extent.
-* [Titles and labels](../../dsl_diagram/metrics.py#L186-L253) use different
-  faces. A title stays on one bold line. A regular label can break at a
+* [Titles and labels](../../dsl_diagram/metrics.py) use different
+  faces. By default a title stays on one bold line. A regular label can break at a
   space or before an opening parenthesis following a letter. The number
   stays with the first fragment. An indivisible word can exceed `wrap_px`.
 
-A provider receives the resulting [`TextBlock`](../../dsl_diagram/_text_metrics.py#L57-L68).
+A provider receives the resulting [`TextBlock`](../../dsl_diagram/_text_metrics.py).
 Reuse it when painting. Additional text supplied by a provider carries
 its own declared width.
 The host does not measure that text again. The ordinary
-[glyph checks](../../dsl_diagram/metrics.py#L255-L281) reject missing
+[glyph checks](../../dsl_diagram/metrics.py) reject missing
 glyphs and characters requiring unsupported shaping, including combining
 marks and right-to-left text.
 
@@ -86,16 +86,16 @@ marks and right-to-left text.
 
 The [Opening Explorer tour](walkthrough.md#find-the-bend) gives the final
 page coordinates. Work backwards to see the contract. The transit joins
-its west and south edges in either direction. Its [measurement](../../dsl_diagram/elbow.py#L83-L127)
+its west and south edges in either direction. Its [measurement](../../dsl_diagram/elbow.py)
 protects a title band and leaves a pocket for a label entering from the
 west. A label arriving from the south goes outside, to the left of its lane.
 
-The [south slot](../../dsl_diagram/elbow.py#L129-L140) is fixed at the
+The [south slot](../../dsl_diagram/elbow.py) is fixed at the
 minimum width minus 16 px, then 24 px further left for each subsequent
 incident. With a minimum width of 154, e3 gets x = 138 and e4 gets
 x = 114. West slots give lower bounds on y. The [layout sweep](layout.md#how-opening-explorer-combines-the-rules)
 chooses the actual offsets. In a 154 × 224 port,
-[`route`](../../dsl_diagram/elbow.py#L142-L189) receives both messages
+[`route`](../../dsl_diagram/elbow.py) receives both messages
 together and returns these local paths.
 
 ```text
@@ -103,8 +103,8 @@ e3   (0, 128) → (138, 128) → (138, 224)
 e4   (114, 224) → (114, 144) → (0, 144)
 ```
 
-To implement another transit, trace the [request records](../../dsl_diagram/_provider_api.py#L104-L175)
-alongside the [elbow tests](../../tests/test_providers.py#L605-L630).
+To implement another transit, trace the [request records](../../dsl_diagram/_provider_api.py)
+alongside the [elbow tests](../../tests/test_providers.py).
 
 1. In `slots(SlotRequest)`, use the measurement and incidents to return
    a `SlotPlan` containing an entry and exit per message. Give each slot
@@ -121,74 +121,75 @@ alongside the [elbow tests](../../tests/test_providers.py#L605-L630).
    above supplies 224 px, so the last y differs.
 
 The upper track must turn further right or the two passages cross.
-A conflict here returns `RouteConflict` and becomes `ROUTE`. An unsupported
-pair of sides fails earlier in [`_sides`](../../dsl_diagram/elbow.py#L73-L80)
-with a Python exception, which the host reports as `PLUGIN`.
+A conflict here returns `RouteConflict` and becomes `ROUTE`. A declared unsupported pair fails as `ROUTE` before measurement.
+The built-in elbow also accepts the mirrored turn and straight west/east.
+A legacy provider with no declaration may throw during measurement,
+which becomes `PLUGIN`.
 
 ## Try a small extension
 
-In an installable package exposing a module called `acme`, reuse the
-[built-in box](../../dsl_diagram/_provider_builtins.py#L46-L70) and change its
-corner radius from 8 to 16 px.
+The [fixture package](../../tests/fixtures/provider_pkg) installs two
+versions of the same API 1 gateway alongside deliberately broken entries.
+In a fresh checkout after creating the starter, install it into the
+checkout environment. Use that environment's interpreter directly for
+the experiment so a project sync cannot prune the fixture.
 
-```python
-from dataclasses import replace
-from dsl_diagram.model import ProviderDescriptor
-from dsl_diagram.providers import BoxProvider
-
-class Store(BoxProvider):
-    def paint(self, request):
-        box, title = super().paint(request)
-        return replace(box, radius=16), title
-
-def register():
-    return ProviderDescriptor(api=1, providers={"store": Store()})
+```sh
+uv pip install --no-deps tests/fixtures/provider_pkg
 ```
 
-In that package's `pyproject.toml`, register the factory.
+Copy `demo/diagram.toml` to `demo/gateway.toml`. Under `[kinds]` add
+`gateway = "legacy_gateway.transit"`. Under `[kind_styles.gateway]`
+set `stroke = "ink"`. With the installed CLI run this title-only file
+as `demo/gateway.diagram`.
 
-```toml
-[project.entry-points."dsl_diagram.providers"]
-acme = "acme:register"
+```text
+group "Edge" across {
+    browser = component "Browser"
+    gw = gateway "API gateway"
+}
+orders = component "Orders"
+orders under gw
+browser -> orders "POST /orders" via gw
 ```
 
-Install the package into the renderer's environment. For a separate
-test config, copy [chess.toml](../examples/chess.toml), set valid font
-paths and replace the `port` mapping with `store = "acme.store"`. Save it
-as `store.toml`. Try the node alone and inside a frame.
-
-```python
-from dsl_diagram import render
-
-for body in ['s = store "Stock"', 'group "Shelf" {\ns = store "Stock"\n}']:
-    result = render(body, config="store.toml", providers=["acme"], alt="Stock")
-    node = result.geometry.node("s")
-    assert node.provider == "acme.store"
-    assert node.commands[0].radius == 16
+```sh
+dsl-diagram demo/gateway.diagram --config demo/gateway.toml --provider legacy_gateway --alt "Browser submits an order through the gateway" -o demo/gateway.svg
 ```
 
-Both cases passed with the reference Arial files, first with an
-in-memory entry point and then with the example packaged and installed
-in a temporary directory. The example depends on the current
-`BoxProvider.paint` returning a rectangle followed by a title. Keep the assertions when upgrading.
+The [legacy entry](../../tests/fixtures/provider_pkg/src/gateway_fixtures/legacy.py)
+uses the resolved token colour. Adding `"Public"` after the gateway title
+gives `KIND`. Separately, adding `radius = 16` to its kind style gives
+`CONFIG` at the setting. Switch both mapping and CLI provider name to
+`rich_gateway` (keep `.transit` in the mapping). Both edits now work.
+
+The [rich implementation](../../tests/fixtures/provider_pkg/src/gateway_fixtures/rich.py)
+declares `content` and `styles` and explicitly lists both directions of
+west/south in `passages`. Include subtitle height and the content gap in
+the protected header. Use the measured blocks from `request.content`,
+`request.title`, `request.spacing` and the resolved `request.style`.
+Paint the same blocks through `text_lines`. Preserve text roles, use
+`Paint.HEADER` and `Paint.DIVIDER` for distinct header fills and dividers
+where drawn, and allow for additional commands when content changes.
+See [capability tests](../../tests/test_provider_capabilities.py).
 
 ## Where to check your own results
 
 Follow the request into [`_provider_calls`](../../dsl_diagram/_provider_calls.py),
 imported as `checked` in layout and geometry. Each operation looks up the
 provider and checks the result before the caller uses it. For example,
-[`checked.measure`](../../dsl_diagram/_provider_calls.py#L56-L73) passes
-the incidents to [`check_measure`](../../dsl_diagram/_provider_checks.py#L105-L144).
+[`checked.measure`](../../dsl_diagram/_provider_calls.py) passes
+the incidents to [`check_measure`](../../dsl_diagram/_provider_checks.py).
 If a corridor names an unrelated edge, layout stops before asking for
 slots. The error points to the element. As geometry builds the scene,
-it checks [paint commands and dash patterns](../../dsl_diagram/_provider_calls.py#L112-L121).
+it checks [paint commands and dash patterns](../../dsl_diagram/_provider_calls.py).
 
 A malformed result gives `PLUGIN` with the provider, operation, reason
 and source location. For example, two passages for e4 in [Opening
 Explorer](../examples/opening.diagram#L22) point to line 22 and cite
 the port on line 7. If the check cannot tie a malformed result to one
 edge, it points to the first message through the port, on line 21.
-The [operation wrapper](../../dsl_diagram/_provider_calls.py#L43-L53)
+The [operation wrapper](../../dsl_diagram/_provider_calls.py)
 passes through a provider's `DiagramError` and chains other exceptions
 as the cause of a `PLUGIN` error. Keep all diagnostics when handling a
 `DiagramError` from a provider.
@@ -202,17 +203,17 @@ Check these values before returning them.
   `END` for an endpoint and one `ENTRY` and one `EXIT` per passage.
   Use integer offsets with `0 <= low <= high`. The upper bound can
   exceed the minimum box size. Equalities must name slots in the plan.
-  Layout does not solve `equalities` or enforce `min_separation`, so
-  check the actual offsets.
-* **Routes.** Return exactly one passage per transit edge. Each needs
-  at least one candidate. [`check_route`](../../dsl_diagram/_provider_checks.py#L200-L256)
-  checks every candidate for orthogonal segments between integer points
-  inside the box. [`checked.transit_passages`](../../dsl_diagram/_provider_calls.py#L76-L109)
-  takes the first candidate for each edge. [`check_passage`](../../dsl_diagram/_provider_checks.py#L259-L289)
-  checks that choice against the assigned slots, protected regions and
-  reserved label pocket. The host never tries a second candidate.
+  Respect same-side separation and opposite-side equalities.
+  Contradictory plans are `PLUGIN`. A valid plan blocked by the
+  surrounding layout gives `ROUTE`.
+* **Routes.** Return exactly one passage per transit edge with at least
+  one ordered candidate. The [checks](../../dsl_diagram/_provider_checks.py)
+  reject malformed candidates even if unused. Meet the assigned slots,
+  protected regions and reserved label pocket. [Search](layout.md#when-a-bypass-fits)
+  can retry a later valid alternative.
+
 * **Paint.** Keep commands inside the final bounds. A stroked rectangle
-  must leave positive width and height after subtracting the 2 px stroke.
+  must leave positive width and height after subtracting the actual stroke width.
   Use `start`, `middle` or `end` for text anchors and a boolean for `bold`.
   Dash patterns, including a message provider's `dash`, are tuples of
   positive integers. Use `()` for solid lines. The core draws arrowheads.
@@ -221,10 +222,10 @@ If a passage is blocked, return a `RouteConflict` with a nonempty tuple
 of edge IDs through this transit, a reason and nonnegative extra space
 requirements. [`_Router._passages`](../../dsl_diagram/_routing.py) reports
 a valid conflict as `ROUTE` and includes the requested space in the
-diagnostic. The box stays the same size. An empty edge list or an edge
+diagnostic. Positive space requests allow one growth retry per transit per choice. An empty edge list or an edge
 that misses the transit gives `PLUGIN`.
 
 See the [checked call tests](../../tests/test_provider_calls.py),
 [malformed result tests](../../tests/test_provider_validation.py)
-and [transit failure tests](../../tests/test_examples.py#L230-L247)
+and [transit failure tests](../../tests/test_examples.py)
 for what the author sees. Continue to [output and diagnostics](output.md).

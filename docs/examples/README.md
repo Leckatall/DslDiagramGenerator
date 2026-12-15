@@ -5,6 +5,26 @@ The linked SVGs are independent layout studies. The render column records
 the renderer at `d341c85` with the [reference fonts](metrics.json). The studies
 remain useful for checking how much space a route needs.
 
+## Portable renders
+
+Follow [the guide](../authoring.md) with [theme.toml](themed/theme.toml)
+and the starter fonts. The [snippet checker](check_snippets.py) exercises
+these renders with strict contrast checks. At `739c884`, in CSS px,
+using the documented options, the results were
+
+| Input | Size | Check |
+| --- | --- | --- |
+| [Starter](../../dsl_diagram/starter_data/starter.diagram) | 382 × 216 | Two messages, highlighted Server |
+| [Build](themed/styled.diagram) | 362 × 148 | Highlighted edge and square Release |
+| [Package](themed/plain.diagram) | 158 × 228 | Kind defaults without annotations |
+| [Lab](themed/lab.diagram) | 108 × 172 | Same theme in a second domain |
+
+SHA-256 for Lato Regular is `d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251`
+and Bold is `8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1`.
+Check geometry and accessible names in [the page](themed/page.md).
+These structural checks leave actual font loading, zoom, toggling and
+assistive technology to [visual review](#visual-review-and-remaining-tests).
+
 ## Inputs and observed results
 
 Use [chess.toml](chess.toml) and the elbow provider for the first six rows.
@@ -45,7 +65,7 @@ For the frame examples, compare the [vertical metrics](../handbook/decisions.md#
 
 ## How to check the evidence
 
-From the repository root, run `uv run --locked python docs/examples/check.py`.
+Use the [development commands](../../README.md#development).
 [The checker](check.py) uses only the Python 3.11+ standard library.
 It checks the two fenced bodies, sizes, IDs across sketches, message text,
 dashes, endpoints, port turns, head counts, title and label rectangles, first-segment projection,
@@ -159,7 +179,7 @@ need opposite sides.
 | --- | --- |
 | Prefix all seven element IDs and references with `x_`, preserving kinds and strings | The sketch rerun produced identical SVG geometry. Model IDs and token spans change. |
 | On line 19 replace `Announces position change` with `Announces a new position change` | Measured lines are `1. Announces a`, `new position`, `change`. Maximum width drops to 105. The label corridor shrinks by 1 and height grows by 20. See [long.svg](long.svg). |
-| Set the cap to 692, then 691 on the original | The first fits exactly. The second is below the minimum for those line breaks. Expect [WIDTH](errors.md#layout-and-source-maps) with no SVG. The [renderer test](../../tests/test_examples.py#L148-L182) checks both caps. |
+| Set the cap to 692, then 691 on the original | The first fits exactly. The second is below the minimum for those line breaks. Expect [WIDTH](errors.md#layout-and-source-maps) with no SVG. The [renderer test](../../tests/test_examples.py) checks both caps. |
 
 ## Acceptance matrix
 
@@ -204,5 +224,5 @@ assistive technology or a documentation theme will present the result.
   page with duplicate blocks under an actual Sphinx theme, toggle the OS
   palette and inspect the accessibility tree. Compare the same font hashes
   in two SVG viewers for glyph overhang and baseline drift. For unequal spans, check
-  [the nested bypass test](../../tests/test_stack.py#L228-L234) for
+  [the nested bypass test](../../tests/test_stack.py) for
   attachment order and clearance.

@@ -6,7 +6,7 @@ Begin with one sentence describing what the reader should see. For
 example, “the reply stays inside the request's bend when I rename the
 service”. That gives you two checks. The bend order must be right on the
 original input and the coordinates must survive the rename. Both appear
-in [the Opening Explorer test](../../tests/test_examples.py#L184-L203).
+in [the Opening Explorer test](../../tests/test_examples.py).
 
 ## Establish a baseline
 
@@ -14,28 +14,13 @@ From the repository root, use [uv](https://docs.astral.sh/uv/getting-started/ins
 with Python 3.11 or newer. Include the `sphinx` extra for the full suite.
 The `--locked` flag makes a stale lockfile an error.
 
-```sh
-uv sync --locked --extra sphinx
-uv run --locked --extra sphinx python -m unittest discover -s tests -v
-uv run --locked --extra sphinx python -m unittest discover -s tests -p test_examples.py -v
-uv run --locked python docs/examples/check.py
-uv lock --check
-```
-
-To check the library and CLI without Sphinx or MyST, run the commands below.
-`uv sync` removes packages outside the selected dependencies. To keep a full
-environment alongside the minimal one, set `UV_PROJECT_ENVIRONMENT` to
-a new directory such as `.venv-base` in a separate shell before running
-both commands.
-
-```sh
-uv sync --locked
-uv run --locked python -m unittest discover -s tests -v
-```
-
-Expect Sphinx and MyST tests to skip in the minimal environment. To check
-a particular interpreter, add `--python 3.11` or `--python 3.13` after
-`--locked` on both commands. Use a separate environment for each version.
+Use the [root commands](../../README.md#development). The snippet check
+needs uv, the Sphinx extra and access to cached build requirements or
+a network connection. It stages commands in disposable copies. Use
+`--consumer` on the checker for the additional Git lock, wheel and
+editable consumer rehearsal with network access. Graphviz `dot` and
+Mermaid `mmdc` are optional historical checks. Review their skips
+separately from the portable diagrams. The checker never invokes itself.
 
 Read the skip messages. For the reference run, point
 `DSL_DIAGRAM_FONTS` at the directory containing `arial.ttf`, `arialbd.ttf`,
@@ -59,39 +44,30 @@ replacement, and wrong-family errors. For an exact reference run install
 the Sphinx extra, supply all four matching faces and check for zero skips.
 This lookup applies only to tests. A real render reads paths from TOML.
 
-The separate command `uv run --locked python docs/examples/check.py` checks the
-[hand-drawn studies](../examples/check.py#L1-L14). Use
-`test_examples.py` to exercise the renderer.
-
 ## Update dependencies and check the package
 
-Keep supported version ranges in [pyproject.toml](../../pyproject.toml).
-After changing a range, run `uv lock`. To update one dependency within its
-range, use `uv lock --upgrade-package fonttools`, substituting the package
-you want to upgrade. Review the [lockfile](../../uv.lock) diff, including
-Python version markers and the optional Sphinx dependencies. Run both
-test configurations above and commit the lockfile with any metadata changes.
+Keep supported ranges in [pyproject.toml](../../pyproject.toml).
+Refresh the lock after metadata changes, review [uv.lock](../../uv.lock)
+including markers and optional dependencies, and run the full suite.
 
-Run `uv build` to create a source archive and wheel in `dist/`. The build
-uses setuptools in an isolated environment. Check both archives for all
-Python modules and the six [starter files](../../dsl_diagram/starter_data),
-including both Lato fonts, the licence and the source notes.
+```sh
+uv lock --check
+uv build
+```
 
-From outside the checkout, create a fresh environment with `uv venv`.
-Activate it and run `uv pip install "<wheel-path>"` with the path to the new
-wheel. Confirm that `dsl_diagram.__file__` points inside the environment,
-Sphinx is absent and the `elbow` entry point loads. Repeat the
-[starter](../../README.md#render-your-first-diagram) and
-[narrow render](../../README.md#fit-one-diagram) offline using the installed
-commands directly. Expect 382 × 216 and 340 × 256 respectively. In a second
-environment with pip, run `python -m pip install "<wheel-path>[sphinx]"`
-and verify that `import dsl_diagram.sphinx, myst_parser` succeeds.
+Inspect both archives in `dist/` for all modules and the six
+[starter files](../../dsl_diagram/starter_data). Install the wheel in
+fresh environments outside the checkout with and without the Sphinx
+extra. Check the import location, elbow discovery, offline starter and
+[width fix](../../README.md#fit-one-diagram), then build a strict site.
+Keep the [consumer rehearsal](../authoring.md#move-an-existing-site)
+separate from any release.
 
 ## Find the first wrong value
 
 For a quick inspection without installing fonts, the layout tests
-provide [a small in-memory profile](../../tests/test_layout.py#L31-L56).
-Start `uv run --locked python` from the repository root.
+provide [a small in-memory profile](../../tests/test_layout.py).
+Use the project interpreter from the repository root.
 
 ```python
 import sys
@@ -113,7 +89,7 @@ explains the different heights.
 
 | Symptom | First check | Next place to look |
 | --- | --- | --- |
-| Failure before the first line is read | Config path, selected faces and all kind mappings | [Pipeline order](../../dsl_diagram/__init__.py#L188-L222) |
+| Failure before the first line is read | Config path, selected faces and all kind mappings | [Pipeline order](../../dsl_diagram/__init__.py) |
 | A name resolves to the wrong shape | Kind, role and provider in the resolved element | [Model](model.md#what-resolution-adds) |
 | Adding a frame breaks a working arrow | Common frame, row indices and intervening borders | [Layout](layout.md) |
 | `WIDTH` after editing text | Number prefix, measured lines and which gap owns the label | [Reflow](walkthrough.md#why-a-longer-label-fits-a-narrower-page) |
@@ -126,26 +102,26 @@ For a synonym, add a mapping under `[kinds]`. For example, add
 `worker = "box"` to a copy of [build.toml](../examples/build.toml)
 and point `regular` and `bold` at the Consolas files. Change `job` to
 `worker` in the input. Keep the ID and title. The
-[alias test](../../tests/test_language.py#L155-L162) covers resolution.
+[alias test](../../tests/test_language.py) covers resolution.
 Compare the two scenes to check that the rectangle and message endpoints
 also stay the same.
 
 For a new statement, write a minimal accepted line and a malformed
 one with the expected error column. Update the [grammar](../spec.md#a-statements),
-[`_statement`](../../dsl_diagram/_parser.py#L233-L285) and the
-[parsed records](../../dsl_diagram/_parser.py#L34-L83). Check whether
+[`_statement`](../../dsl_diagram/_parser.py) and the
+[parsed records](../../dsl_diagram/_parser.py). Check whether
 the tokenizer needs new punctuation. Test a change to the
-[identifier rules](../../dsl_diagram/_lexical.py#L5-L23) with both a
+[identifier rules](../../dsl_diagram/_lexical.py) with both a
 declaration and a TOML alias. Carry the span through
-[resolution](../../dsl_diagram/_resolution.py#L42-L188) and the
-[model](../../dsl_diagram/_diagram.py#L43-L112). If the new statement
+[resolution](../../dsl_diagram/_resolution.py) and the
+[model](../../dsl_diagram/_diagram.py). If the new statement
 affects positioning, review [`_bypassable`](../../dsl_diagram/_topology.py).
 
-For a project setting, check the [closed schema](../../dsl_diagram/_project_toml.py#L28-L33),
-the [loader](../../dsl_diagram/_project_toml.py#L121-L192) and the
-[`ProjectConfig` fields](../../dsl_diagram/_project.py#L25-L61).
+For a project setting, check the [closed schema](../../dsl_diagram/_project_toml.py),
+the [loader](../../dsl_diagram/_project_toml.py) and the
+[`ProjectConfig` fields](../../dsl_diagram/_project.py).
 Decide how existing TOML files should behave when the setting is absent.
-Exercise both example projects and the [configuration tests](../../tests/test_language.py#L385-L482).
+Exercise both example projects and the [configuration tests](../../tests/test_language.py).
 
 ## Tighten a route check
 
@@ -157,8 +133,8 @@ Exercise both example projects and the [configuration tests](../../tests/test_la
    at the root and inside one and two frames.
 3. Keep each leg's endpoints in [`_Router.routes`](../../dsl_diagram/_routing.py).
    A transit can change ancestry at the bend. Check crossings in
-   [`_check_frames`](../../dsl_diagram/_geometry.py#L243-L274) and label
-   projection on the first segment. Check the [shaft and head](../../dsl_diagram/_geometry.py#L88-L99)
+   [`_check_frames`](../../dsl_diagram/_geometry.py) and label
+   projection on the first segment. Check the [shaft and head](../../dsl_diagram/_geometry.py)
    against the SVG.
 
 For a **width change**, calculate the expected edges before rendering.
@@ -187,8 +163,8 @@ uv run --locked --extra sphinx python -m unittest discover -s tests -p test_layo
 | Markup, IDs, escaping or colour | [SVG](../../tests/test_svg.py) |
 | Host options, file preservation or source mapping | [CLI](../../tests/test_cli.py), [Sphinx](../../tests/test_sphinx.py) and [examples](../../tests/test_examples.py) |
 
-For a new **host override**, follow `wrap_px` through [Python](../../dsl_diagram/__init__.py#L40-L71),
-[CLI flags](../../dsl_diagram/cli.py#L35-L56) and [directive options](../../dsl_diagram/sphinx.py#L297-L352).
+For a new **host override**, follow `wrap_px` through [Python](../../dsl_diagram/__init__.py),
+[CLI flags](../../dsl_diagram/cli.py) and [directive options](../../dsl_diagram/sphinx.py).
 Test omission, valid and invalid values, then a second call or fence
 that inherits the project value. Include the setting's source in
 the diagnostic so the author knows where to edit.

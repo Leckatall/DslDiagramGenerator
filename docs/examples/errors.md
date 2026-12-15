@@ -104,9 +104,29 @@ make the first pair adjacent. The other two can now use opposite sides.
 | Throw while routing e3 or return a path outside the allocated port | `PLUGIN opening.diagram:21:1`, identify `elbow.transit` and `route`, CLI 1 |
 | Remove the regular face | `FONT chess.toml:4:1`, name the required file, CLI 2 |
 | Use a face missing the arrow in [board-move.diagram](board-move.diagram) | `GLYPH board-move.diagram:11:21`, identify U+2192 and face, CLI 1 |
-| Delete the first alt option in [page.md](page.md) | `ALT page.md:3:1` at the directive, fail the docs build |
+| Delete the first alt option in [page.md](page.md) | `ALT page.md:3:1` at the directive, log a placeholder and fail a strict build |
 | Pass both numbering flags | `OPTIONS` naming both options, CLI 2 |
 
 For each content failure check the library exception, CLI stderr and nonzero
-docs build against the same diagnostic. Retain any existing output file,
+strict docs build against the same diagnostic. Retain any existing output file,
 emit no SVG on stdout and do not install a partial replacement.
+
+## Diagnose a theme
+
+Use [the portable project](../authoring.md). Change one thing at a time.
+
+| Change | Result and repair |
+| --- | --- |
+| Replace `@highlight` on Release with `@missing` | `UNKNOWN` on the reference. Restore the exact name. |
+| Apply a label-only style to a job | `KIND`. Add a node property or move the style to a message. |
+| Add a type to the gateway transit | `ROLE`. Keep just title and subtitle. A subtitle on a legacy provider without `content` gives `KIND`. |
+| Use radius 33 or request geometry from a provider without `styles` | `CONFIG`. Check the nested TOML value, winning layer and provider capabilities. |
+| Name a missing licence with embedded faces | `FONT`. Restore the file relative to the project and verify redistribution rights. |
+| Set the light message label colour to white on white | `CONFIG` with a measured contrast ratio. Restore dark ink. |
+
+See [host categories](../../tests/test_diagnostic_categories.py). For
+contrast, `warn` (default) returns diagnostics and still writes the SVG
+(CLI 0), `error` rejects it (CLI 2), `off` skips checking. Both warnings
+and logged errors fail a strict Sphinx build. With the default `log`
+policy the other fences can still render. For a stale picture check the
+exit code and [dependencies](../handbook/output.md#what-sphinx-adds).

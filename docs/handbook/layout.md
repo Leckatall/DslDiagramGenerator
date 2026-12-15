@@ -14,10 +14,10 @@ dictionaries as read-only once the stage returns.
 
 The chess examples use the [reference fonts](../examples/metrics.json) and
 [chess configuration](../examples/chess.toml). As in [the example
-tests](../../tests/test_examples.py#L67-L75), Shared and Pair have
+tests](../../tests/test_examples.py), Shared and Pair have
 numbering off. Opening Explorer has numbering on.
 Coordinates are in CSS pixels, measured rightwards and downwards. The
-[spacing record](../../dsl_diagram/_provider_api.py#L23-L44) gives the constants.
+[spacing record](../../dsl_diagram/_provider_api.py) gives the constants.
 
 ## When a bypass fits
 
@@ -31,7 +31,7 @@ Their endpoints alternate, so the first arrow takes the right side
 and the second takes the left. Reversing an arrow leaves that choice
 alone. Swapping the two messages swaps their sides.
 
-[`sides`](../../dsl_diagram/_stack.py#L33-L58) links each such pair
+[`sides`](../../dsl_diagram/_stack.py) links each such pair
 before measurement. In each connected group the earliest message starts
 on the right. Each link switches sides. A chain that comes back to the
 start after an odd number of switches gives [`ROUTE`](../examples/errors.md#interleaving-bypasses).
@@ -60,15 +60,21 @@ retries with that bypass on the left. To block both sides, insert
 
 The [composition tests](../../tests/test_composition.py) cover both
 versions. If the left route works but exceeds the cap by a pixel,
-the [narrow case](../../tests/test_composition.py#L66-L70) gives `WIDTH`.
+the [narrow case](../../tests/test_composition.py) gives `WIDTH`.
 
-When either side is blocked, [`_layout_once`](../../dsl_diagram/layout.py)
-takes the first implicated message whose group has yet to flip. It
-swaps sides for that entire group and lays out the diagram afresh.
-An isolated bypass counts as one group. Each group can flip once per
-trial. A fit requiring backtracking can be missed. If routing stays
-blocked, the first obstruction is reported. Cross-stack jumps and
-horizontal skips remain unsupported.
+When a side is blocked, [search](../../dsl_diagram/layout.py) first
+flips the implicated bypass groups greedily. Then it revisits remaining
+combinations in order of cost, flips, passage indices and growth.
+An isolated bypass counts as one group. The 64-attempt budget can
+stop before a fit. Wrap advice tries up to eight changed sets of
+breaks with 16 layouts each. Cross-stack jumps and horizontal skips
+remain unsupported. See [failure distinctions](decisions.md#where-the-specification-goes-further).
+
+The numbers below assume default strokes. [Stroke geometry](../../dsl_diagram/_strokes.py)
+sets clearance and pitch across the diagram. The layout can widen an
+endpoint for a transit slot, chooses offsets within ranges and checks
+same-side separation and opposite-side equalities. For a straight
+passage on a shared track each leg must use its own slot.
 
 ## A stack with two bypasses
 
@@ -109,7 +115,7 @@ allow room for both bypass leads. Take the largest of these values.
 | e2 from the right of `explore` | 182 + 96 + 16 = 294 |
 | e7 from the right of `session` | 157 + 113 + 16 = 286 |
 
-So e7 runs at x = 294 and e2 at 318. The [outer stroke](../../tests/test_stack.py#L326-L333) reaches x = 319,
+So e7 runs at x = 294 and e2 at 318. The [outer stroke](../../tests/test_stack.py) reaches x = 319,
 giving **319 × 544**. At ExplorePosition e2 leaves
 above e7. At Session e2 arrives below e7. Reversing the order lets
 the two routes nest. Boxes can grow taller to fit these attachments.
@@ -188,7 +194,7 @@ bypass channels. After vertical placement, [`place_lanes`](../../dsl_diagram/_ho
 computes the final positions. For an ordinary pair it takes the overlap of
 the boxes' horizontal spans, trims 16 px from each end and centres one
 or two lanes there. It can shift them right to clear a frame title.
-A transit fixes its lane through a slot. The lane must still reach the
+A transit can fix its lane through a single-valued slot. The lane must still reach the
 other box clear of its corners.
 
 For e3, the previous track is at y = 242. Allow 16 px separation,

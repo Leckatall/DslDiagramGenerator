@@ -11,6 +11,10 @@ For example, in [Opening Explorer](../examples/opening.diagram#L16-L22),
 `via port` asks for a passage through that interface. One instruction affects
 where the service sits. The other affects how an arrow reaches it.
 
+For theme changes, start with the [portable project](../authoring.md)
+and the [property table](../../dsl_diagram/_style.py). Trace the
+[winning value](model.md#what-resolution-adds) before debugging paint.
+
 ## Fast reading path
 
 1. Read the map below to find where a decision is made.
@@ -28,10 +32,10 @@ the renderer is actually checked against.
 
 ## How a render fits together
 
-The [Sphinx extension](../../dsl_diagram/sphinx.py#L252-L265),
-[Python function](../../dsl_diagram/__init__.py#L40) and
-[command line](../../dsl_diagram/cli.py#L121) share
-[`_pipeline`](../../dsl_diagram/__init__.py#L188-L222).
+The [Sphinx extension](../../dsl_diagram/sphinx.py),
+[Python function](../../dsl_diagram/__init__.py) and
+[command line](../../dsl_diagram/cli.py) share
+[`_pipeline`](../../dsl_diagram/__init__.py#L266).
 
 ```mermaid
 flowchart TD
@@ -41,7 +45,7 @@ flowchart TD
     P --> C["Load project, apply overrides, load fonts and providers"]
     C --> A["Parse statements"]
     T["Diagram text"] --> A
-    A -->|Document| R["Resolve names and kinds"]
+    A -->|Document| R["Resolve names, content and styles"]
     C -. "project and providers" .-> R
     R -->|ResolvedDiagram| D["Plan rows, legs and bypass sides"]
     D --> B["Measure items and plan labels"]
@@ -54,14 +58,14 @@ flowchart TD
     J --> G["Draft.scene validates routes and checks width"]
     G --> M["Scene"]
     G -->|WIDTH| W["Check alternative wraps for advice"]
-    M --> V["render_svg"]
+    M --> V["render_svg and font delivery"]
     M -->|geometry| O["RenderResult"]
     V -->|svg| O
 ```
 
-**Text becomes a model.** [Parsing](../../dsl_diagram/_parser.py#L288-L344)
+**Text becomes a model.** [Parsing](../../dsl_diagram/_parser.py)
 keeps statements and their source locations.
-[Resolution](../../dsl_diagram/_resolution.py#L42-L188) connects names to declarations
+[Resolution](../../dsl_diagram/_resolution.py) connects names to declarations
 and looks up kinds in the project's vocabulary. For example,
 [the chess configuration](../examples/chess.toml#L10-L16) maps
 `notification` to `dashed`. The author can use a word that describes the
@@ -81,13 +85,13 @@ combines the resulting coordinates into rectangles, arrows and label boxes.
 checks the routes, measures the drawing and applies the cap. On `WIDTH`,
 [advice](walkthrough.md#keep-the-original-words) can explain how to fit
 the diagram. On success, the
-[`Scene`](../../dsl_diagram/_scene.py#L179-L196) holds the boxes, text and
-arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L289) serialises.
+[`Scene`](../../dsl_diagram/_scene.py) holds the boxes, text and
+arrow geometry that [`render_svg`](../../dsl_diagram/svg.py) serialises.
 The SVG also uses the project's palettes and font family. The Python
 result keeps both geometry and markup. If an arrow looks wrong, compare
 `result.geometry.edge(3).points` with the group marked `data-edge="3"` in
 `result.svg`. A bend already in the wrong place in the scene takes you back
-to layout. If only the SVG is wrong, start with [`_edge`](../../dsl_diagram/svg.py#L262).
+to layout. If only the SVG is wrong, start with [`_edge`](../../dsl_diagram/svg.py).
 
 ## Follow an import to its definition
 
