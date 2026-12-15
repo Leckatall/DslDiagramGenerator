@@ -20,6 +20,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 
+from ._xml import check_text as _check_chars
+from ._xml import escape as _escape
 from ._xml import xml_char_ok
 from .model import (
     Anchor,
@@ -54,27 +56,6 @@ _ROLE_CLASS = {Role.NODE: "box", Role.TRANSIT: "port", Role.CONTAINER: "frame"}
 # ---------------------------------------------------------------------------
 # Escaping and validation
 # ---------------------------------------------------------------------------
-
-
-def _check_chars(text: str, what: str) -> str:
-    if not isinstance(text, str):
-        raise TypeError(f"{what} must be a string, not {type(text).__name__}")
-    bad = next((c for c in text if not xml_char_ok(c)), None)
-    if bad is not None:
-        raise ValueError(f"{what} contains U+{ord(bad):04X}, which XML cannot hold")
-    return text
-
-
-def _escape(text: str, what: str = "text") -> str:
-    """XML-escape once, for both character data and quoted attributes."""
-    _check_chars(text, what)
-    return (
-        text.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
-        .replace("'", "&#39;")
-    )
 
 
 def _int(value: object, what: str) -> str:
