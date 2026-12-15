@@ -1,0 +1,8 @@
+group "Exchange" across {
+    a = component "A"
+    group "Receiver" {
+        b = component "B"
+    }
+}
+a -> b "2: request"
+b -> a "5: result" notification
