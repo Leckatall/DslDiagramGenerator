@@ -39,11 +39,18 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any, ClassVar
 
-from docutils import nodes
-from docutils.parsers.rst import directives
-from sphinx.errors import ConfigError, SphinxError
-from sphinx.util import logging as sphinx_logging
-from sphinx.util.docutils import SphinxDirective
+try:
+    from docutils import nodes
+    from docutils.parsers.rst import directives
+    from sphinx.errors import ConfigError, ExtensionError, SphinxError
+    from sphinx.util import logging as sphinx_logging
+    from sphinx.util.docutils import SphinxDirective
+except ModuleNotFoundError as missing:  # core-only install (G13 t6a)
+    if (missing.name or "").split(".")[0] not in ("docutils", "sphinx"):
+        raise
+    raise ImportError(
+        "dsl_diagram.sphinx needs the Sphinx extra: install dsl-diagram[sphinx]"
+    ) from missing
 
 import dsl_diagram
 
@@ -584,7 +591,36 @@ def _builder_inited(app: Any) -> None:
     setattr(app.env, ENV_CONFDIR, str(app.confdir))
 
 
+def _registered() -> Any:
+    """The class docutils currently runs for ``diagram``, if any."""
+    return getattr(directives, "_directives", {}).get("diagram")
+
+
+def _is_ours(cls: Any) -> bool:
+    return cls is not None and (cls is DiagramDirective or (
+        getattr(cls, "__module__", None) == __name__
+        and getattr(cls, "__qualname__", None) == DiagramDirective.__qualname__))
+
+
+def _conflict(cls: Any) -> ExtensionError:
+    owner = f"{getattr(cls, '__module__', '?')}.{getattr(cls, '__qualname__', cls)}"
+    return ExtensionError(
+        f"directive 'diagram' is already registered by {owner}; remove that extension "
+        "from extensions before enabling dsl_diagram.sphinx")
+
+
+def _check_registration(app: Any, config: Any) -> None:
+    """A later extension that forced its own ``diagram`` would silently
+    replace ours (G13): refuse instead."""
+    current = _registered()
+    if not _is_ours(current):
+        raise _conflict(current)
+
+
 def setup(app: Any) -> dict[str, Any]:
+    current = _registered()
+    if current is not None and not _is_ours(current):
+        raise _conflict(current)
     app.add_config_value("diagram_config", None, "env", [str])
     app.add_config_value("diagram_providers", [], "env", [list, tuple])
     app.add_config_value("diagram_scheme_attribute", None, "env", [str])
@@ -601,6 +637,7 @@ def setup(app: Any) -> dict[str, Any]:
         texinfo=unsupported,
     )
     app.add_directive("diagram", DiagramDirective, override=True)
+    app.connect("config-inited", _check_registration)
     app.connect("builder-inited", _builder_inited)
     app.connect("doctree-resolved", _check_builder)
     app.connect("env-purge-doc", _purge)

@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -580,3 +581,67 @@ class HelperTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+LEGACY = '''from docutils.parsers.rst import Directive
+
+
+class LegacyDiagram(Directive):
+    has_content = True
+
+    def run(self):
+        return []
+
+
+def setup(app):
+    app.add_directive("diagram", LegacyDiagram, override=OVERRIDE)
+    return {"parallel_read_safe": True}
+'''
+
+
+@unittest.skipUnless(HAVE_SPHINX, "Sphinx is not installed")
+class RegistrationTest(SphinxCase):
+    """G13 t4: a second ``diagram`` directive never silently wins."""
+
+    def app(self, order: list[str], override: bool):
+        from sphinx.util.docutils import docutils_namespace
+
+        src = self.project({"index.rst": "Index\n=====\n", "diagram.toml": TOML,
+                            "legacy_ext.py": LEGACY.replace("OVERRIDE", str(override))})
+        (src / "conf.py").write_text(
+            f"import sys\nsys.path.insert(0, {str(src)!r})\nextensions = {order!r}\n",
+            encoding="utf-8")
+        warnings = io.StringIO()
+        self.addCleanup(sys.modules.pop, "legacy_ext", None)
+        with docutils_namespace():
+            Sphinx(str(src), str(src), str(src.parent / "out"), str(src.parent / "dt"), "html",
+                   status=None, warning=warnings, freshenv=True)
+        return warnings.getvalue()
+
+    def test_legacy_first_is_refused(self):
+        with self.assertRaisesRegex(SphinxError, "already registered by legacy_ext.LegacyDiagram"):
+            self.app(["legacy_ext", "dsl_diagram.sphinx"], override=False)
+
+    def test_later_forced_override_is_refused(self):
+        with self.assertRaisesRegex(SphinxError, "remove that extension"):
+            self.app(["dsl_diagram.sphinx", "legacy_ext"], override=True)
+
+    def test_later_plain_registration_is_refused(self):
+        # Sphinx warns "will be overridden" and replaces ours; config-inited refuses.
+        with self.assertRaisesRegex(SphinxError, "already registered by legacy_ext"):
+            self.app(["dsl_diagram.sphinx", "legacy_ext"], override=False)
+
+    def test_repeated_apps_reregister_quietly(self):
+        self.app(["dsl_diagram.sphinx"], override=False)
+        self.app(["dsl_diagram.sphinx"], override=False)
+
+
+class CoreOnlyImportTest(unittest.TestCase):
+    def test_missing_sphinx_names_the_extra(self):
+        code = ("import sys\nsys.modules['docutils'] = None\nsys.modules['sphinx'] = None\n"
+                "try:\n    import dsl_diagram.sphinx\nexcept ImportError as e:\n"
+                "    print(type(e).__name__, e, type(e.__cause__).__name__)\n")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                              check=True)
+        self.assertEqual(done.stdout.strip(), "ImportError dsl_diagram.sphinx needs the Sphinx "
+                         "extra: install dsl-diagram[sphinx] ModuleNotFoundError")
