@@ -301,7 +301,7 @@ def register() -> ProviderDescriptor:
 
 def _straight_measure(request: MeasureRequest) -> Measure:
     """Tracks one lane apart below the band, no pockets (labels stay in the
-    gap before the transit). Each track may jog once, at its own x."""
+    gap before the transit). Each passage runs straight along its track."""
     s, title, content = request.spacing, request.title, request.content
     band = band_height(title, s, content)
     n = len(request.incidents)
@@ -316,16 +316,10 @@ def _straight_measure(request: MeasureRequest) -> Measure:
                    protected=(Rect(0, 0, width, band + outline_extra(s)),), corridors=corridors)
 
 
-EQUAL_STRAIGHT = False
-"""Declare each straight message's west and east slots equal. Off until the
-core can raise an earlier track to meet a later one (G10 limit): with it on,
-a pass whose east track lands lower fails ROUTE instead of jogging."""
-
-
 def _straight_slots(request: SlotRequest) -> SlotPlan:
-    """West and east slots per message from its track down. With
-    ``EQUAL_STRAIGHT`` each pair is declared equal, so the passage is
-    straight; otherwise the route jogs where the offsets differ."""
+    """West and east slots per message from its track down, each pair
+    declared equal so the core places both legs on one track and the
+    passage is straight."""
     m, s = request.measure, request.spacing
     lows = {c.edge: c.rect.y for c in m.corridors}
     slots: list[Slot] = []
@@ -338,13 +332,12 @@ def _straight_slots(request: SlotRequest) -> SlotPlan:
             names.append(slot_name(k, side, use))
             slots.append(Slot(names[-1], k, side, use, low, OPEN))
         equal.append((names[0], names[1]))
-    return SlotPlan(tuple(slots), min_separation=s.horizontal_lane,
-                    equalities=tuple(equal) if EQUAL_STRAIGHT else ())
+    return SlotPlan(tuple(slots), min_separation=s.horizontal_lane, equalities=tuple(equal))
 
 
 def _straight_route(request: RouteRequest) -> RouteResult:
-    """Straight when both offsets agree; otherwise one jog at a distinct x
-    per message, ordered by rank. Crossing passages are a conflict."""
+    """One straight line per message. Offsets that differ break the declared
+    equality and are a conflict, as are passages that share a line."""
     w, h, s = request.bounds.width, request.bounds.height, request.spacing
     found: dict[int, dict[Side, int]] = {}
     entering: dict[int, Side] = {}
@@ -354,7 +347,7 @@ def _straight_route(request: RouteRequest) -> RouteResult:
         if use is SlotUse.ENTRY:
             entering[edge] = side
     passages, segments = [], []
-    for rank, edge in enumerate(sorted(found)):
+    for edge in sorted(found):
         west, east = found[edge].get(Side.WEST), found[edge].get(Side.EAST)
         if west is None or east is None:
             return RouteConflict((edge,), "missing west or east slot", Side.WEST if west is None else Side.EAST)
@@ -362,18 +355,15 @@ def _straight_route(request: RouteRequest) -> RouteResult:
             if not (s.corner <= y <= h - s.corner):
                 return RouteConflict((edge,), f"track y {y} leaves no {s.corner} px corner", side,
                                      needed_height=max(0, y + s.corner - h))
-        if west == east:
-            points = ((0, west), (w, west))
-        else:
-            x = s.corner + s.vertical_lane * rank
-            if x > w - s.corner:
-                return RouteConflict((edge,), f"jog x {x} leaves no {s.corner} px corner", Side.SOUTH,
-                                     needed_width=x + s.corner - w)
-            points = ((0, west), (x, west), (x, east), (w, east))
+        if west != east:
+            return RouteConflict((edge,), f"west offset {west} and east offset {east} differ; "
+                                 "the passage is straight", Side.EAST,
+                                 needed_height=abs(east - west))
+        points = ((0, west), (w, west))
         for rect in request.forbidden:
             if any(rect.overlaps(_segment(p, q)) for p, q in zip(points, points[1:])):
                 return RouteConflict((edge,), "passage crosses the divider or an obstruction", Side.WEST,
-                                     needed_height=max(0, rect.bottom - min(west, east) + s.corner))
+                                     needed_height=max(0, rect.bottom - west + s.corner))
         mine = list(zip(points, points[1:]))
         for other, theirs in segments:
             if any(_segment(a, b).overlaps(_segment(c, d)) for a, b in mine for c, d in theirs):
