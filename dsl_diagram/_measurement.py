@@ -17,12 +17,15 @@ from enum import Enum
 from . import _provider_calls as checked
 from . import _stack, metrics
 from ._causes import Causes, cite, union
-from ._provider_api import NO_CONTENT, Content, provider_capabilities
+from ._provider_api import NO_CONTENT, Content, provider_capabilities, supported_passage
 from ._strokes import StrokeScope, effective_spacing, label_box
 from ._style import TEXT_ROLES, EdgeStyle, ResolvedStyles, ShapeStyle, TextRole, TextStyle
 from ._style_resolution import fallback_styles
 from ._topology import ItemKey, LegKind, PlannedLeg, Topology
 from .model import (
+    Code,
+    Diagnostic,
+    DiagramError,
     Element,
     Fonts,
     FrameKey,
@@ -31,10 +34,14 @@ from .model import (
     MeasureRequest,
     ProjectConfig,
     Registry,
+    Related,
+    Role,
     ResolvedDiagram,
     SlotPlan,
+    Side,
     SlotRequest,
     Spacing,
+    Stage,
     Text,
     TextBlock,
 )
@@ -97,7 +104,9 @@ def measure_items(diagram: ResolvedDiagram, topology: Topology, config: ProjectC
                   registry: Registry) -> Measurements:
     """Measure labels, then each element in declaration order, then each
     frame in preorder; provider failures surface in that order. Each text
-    uses its role's resolved face, size and weight."""
+    uses its role's resolved face, size and weight. Passages through
+    transits that declare ``passages`` are checked first (G08)."""
+    check_passages(diagram, topology, registry)
     styles = diagram.styles or fallback_styles(diagram, config, registry)
     scope = _diagram_scope(styles)
     spacings: dict[ItemKey, Spacing] = {(): effective_spacing(scope)}
@@ -283,3 +292,81 @@ def plan_labels(topology: Topology, measured: Measurements) -> LabelPlan:
             height = label.height if leg in places else 0
             lane_label_heights[gap] = max(lane_label_heights.get(gap, 0), height)
     return LabelPlan(places, slot_gaps, slot_gap_causes, lane_label_heights, sp.gap)
+
+
+# ---------------------------------------------------------------------------
+# Passage precheck (G08): unsupported directions are the author's to fix
+# ---------------------------------------------------------------------------
+
+_WHERE = {Side.NORTH: "above", Side.SOUTH: "below", Side.WEST: "left of", Side.EAST: "right of"}
+_PAIR_ORDER = ((Side.WEST, Side.SOUTH), (Side.SOUTH, Side.WEST), (Side.EAST, Side.SOUTH),
+               (Side.SOUTH, Side.EAST), (Side.WEST, Side.EAST), (Side.EAST, Side.WEST))
+
+
+def check_passages(diagram: ResolvedDiagram, topology: Topology, registry: Registry) -> None:
+    """Raise ROUTE for every message whose entry and exit sides through a
+    transit are outside the passages its provider declares. Transits that
+    declare none are left to their provider, as in API 1."""
+    problems: list[Diagnostic] = []
+    for e in diagram.elements:
+        provider = registry.get(e.provider)
+        if e.role is not Role.TRANSIT or provider is None or getattr(provider, "passages", None) is None:
+            continue
+        entries = {leg.message.key: leg for leg in topology.legs if leg.target == e.id}
+        exits = {leg.message.key: leg for leg in topology.legs if leg.source == e.id}
+        for k in sorted(entries.keys() & exits.keys()):
+            entry, leave = entries[k], exits[k]
+            if supported_passage(provider, entry.target_side, leave.source_side):
+                continue
+            problems.append(_passage_problem(diagram, e, e.provider, provider, entry, leave))
+    if problems:
+        raise DiagramError(problems)
+
+
+def _side_of(leg: PlannedLeg, transit: str) -> Side:
+    return leg.target_side if leg.target == transit else leg.source_side
+
+
+def _placed(diagram: ResolvedDiagram, leg: PlannedLeg) -> str:
+    if leg.arrangement == ():
+        return " at the root"
+    frame = diagram.frame(leg.arrangement)
+    title = frame.title.display if frame.title is not None else ""
+    return f" in {frame.direction.value} frame \"{title}\""
+
+
+def _passage_problem(diagram: ResolvedDiagram, transit: Element, name: str, provider: object,
+                     entry: PlannedLeg, leave: PlannedLeg) -> Diagnostic:
+    message, t = entry.message, transit.id
+    upstream, downstream = entry.source, leave.target
+    into, out = entry.target_side, leave.source_side
+    declared = [pair for pair in _PAIR_ORDER if supported_passage(provider, *pair)]
+    declared += sorted((pair for pair in getattr(provider, "passages", ()) if pair not in declared),
+                       key=lambda pair: (pair[0].value, pair[1].value))
+    names = [f"{a.value} to {b.value}" for a, b in declared]
+    supported = (", ".join(names[:-1]) + " and " + names[-1]) if len(names) > 1 else (names or ["no passages"])[0]
+    reason = (f"e{message.key} enters '{t}' from the {into.value} because '{upstream}' is "
+              f"{_WHERE[into]} it{_placed(diagram, entry)}, and leaves {out.value} toward "
+              f"'{downstream}', which is {_WHERE[out]} it{_placed(diagram, leave)}. "
+              f"{name} passes {supported}.")
+    related = [Related(transit.span, f"transit '{t}' declared here")]
+    for neighbour in dict.fromkeys((upstream, downstream)):
+        related.append(Related(diagram.element(neighbour).span, f"'{neighbour}' sets a side here"))
+    return Diagnostic(Code.ROUTE, reason, Stage.LAYOUT, span=message.span, related=tuple(related),
+                      fix=_passage_fix(declared, t, upstream, downstream, into, out))
+
+
+def _passage_fix(declared: list[tuple[Side, Side]], t: str, upstream: str, downstream: str,
+                 into: Side, out: Side) -> str:
+    """A rewrite using a declared turning passage: the neighbour that sits
+    above or left of the transit now stays beside it in an across frame,
+    the other goes under it."""
+    first = (Side.NORTH, Side.WEST, Side.EAST, Side.SOUTH)
+    beside_is_upstream = first.index(into) <= first.index(out)
+    beside, under = (upstream, downstream) if beside_is_upstream else (downstream, upstream)
+    for horizontal, words in ((Side.WEST, "right of"), (Side.EAST, "left of")):
+        pair = (horizontal, Side.SOUTH) if beside_is_upstream else (Side.SOUTH, horizontal)
+        if pair in declared:
+            return (f"Put '{t}' in an across frame directly {words} '{beside}' and anchor "
+                    f"'{under}' with \"{under} under {t}\".")
+    return f"Arrange '{upstream}' and '{downstream}' so the message uses a supported passage, or use another transit."
