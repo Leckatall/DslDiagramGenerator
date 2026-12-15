@@ -4,6 +4,7 @@ mode and scheme-hook options, font delivery, contrast policy, dependencies."""
 from __future__ import annotations
 
 import re
+import sys
 import shutil
 import tempfile
 import unittest
@@ -109,3 +110,57 @@ class HostThemingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CliThemingTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.directory)
+        self.source = self.directory / "styled.diagram"
+        self.source.write_text(TEXT, encoding="utf-8")
+
+    def run_cli(self, *args: str, env: dict | None = None):
+        import io
+        import os
+        from unittest import mock
+
+        from dsl_diagram import cli
+
+        err = io.StringIO()
+        with mock.patch.object(sys, "stderr", err), mock.patch.dict(os.environ, env or {}):
+            code = cli.main([str(self.source), "--alt", "Pipeline", *args])
+        return code, err.getvalue()
+
+    def test_mode_hook_and_link_fonts_to_output(self):
+        project(self.directory)
+        out = self.directory / "figure.svg"
+        code, err = self.run_cli("-o", str(out), "--mode", "auto", "--scheme-attribute",
+                                 "data-theme", "--scheme-dark", "dark", "--scheme-dark", "dim")
+        self.assertEqual((code, err), (0, ""))
+        svg = out.read_text(encoding="utf-8")
+        self.assertIn(':where([data-theme="dark"],[data-theme="dim"])', svg)
+        self.assertIn("@font-face", svg)
+        self.assertNotIn('url("/', svg)
+
+    def test_invalid_mode_is_options_exit_two(self):
+        project(self.directory)
+        code, err = self.run_cli("--mode", "dim")
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith("OPTIONS --mode: "), err)
+
+    def test_contrast_warning_goes_to_stderr_with_exit_zero(self):
+        project(self.directory, tail='[kind_styles.job.light]\ntitle_colour = "#9a9a9a"\n')
+        code, err = self.run_cli("-o", str(self.directory / "f.svg"))
+        self.assertEqual(code, 0)
+        self.assertRegex(err, r"^warning: CONFIG .*diagram\.toml:\d+:\d+: Title text contrast")
+
+    def test_internal_errors_exit_one_with_one_line(self):
+        from unittest import mock
+
+        project(self.directory)
+        with mock.patch("dsl_diagram.svg.render_svg", side_effect=ValueError("bad\nthing")):
+            code, err = self.run_cli()
+            self.assertEqual((code, err), (1, "INTERNAL: ValueError: bad thing\n"))
+            code, err = self.run_cli(env={"DSL_DIAGRAM_TRACEBACK": "1"})
+        self.assertEqual(code, 1)
+        self.assertIn("Traceback (most recent call last)", err)

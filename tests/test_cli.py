@@ -11,6 +11,8 @@ import io
 import sys
 import tempfile
 import unittest
+
+from dsl_diagram._style import FontDelivery
 from pathlib import Path
 from typing import ClassVar
 from unittest import mock
@@ -57,7 +59,7 @@ class FakeStages:
             regular=path.parent / "arial.ttf", bold=path.parent / "arialbd.ttf",
             title_px=16, label_px=15, wrap_px=112,
             kinds={"component": "box", "call": "solid"},
-            light=PALETTE, dark=PALETTE,
+            light=PALETTE, dark=PALETTE, font_delivery=FontDelivery.NAME,
         )
 
     def load_fonts(self, config):

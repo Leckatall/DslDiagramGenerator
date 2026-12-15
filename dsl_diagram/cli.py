@@ -2,7 +2,10 @@
 
 Exit 0 on success, 1 on diagram or provider failure, 2 on usage, I/O or
 configuration failure. On failure nothing is written to stdout and an
-existing output file is left untouched.
+existing output file is left untouched. Nonfatal findings (contrast under
+``contrast_check = "warn"``) and font delivery notes go to stderr with exit
+0. An unexpected exception prints one ``INTERNAL:`` line and exits 1; set
+``DSL_DIAGRAM_TRACEBACK=1`` for the traceback.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ import argparse
 import os
 import sys
 import tempfile
+import traceback
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -28,7 +32,13 @@ CLI_OPTIONS = {
     "wrap_px": "--wrap-px",
     "numbered": "--numbered",
     "instance": "--instance",
+    "mode": "--mode",
+    "scheme_attribute": "--scheme-attribute",
+    "scheme_light": "--scheme-light",
+    "scheme_dark": "--scheme-dark",
+    "fonts": "--fonts",
 }
+TRACEBACK = "DSL_DIAGRAM_TRACEBACK"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -51,6 +61,20 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--numbered", action="store_true", help="show step numbers")
     parser.add_argument("--unnumbered", action="store_true", help="hide step numbers")
     parser.add_argument("--instance", default=DEFAULT_INSTANCE, help="ID prefix key")
+    parser.add_argument("--mode", help="colour mode: auto, light or dark (default: project)")
+    parser.add_argument(
+        "--scheme-attribute", dest="scheme_attribute", metavar="ATTR",
+        help="host attribute that forces a scheme on auto figures "
+        "(default: data-dsl-color-scheme)",
+    )
+    parser.add_argument("--scheme-light", action="append", dest="scheme_light",
+                        metavar="VALUE", help="attribute value meaning light (repeatable)")
+    parser.add_argument("--scheme-dark", action="append", dest="scheme_dark",
+                        metavar="VALUE", help="attribute value meaning dark (repeatable)")
+    parser.add_argument(
+        "--fonts", help="font delivery: name, link or embed "
+        "(default: project, else link with -o and name on stdout)",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
@@ -123,7 +147,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = _parser().parse_args(argv)
     except SystemExit as exc:  # usage error (2), --help or --version (0)
         return exc.code if isinstance(exc.code, int) else 2
+    try:
+        return _run(args)
+    except Exception as exc:  # a bug, not a diagram problem (D2: exit 1)
+        if os.environ.get(TRACEBACK) == "1":
+            traceback.print_exc(file=sys.stderr)
+        message = " ".join(str(exc).split())
+        print(f"INTERNAL: {type(exc).__name__}: {message}", file=sys.stderr)
+        return 1
 
+
+def _run(args: argparse.Namespace) -> int:
     try:
         if args.numbered and args.unnumbered:
             raise DiagramError(
@@ -137,6 +171,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         numbered = True if args.numbered else False if args.unnumbered else None
         text, name = _read_source(args.source)
+        to_file = bool(args.output and args.output != STDIN)
+        scheme = {}
+        if args.scheme_light:
+            scheme["light"] = args.scheme_light
+        if args.scheme_dark:
+            scheme["dark"] = args.scheme_dark
         result = _pipeline(
             text,
             source=name,
@@ -151,14 +191,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                 **CLI_OPTIONS,
                 "numbered": "--unnumbered" if args.unnumbered else "--numbered",
             },
+            mode=args.mode,
+            scheme_attribute=args.scheme_attribute,
+            scheme_values=scheme or None,
+            fonts=args.fonts,
+            font_base=Path(args.output).resolve().parent if to_file else None,
+            font_default="link" if to_file else "name",
         )
         data = result.svg.encode("utf-8")
-        if args.output and args.output != STDIN:
+        if to_file:
             _write_atomic(Path(args.output), data)
         else:
             _write_stdout(data)
     except DiagramError as error:
         return _report(error)
+    for diagnostic in result.diagnostics:
+        print(f"warning: {diagnostic}", file=sys.stderr)
+    for note in getattr(getattr(result, "delivery", None), "notes", ()):
+        print(f"note: {note}", file=sys.stderr)
     return 0
 
 
