@@ -101,6 +101,7 @@ def _parse_face(data: bytes, path: str, family: str, bold: bool) -> FontMetrics:
         name = font["name"]
         found = name.getDebugName(16) or name.getDebugName(1) or ""
         weight = font["OS/2"].usWeightClass if "OS/2" in font else 400
+        fs_type = font["OS/2"].fsType if "OS/2" in font else 0
         is_bold = weight >= 600 or bool(font["head"].macStyle & 1)
         cmap = font.getBestCmap() or {}
         hmtx = font["hmtx"]
@@ -120,7 +121,7 @@ def _parse_face(data: bytes, path: str, family: str, bold: bool) -> FontMetrics:
                 glyphs[code] = Glyph(advance, 0, advance)
                 continue
             x0, y0, x1, y1 = box
-            glyphs[code] = Glyph(advance, x0, x1)
+            glyphs[code] = Glyph(advance, x0, x1, y0, y1)
             if any(lo <= code <= hi for lo, hi in _INK_RANGES):
                 y_max, y_min = max(y_max, y1), min(y_min, y0)
     except Exception as exc:
@@ -141,6 +142,7 @@ def _parse_face(data: bytes, path: str, family: str, bold: bool) -> FontMetrics:
         y_max=y_max,
         y_min=y_min,
         glyphs=glyphs,
+        fs_type=fs_type,
     )
 
 

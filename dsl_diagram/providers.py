@@ -31,6 +31,7 @@ from ._provider_builtins import (
     even,
     title_text,
 )
+from ._provider_api import provider_capabilities, supported_passage
 from ._provider_calls import call
 from ._provider_checks import (
     check_commands,
@@ -44,9 +45,12 @@ from ._provider_checks import (
 from ._provider_discovery import GROUP, EntryPoints, build_registry
 from .model import (
     API_VERSION,
+    CAPABILITIES,
+    NO_CONTENT,
     Anchor,
     Code,
     Command,
+    Content,
     Corridor,
     Diagnostic,
     DiagramError,
@@ -85,15 +89,18 @@ from .model import (
 
 __all__ = [
     "API_VERSION",
+    "CAPABILITIES",
     "FRAME_DASH",
     "GROUP",
     "NOTICE_DASH",
+    "NO_CONTENT",
     "RADIUS",
     "TITLE_BASELINE",
     "Anchor",
     "BoxProvider",
     "Code",
     "Command",
+    "Content",
     "Corridor",
     "Diagnostic",
     "DiagramError",
@@ -143,6 +150,8 @@ __all__ = [
     "even",
     "load_registry",
     "plugin_error",
+    "provider_capabilities",
+    "supported_passage",
     "title_text",
 ]
 
