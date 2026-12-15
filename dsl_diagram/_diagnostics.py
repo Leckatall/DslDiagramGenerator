@@ -161,8 +161,12 @@ def sort_diagnostics(diagnostics: Sequence[Diagnostic]) -> tuple[Diagnostic, ...
 class DiagramError(Exception):
     """Raised on any failure. Carries sorted diagnostics and no result.
 
-    Provider exceptions are chained as ``__cause__``.
+    Provider exceptions are chained as ``__cause__``. ``dependencies``
+    lists the files the failed render had located (project file, faces,
+    licences), so a host can rebuild once one of them changes (G14).
     """
+
+    dependencies: tuple = ()
 
     def __init__(self, diagnostics: Diagnostic | Sequence[Diagnostic]):
         if isinstance(diagnostics, Diagnostic):
