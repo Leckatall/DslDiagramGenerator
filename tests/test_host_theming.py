@@ -41,7 +41,8 @@ class HostThemingTest(unittest.TestCase):
     def test_resolved_looks_reach_the_svg(self):
         result = self.draw()
         self.assertGreater(len(result.geometry.looks), 1)
-        self.assertIn("--k0-fill:#ffffff", result.svg)
+        self.assertIn("--canvas:#ffffff", result.svg)
+        self.assertIn("--fill:var(--canvas)", result.svg)
         self.assertIn("#e3effc", result.svg)  # kind_styles.job fill
         self.assertEqual(result.diagnostics, ())
 

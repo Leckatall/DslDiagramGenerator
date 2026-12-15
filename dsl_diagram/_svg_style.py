@@ -279,6 +279,44 @@ class Usage:
     widths: frozenset[int] = frozenset()
     sizes: frozenset[int] = frozenset()
     weights: frozenset[int] = frozenset()
+    paints: frozenset[str] | None = None
+
+
+_Values = list[tuple[str, str]]
+
+
+def _palette(root: str, looks: Sequence[Slot], light: _Values,
+             dark: _Values) -> tuple[_Values, _Values, _Values, list[str]]:
+    """Share a palette entry only when it agrees in all three colour modes.
+
+    The first look using each token supplies its inherited default. A later
+    look only needs a selector for tokens that differ from that default.
+    Palette variables and token names are disjoint, avoiding CSS cycles.
+    """
+    names: dict[tuple[str, str, str], str] = {}
+    refs: dict[str, str] = {}
+    for (key, day), (_, night), (_, forced) in zip(light, dark, _forced(light), strict=True):
+        triple = (day, night, forced)
+        if triple == (_NONE, _NONE, _NONE):
+            refs[key] = _NONE
+        else:
+            name = names.setdefault(triple, "canvas" if key == "canvas" else f"c{len(names)}")
+            refs[key] = f"var(--{name})"
+
+    defaults = {"background": refs["background"]}
+    overrides = []
+    for index, slot in enumerate(looks):
+        k = f"k{index}"
+        values = {var: refs[f"{k}-{prop}"] for var, prop in slot.element}
+        changed = [(var, value) for var, value in values.items() if defaults.setdefault(var, value) != value]
+        if changed:
+            overrides.append(_block(f"{root} .{k}", changed))
+        for role, prop in slot.roles:
+            value = refs[f"{k}-{prop}"]
+            if value != values["ink"]:
+                overrides.append(_block(f"{root} .{k}.r-{role.value}", [("ink", value)]))
+    modes = [[(name, triple[i]) for triple, name in names.items()] for i in range(3)]
+    return modes[0], modes[1], modes[2], [_block(root, defaults.items()), *overrides]
 
 
 def stylesheet(prefix: str, scene: Scene, config: ProjectConfig, *,
@@ -294,6 +332,7 @@ def stylesheet(prefix: str, scene: Scene, config: ProjectConfig, *,
     canvas_ = canvas(scene, config)
     light = _values(slots_, canvas_, config, legacy, ColourMode.LIGHT)
     dark = _values(slots_, canvas_, config, legacy, ColourMode.DARK)
+    light, dark, forced, bindings = _palette(root, slots_, light, dark)
     rules = []
     if mode is ColourMode.AUTO:
         rules += [
@@ -304,7 +343,8 @@ def stylesheet(prefix: str, scene: Scene, config: ProjectConfig, *,
         ]
     else:
         rules.append(_block(root, dark if mode is ColourMode.DARK else light))
-    rules.append(f"@media (forced-colors:active){{{_block(root, _forced(light))}}}")
+    rules.append(f"@media (forced-colors:active){{{_block(root, forced)}}}")
+    rules.extend(bindings)
     synthesis = ";font-synthesis:none" if aliases else ""
     rules += [
         # Inherited properties are reset on the text elements too: a host
@@ -320,11 +360,6 @@ def stylesheet(prefix: str, scene: Scene, config: ProjectConfig, *,
     ]
     for index, slot in enumerate(slots_):
         k = f"k{index}"
-        rules.append(f"{root} .{k}{{"
-                     + ";".join(f"--{var}:var(--{k}-{prop})" for var, prop in slot.element)
-                     + "}")
-        for role, prop in slot.roles:
-            rules.append(f"{root} .{k}.r-{role.value}{{--ink:var(--{k}-{prop})}}")
         for role, key in slot.fonts:
             if key != DEFAULT_FONT:
                 rules.append(f"{root} .{k}.r-{role.value}{{font-family:"
@@ -334,8 +369,9 @@ def stylesheet(prefix: str, scene: Scene, config: ProjectConfig, *,
             value = "none"
         else:
             value = f"var(--{'canvas' if token == 'paper' else token})"
-        rules.append(f"{root} .fill-{token}{{fill:{value}}}")
-        rules.append(f"{root} .stroke-{token}{{stroke:{value}}}")
+        for prop in ("fill", "stroke"):
+            if usage.paints is None or f"{prop}-{token}" in usage.paints:
+                rules.append(f"{root} .{prop}-{token}{{{prop}:{value}}}")
     rules += [
         f"{root} .head{{fill:var(--head);stroke:none}}",
         f"{root} .hollow{{fill-rule:evenodd}}",

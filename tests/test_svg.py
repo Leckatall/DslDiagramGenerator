@@ -330,11 +330,10 @@ class PaletteTest(unittest.TestCase):
     def test_light_variables_and_dark_override(self):
         style = self.style()
         prefix = instance_prefix("build")
-        self.assertIn(f"#{prefix}{{--canvas:#fffaf0;--background:#fffaf0;--k0-fill:#ffebc2;"
-                      "--k0-outline:#83400a;", style)
+        self.assertIn(f"#{prefix}{{--canvas:#fffaf0;--c1:#ffebc2;--c2:#83400a;--c3:#422306}}", style)
         self.assertIn(f"@media (prefers-color-scheme:dark){{#{prefix}{{--canvas:#20172a;"
-                      "--background:#20172a;--k0-fill:#432d52;--k0-outline:#ffc275;", style)
-        self.assertIn("--k0-t-title:#ffeecb", style)
+                      "--c1:#432d52;--c2:#ffc275;--c3:#ffeecb}", style)
+        self.assertIn("--background:var(--canvas);--fill:var(--c1);--line:var(--c2)", style)
 
     def test_invalid_colours_are_rejected(self):
         for bad in ("red", "#fff", "#12345g", "#1234567", "#123456;}", ""):

@@ -92,28 +92,38 @@ class ModeBlockTest(unittest.TestCase):
         css = sheet(scene(shape(), edge()))
         forced = re.search(r"forced-colors:active\)\{#dsl-p\{([^}]*)\}", css).group(1)
         values = dict(part[2:].split(":") for part in forced.split(";"))
-        self.assertEqual(values["k0-fill"], "Canvas")
-        self.assertEqual(values["k0-outline"], "CanvasText")
-        self.assertEqual(values["k0-t-title"], "CanvasText")
-        self.assertEqual(values["k0-header"], "none")
-        self.assertEqual(values["k1-shaft"], "CanvasText")
-        self.assertEqual(values["k1-head"], "CanvasText")
+        self.assertEqual(values, {"canvas": "Canvas", "c1": "CanvasText"})
+        self.assertIn("--fill:var(--canvas)", css)
+        self.assertIn("--header:none", css)
+        for token in ("line", "ink", "head"):
+            self.assertIn(f"--{token}:var(--c1)", css)
+
+    def test_same_rgb_with_different_forced_colours_cannot_share(self):
+        css = sheet(scene(shape(fill=INK), edge()))
+        self.assertIn("--c1:#111111;--c2:#111111", css)
+        self.assertIn("--c1:Canvas;--c2:CanvasText", css)
+        self.assertIn("--fill:var(--c1);--line:var(--c2)", css)
+
+    def test_slots_differing_only_in_dark_mode_keep_their_own_fill(self):
+        css = sheet(scene(shape(), shape(fill=ModeColour("#ffffff", "#345678"))))
+        self.assertIn("--c2:#345678", css)
+        self.assertIn("#dsl-p .k1{--fill:var(--c2)}", css)
+        self.assertNotIn("#dsl-p .k0{", css)
 
     def test_shaft_and_head_use_separate_variables(self):
         css = sheet(scene(edge(head=ModeColour("#222222", "#dddddd"))))
-        self.assertIn("--line:var(--k0-shaft);--head:var(--k0-head)", css)
-        self.assertIn("--k0-head:#222222", css)
+        self.assertIn("--line:var(--c1);--head:var(--c2)", css)
+        self.assertIn("--c2:#222222", css)
 
     def test_secondary_text_roles_get_their_own_colour(self):
-        css = sheet(scene(shape()))
-        self.assertIn("--ink:var(--k0-t-title)", css)
-        self.assertIn("#dsl-p .k0.r-description{--ink:var(--k0-t-description)}", css)
+        css = sheet(scene(shape(title=text(ModeColour("#222222", "#dddddd")))))
+        self.assertIn("--ink:var(--c2)", css)
+        self.assertIn("#dsl-p .k0.r-description{--ink:var(--c1)}", css)
 
     def test_legacy_slot_from_palettes(self):
         css = sheet(scene(canvas=None))
-        self.assertIn("#dsl-p{--canvas:#fffaf0;--background:#fffaf0;--k0-fill:#ffebc2;"
-                      "--k0-outline:#83400a", css)
-        self.assertIn("--k0-t-title:#422306", css)
+        self.assertIn("#dsl-p{--canvas:#fffaf0;--c1:#ffebc2;--c2:#83400a;--c3:#422306}", css)
+        self.assertIn("--ink:var(--c3)", css)
 
     def test_root_reset_and_usage_classes(self):
         css = sheet(scene(shape()), usage=Usage(frozenset({3, 2}), frozenset({16}),

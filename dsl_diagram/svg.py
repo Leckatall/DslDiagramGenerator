@@ -125,6 +125,7 @@ class _Writer:
     widths: set[int] = field(default_factory=set)
     sizes: set[int] = field(default_factory=set)
     weights: set[int] = field(default_factory=set)
+    paints: set[str] = field(default_factory=set)
 
     def look(self, index: int) -> ShapeStyle | EdgeStyle | None:
         _int(index, "look")
@@ -161,7 +162,13 @@ class _Writer:
                 fix="Remove the control character from the text.")) from None
 
     def usage(self) -> Usage:
-        return Usage(frozenset(self.widths), frozenset(self.sizes), frozenset(self.weights))
+        return Usage(frozenset(self.widths), frozenset(self.sizes), frozenset(self.weights),
+                     frozenset(self.paints))
+
+    def paint_class(self, prop: str, token: object) -> str:
+        name = f"{prop}-{_paint(token)}"
+        self.paints.add(name)
+        return name
 
     # -- commands ----------------------------------------------------------
 
@@ -169,9 +176,9 @@ class _Writer:
         r = command.rect
         for name in ("x", "y", "width", "height"):
             _int(getattr(r, name), f"rect {name}")
-        stroke = _paint(command.stroke)
-        classes = [owner, f"k{look}", f"fill-{_paint(command.fill)}", f"stroke-{stroke}"]
-        if stroke == Paint.NONE:
+        classes = [owner, f"k{look}", self.paint_class("fill", command.fill),
+                   self.paint_class("stroke", command.stroke)]
+        if command.stroke == Paint.NONE:
             self.look(look)
             pad = 0
         else:
@@ -192,15 +199,17 @@ class _Writer:
 
     def line(self, command: DrawLine, look: int) -> str:
         w = self.width(command.width, look)
+        stroke = self.paint_class("stroke", command.stroke)
         return (
-            f'<path class="divider k{look} stroke-{_paint(command.stroke)} w{w}"'
+            f'<path class="divider k{look} {stroke} w{w}"'
             f' d="{_path(command.points, "line")}"{_dash(command.dash, "line")}/>'
         )
 
     def polygon(self, command: DrawPolygon, look: int) -> str:
         self.look(look)
+        fill = self.paint_class("fill", command.fill)
         return (
-            f'<polygon class="k{look} fill-{_paint(command.fill)}"'
+            f'<polygon class="k{look} {fill}"'
             f' points="{_points(command.points, "polygon", 3)}"/>'
         )
 
@@ -213,7 +222,8 @@ class _Writer:
         self.sizes.add(size)
         self.weights.add(weight)
         role = TextRole(command.role) if command.role is not None else role
-        classes = f"k{look} r-{role.value} fill-{_paint(command.fill)} s{size} b{weight}"
+        fill = self.paint_class("fill", command.fill)
+        classes = f"k{look} r-{role.value} {fill} s{size} b{weight}"
         attributes = (
             f' x="{_int(command.x, "text x")}" y="{_int(command.y, "text y")}"'
             f' text-anchor="{Anchor(command.anchor).value}"'
@@ -239,6 +249,7 @@ class _Writer:
         raise TypeError(f"unsupported paint command {type(command).__name__}")
 
     def edge(self, edge: SceneEdge) -> str:
+        self.paints.update(("stroke-line", "fill-none", "fill-line"))
         key = _int(edge.key, "edge key")
         look = edge.look
         self.look(look)
