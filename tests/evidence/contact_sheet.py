@@ -51,7 +51,7 @@ def fixtures(work: Path) -> list[tuple[str, str, Path, list[str]]]:
              ("F-scale-10", scale(10), ACC / "fulfilment.toml", ["elbow"]),
              ("C10-contract", read(THEMING / "styled.diagram"), THEMING / "pipeline.toml", []),
              ("starter", read(work / "starter" / starter.SOURCE), work / "starter" / starter.CONFIG, [])]
-    for name, project, _numbered in EXAMPLES:
+    for name, project, _ in EXAMPLES:
         cases.append((name, read(ROOT / "docs" / "examples" / f"{name}.diagram"),
                       chess if project == "chess" else build,
                       ["elbow"] if project == "chess" else []))
@@ -76,19 +76,20 @@ def main(argv: list[str]) -> int:
                         "Mark each item ok or describe the finding; attach before/after images.", ""]
     with tempfile.TemporaryDirectory(prefix="dsl-contact-") as tmp:
         work = Path(tmp)
+        numbering = {name: numbered for name, _, numbered in EXAMPLES}
         for name, body, config, providers in fixtures(work):
             cells = []
             for mode in ("light", "dark"):
                 try:
                     result = render(body, source=f"{name}.diagram", config=config,
-                                    providers=providers, alt=f"{name} ({mode})",
+                                    providers=providers, numbered=numbering.get(name), alt=f"{name} ({mode})",
                                     instance=f"{name}-{mode}".lower(), mode=mode, fonts="embed")
                 except DiagramError as exc:
                     cells.append(f"<td colspan=2><pre>{html.escape(str(exc))}</pre></td>")
                     continue
                 height = result.geometry.height + 60
                 page = work / f"{name}-{mode}.html"
-                page.write_text(f"<!DOCTYPE html><html><body style='margin:16px;background:"
+                page.write_text(f"<!DOCTYPE html><html><meta charset='utf-8'><body style='margin:16px;background:"
                                 f"{PAPER[mode]}'><div style='overflow-x:auto'>{result.svg}</div>"
                                 "</body></html>", encoding="utf-8")
                 for width in WIDTHS:
