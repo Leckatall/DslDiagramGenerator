@@ -20,6 +20,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from . import metrics
+from ._measurement import measure_item_title, measure_message_label
+from ._style import ResolvedStyles, TextRole
+from ._style_resolution import fallback_styles
 from .model import (
     Code,
     Diagnostic,
@@ -39,6 +42,9 @@ TryLayout = Callable[[ResolvedDiagram, ProjectConfig, Fonts, Registry], Scene]
 MAX_TRIALS = 8
 """Most layouts one failure may try."""
 
+UNCAPPED = 1_000_000
+"""Width cap of the narrowest-wrapping trial: it measures, it is not fitted."""
+
 
 @dataclass(frozen=True)
 class Advice:
@@ -50,6 +56,18 @@ class Advice:
     labels_changed: int
     lines_before: int
     lines_after: int
+
+
+@dataclass(frozen=True)
+class Narrowest:
+    """The narrowest-wrapping trial did not fit: ``width`` is what it needs,
+    or None when the trial budget ran out before it."""
+
+    width: int | None
+
+
+def _styles(diagram: ResolvedDiagram, config: ProjectConfig) -> ResolvedStyles:
+    return diagram.styles or fallback_styles(diagram, config)
 
 
 def advise(
@@ -70,7 +88,10 @@ def advise(
     if found is None:
         return error
     diagnostics = list(error.diagnostics)
-    diagnostics[index] = _annotate(diagnostics[index], found, config)
+    if isinstance(found, Narrowest):
+        diagnostics[index] = _explain(diagnostics[index], found, diagram, config, fonts)
+    else:
+        diagnostics[index] = _annotate(diagnostics[index], found, config)
     result = DiagramError(diagnostics)
     result.__cause__ = error.__cause__
     return result
@@ -83,17 +104,28 @@ def search(
     fonts: Fonts,
     providers: Registry,
     try_layout: TryLayout,
-) -> Advice | None:
+) -> Advice | Narrowest | None:
     """Try smaller ``wrap_px`` values in candidate order and return the first
     that lays out within ``config.width``. At most ``MAX_TRIALS`` layouts;
     values giving the current or an already tried set of line breaks are
-    skipped without a layout."""
-    before = _breaks(diagram.messages, config, fonts)
+    skipped without a layout. Every label is measured in its own edge's
+    label face, size and weight. When no candidate fits and the budget
+    allows, one last trial breaks every label at each opportunity, without
+    the width cap so it measures what that wrapping needs; if it is still
+    too wide, the result is ``Narrowest``. Returns None
+    when nothing was measured."""
+    styles = _styles(diagram, config)
+    before = _breaks(diagram.messages, config, fonts, styles)
     seen = {before}
-    trials = 0
-    for wrap_px in candidates(diagnostic, diagram, config, fonts):
-        trial = replace(config, wrap_px=wrap_px)
-        after = _breaks(diagram.messages, trial, fonts)
+    trials, measured = 0, False
+    order = candidates(diagnostic, diagram, config, fonts)
+    narrowest = _narrowest_wrap(diagram, config, fonts, styles)
+    for wrap_px in [*order, narrowest]:
+        if trials >= MAX_TRIALS:
+            return Narrowest(None) if measured else None
+        last = wrap_px == narrowest
+        trial = replace(config, wrap_px=wrap_px, width=UNCAPPED) if last else replace(config, wrap_px=wrap_px)
+        after = _breaks(diagram.messages, trial, fonts, styles)
         if after in seen:
             continue
         seen.add(after)
@@ -108,9 +140,21 @@ def search(
                 sum(a != b for a, b in zip(before, after)),
                 sum(map(len, before)), sum(map(len, after)),
             )
-        if trials >= MAX_TRIALS:
-            break
+        measured = measured or scene is not None
+        if last and scene is not None:
+            return Narrowest(scene.width)
     return None
+
+
+def _narrowest_wrap(diagram: ResolvedDiagram, config: ProjectConfig, fonts: Fonts,
+                    styles: ResolvedStyles) -> int:
+    """A ``wrap_px`` that puts each label fragment on its own line: the
+    widest single fragment (a smaller target cannot break further)."""
+    widest = 1
+    for m in diagram.messages:
+        block = measure_message_label(m, styles.messages[m.key], replace(config, wrap_px=0), fonts)
+        widest = max(widest, *block.line_widths)
+    return min(widest, config.wrap_px - 1) if config.wrap_px > 1 else 1
 
 
 def candidates(
@@ -123,20 +167,23 @@ def candidates(
     limiting = [m for m in diagram.messages if any(_overlaps(s, m.span) for s in cited if s)]
     others = [m for m in diagram.messages if m not in limiting]
     order: list[int] = []
+    styles = _styles(diagram, config)
     for group in (limiting, others):
-        found = {w for m in group for w in thresholds(m, config, fonts)}
+        found = {w for m in group for w in thresholds(m, config, fonts, styles)}
         order += sorted(found - set(order), reverse=True)
     return order
 
 
-def thresholds(message: Message, config: ProjectConfig, fonts: Fonts) -> list[int]:
+def thresholds(message: Message, config: ProjectConfig, fonts: Fonts,
+               styles: ResolvedStyles | None = None) -> list[int]:
     """Each ``wrap_px`` below the configured one at which this label gains a
-    break, largest first: one less than its widest breakable line."""
+    break, largest first: one less than its widest breakable line, measured
+    in the label's own style."""
     prefix = f"{message.key}. " if config.numbered else ""
     found: list[int] = []
     target = config.wrap_px
     while len(found) < MAX_TRIALS:
-        block = metrics.measure_label(message, replace(config, wrap_px=target), fonts)
+        block = _label(message, replace(config, wrap_px=target), fonts, styles)
         widths = [w for n, (line, w) in enumerate(zip(block.lines, block.line_widths))
                   if _breakable(line, prefix if n == 0 else "")]
         if not widths or max(widths) <= 1:
@@ -151,8 +198,15 @@ def _breakable(line: str, prefix: str) -> bool:
     return len(metrics.wrap(prefix, line[len(prefix):], 0, lambda _text: 1)) > 1
 
 
-def _breaks(messages, config: ProjectConfig, fonts: Fonts) -> tuple[tuple[str, ...], ...]:
-    return tuple(metrics.measure_label(m, config, fonts).lines for m in messages)
+def _label(message: Message, config: ProjectConfig, fonts: Fonts, styles: ResolvedStyles | None):
+    if styles is None:
+        return metrics.measure_label(message, config, fonts)
+    return measure_message_label(message, styles.messages[message.key], config, fonts)
+
+
+def _breaks(messages, config: ProjectConfig, fonts: Fonts,
+            styles: ResolvedStyles | None = None) -> tuple[tuple[str, ...], ...]:
+    return tuple(_label(m, config, fonts, styles).lines for m in messages)
 
 
 def _overlaps(a: Span, b: Span) -> bool:
@@ -188,3 +242,39 @@ def _annotate(diagnostic: Diagnostic, advice: Advice, config: ProjectConfig) -> 
         related += (Related(span, f"wrap_px {config.wrap_px} set here"),)
     fix = f"{diagnostic.fix} {note}" if diagnostic.fix else note
     return replace(diagnostic, related=related, fix=fix)
+
+
+def _widest(diagram: ResolvedDiagram, config: ProjectConfig, fonts: Fonts) -> tuple[int, str, str, Span]:
+    """The widest text no wrapping can narrow: a title, a heading or one
+    unbreakable label fragment, each in its own style."""
+    styles = _styles(diagram, config)
+    found: list[tuple[int, str, str, Span]] = []
+    for e in diagram.elements:
+        block = measure_item_title(e.title, styles.elements[e.id], TextRole.TITLE, config, fonts)
+        found.append((block.width, block.lines[0], "title", e.title.span))
+    for f in diagram.frames():
+        if not f.is_root:
+            block = measure_item_title(f.title, styles.frames[f.key], TextRole.HEADING, config, fonts)
+            found.append((block.width, block.lines[0], "heading", f.title.span))
+    for m in diagram.messages:
+        block = measure_message_label(m, styles.messages[m.key], replace(config, wrap_px=0), fonts)
+        found += [(w, line, "label", m.label.span) for line, w in zip(block.lines, block.line_widths)]
+    return max(found, key=lambda item: item[0])
+
+
+def _explain(diagnostic: Diagnostic, narrowest: Narrowest, diagram: ResolvedDiagram,
+             config: ProjectConfig, fonts: Fonts) -> Diagnostic:
+    """Say what the narrowest wrapping needs, or that it was not tried. Never
+    claims a minimum: other arrangements may need less."""
+    if narrowest.width is None:
+        note = (f"No wrap_px tried within the {MAX_TRIALS}-layout budget fits, and breaking every "
+                "label at each opportunity was not tried.")
+    else:
+        width, text, kind, span = _widest(diagram, config, fonts)
+        titles = "; titles and headings are not wrapped" if kind != "label" else ""
+        note = (f"With every label broken at each opportunity this arrangement still needs "
+                f"{narrowest.width} px. Widest unbroken text: '{text}' ({kind}, {width} px, "
+                f"{span.line}:{span.column}){titles}. Shorten that text, raise the width or "
+                "change the arrangement.")
+    fix = f"{diagnostic.fix} {note}" if diagnostic.fix else note
+    return replace(diagnostic, fix=fix)
