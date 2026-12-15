@@ -122,12 +122,23 @@ def transit_passages(registry: Registry, name: str, request: RouteRequest, plan:
         raise DiagramError(cited) from (err.__cause__ or err)
 
 
-def paint(registry: Registry, name: str, request: PaintRequest) -> tuple[Command, ...]:
+def paint(registry: Registry, name: str, request: PaintRequest, *,
+          measure: Measure | None = None) -> tuple[Command, ...]:
     """Paint commands in ``request.bounds``, each field and its stroke
-    checked against the local box."""
-    commands = call(name, registry[name], "paint", request, request.span, element=request.element)
-    return check_commands(name, commands, request.bounds, request.span, element=request.element,
-                          outline=request.spacing.stroke)
+    checked against the local box, and painted text against the measured
+    lines (``_paint_text``): exactly once each for ``content`` providers,
+    measured line boxes in bounds and, given ``measure``, clear of its
+    corridors and pockets."""
+    from ._paint_text import check_painted_text
+    from ._provider_api import provider_capabilities
+
+    provider = registry[name]
+    commands = call(name, provider, "paint", request, request.span, element=request.element)
+    commands = check_commands(name, commands, request.bounds, request.span, element=request.element,
+                              outline=request.spacing.stroke)
+    check_painted_text(name, commands, request, content="content" in provider_capabilities(provider),
+                       measure=measure)
+    return commands
 
 
 def message_dash(registry: Registry, name: str, span: Span, *, element: str) -> tuple[int, ...]:

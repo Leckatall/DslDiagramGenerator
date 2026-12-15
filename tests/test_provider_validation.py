@@ -114,7 +114,9 @@ class PublicRenderTests(unittest.TestCase):
         def thin(self, request):
             return (DrawRect(Rect(0, 0, 2, request.bounds.height), Paint.FILL, Paint.NONE),)
 
-        with mock.patch.object(BoxProvider, "paint", thin):
+        # Painting no title is allowed only without the content capability (G04 §3).
+        with mock.patch.object(BoxProvider, "paint", thin), \
+                mock.patch.object(BoxProvider, "capabilities", frozenset({"styles"})):
             self.assertIn('width="2"', self.draw().svg)
 
     # -- measure and slots --------------------------------------------------
