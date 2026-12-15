@@ -13,7 +13,7 @@ describe where the arrow can enter, turn and leave. That is a transit.
 In [chess.toml](../examples/chess.toml#L10-L16), `port` selects
 `elbow.transit`. The host enables the entry point `elbow`. The installed
 [entry point declaration](../../pyproject.toml) points to
-[`register`](../../dsl_diagram/elbow.py#L293), which supplies the local
+[`register`](../../dsl_diagram/elbow.py#L309), which supplies the local
 name `transit`. Loading an entry point executes Python in the host
 process. Enable only packages you trust.
 

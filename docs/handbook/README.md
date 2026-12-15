@@ -86,7 +86,7 @@ checks the routes, measures the drawing and applies the cap. On `WIDTH`,
 [advice](walkthrough.md#keep-the-original-words) can explain how to fit
 the diagram. On success, the
 [`Scene`](../../dsl_diagram/_scene.py) holds the boxes, text and
-arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L285) serialises.
+arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L333) serialises.
 The SVG also uses the project's palettes and font family. The Python
 result keeps both geometry and markup. If an arrow looks wrong, compare
 `result.geometry.edge(3).points` with the group marked `data-edge="3"` in
