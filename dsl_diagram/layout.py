@@ -32,6 +32,8 @@ from ._measurement import (
     plan_labels,
 )
 from ._routing import item_rects, route_messages
+from ._strokes import geometry_problems
+from ._style_resolution import fallback_styles
 from ._topology import Topology, plan_topology
 from ._vertical import place_vertically
 from .model import Code, DiagramError, ResolvedDiagram, Scene, Spacing
@@ -42,7 +44,12 @@ SP = Spacing()
 def layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
     """Lay out ``diagram``. A ``WIDTH`` failure gains verified ``wrap_px``
     advice when a trial layout fits; trials use ``_layout_once`` and never
-    advise again."""
+    advise again. Style geometry no layout can satisfy fails first, as
+    CONFIG at the winning TOML value."""
+    problems = geometry_problems(render_styles(diagram, config, providers),
+                                 lambda key: next(m.span for m in diagram.messages if m.key == key))
+    if problems:
+        raise DiagramError(problems)
     try:
         return _layout_once(diagram, config, fonts, providers)
     except DiagramError as error:
@@ -83,6 +90,12 @@ def _layout_once(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
             raise first from None
 
 
+def render_styles(diagram: ResolvedDiagram, config, providers):
+    """The render's resolved styles; the fallback layer for hand-built
+    diagrams whose ``styles`` is None."""
+    return diagram.styles if diagram.styles is not None else fallback_styles(diagram, config, providers)
+
+
 class _Layout:
     """One attempt with fixed flipped bypass groups. ``run`` plans afresh
     from the diagram; it keeps only the topology, whose bypass groups the
@@ -95,6 +108,7 @@ class _Layout:
 
     def run(self) -> Scene:
         diagram, providers = self.diagram, self.providers
+        styles = render_styles(diagram, self.config, providers)
         topology = self.topology = plan_topology(diagram, self.flipped)
         measured = measure_items(diagram, topology, self.config, self.fonts, providers)
         labels = plan_labels(topology, measured)
@@ -103,6 +117,7 @@ class _Layout:
         lanes = place_lanes(diagram, topology, measured, labels, placed)
         rects = item_rects(diagram, placed, vertical)
         routes = route_messages(diagram, topology, measured, labels, rects, vertical, lanes, providers)
-        draft = Draft(diagram, rects, measured.titles, measured.measures, measured.labels, routes)
+        draft = Draft(diagram, rects, measured.titles, measured.measures, measured.labels, routes, styles,
+                      getattr(measured, "contents", None), getattr(measured, "spacings", None))
         return draft.scene(self.config, providers,
                            lambda: width_limits(diagram, topology, measured, labels, placed, lanes))

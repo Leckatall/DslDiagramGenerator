@@ -16,6 +16,10 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 
 from . import _provider_calls as checked
+from . import _strokes as strokes
+from ._provider_api import NO_CONTENT, provider_capabilities
+from ._strokes import Head, Line
+from ._style import TextRole
 from .model import (
     Code,
     Command,
@@ -46,7 +50,7 @@ from .model import (
 
 SP = Spacing()
 LABEL_BASELINE = 15  # below the top of a 20 px label line
-CLEAR = SP.stroke  # nearer than this to a frame border counts as contact
+CLEAR = strokes.contact(SP.stroke, SP.stroke)  # frame contact at default strokes
 
 
 class Blocked(DiagramError):
@@ -85,61 +89,52 @@ def merge(points) -> tuple[Point, ...]:
     return tuple(out)
 
 
-def arrow(points: tuple[Point, ...]) -> tuple[tuple[Point, ...], tuple[Point, Point, Point]]:
+def arrow(points: tuple[Point, ...], head: Head = strokes.DEFAULT_HEAD) -> tuple[tuple[Point, ...], tuple[Point, Point, Point]]:
     """The drawn shaft, ending at the head base, and the terminal head
-    (tip, base corner, base corner)."""
-    (px, py), (tx, ty) = points[-2], points[-1]
-    ux = (tx > px) - (tx < px)
-    uy = (ty > py) - (ty < py)
-    base = (tx - SP.head_length * ux, ty - SP.head_length * uy)
-    half = SP.head_width // 2
-    shaft = points[:-1] + (base,)
-    return shaft, ((tx, ty), (base[0] - half * uy, base[1] + half * ux), (base[0] + half * uy, base[1] - half * ux))
+    (tip, base corner, base corner). See ``_strokes.arrow``."""
+    return strokes.arrow(points, head)
 
 
-def ink(points: tuple[Point, ...]) -> list[Rect]:
+def ink(points: tuple[Point, ...], line: Line = strokes.DEFAULT_LINE, head: Head = strokes.DEFAULT_HEAD) -> list[Rect]:
     """Stroke rectangles of every segment plus the terminal head's bounds."""
-    rects = [Rect(min(x0, x1) - 1, min(y0, y1) - 1, abs(x1 - x0) + 2, abs(y1 - y0) + 2)
-             for (x0, y0), (x1, y1) in itertools.pairwise(points)]
-    _, head = arrow(points)
-    xs, ys = [x for x, _ in head], [y for _, y in head]
-    rects.append(Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
-    return rects
+    return strokes.ink(points, line, head)
 
 
-def crossings(points: tuple[Point, ...], r: Rect) -> int | None:
+def crossings(points: tuple[Point, ...], r: Rect, clear: int = CLEAR, corner: int = SP.corner) -> int | None:
     """Transverse crossings of the border of ``r`` by an orthogonal path.
 
     None when the path touches the border in any other way: travelling along
-    it, turning or ending on it, or crossing it within a corner's reach."""
+    it, turning or ending on it, or crossing it within ``corner`` of a
+    corner. ``clear`` is the contact distance (``_strokes.contact``)."""
     count = 0
     for (x0, y0), (x1, y1) in itertools.pairwise(points):
         if y0 == y1:
-            n = _cross(y0, sorted((x0, x1)), (r.top, r.bottom), (r.left, r.right))
+            n = _cross(y0, sorted((x0, x1)), (r.top, r.bottom), (r.left, r.right), clear, corner)
         else:
-            n = _cross(x0, sorted((y0, y1)), (r.left, r.right), (r.top, r.bottom))
+            n = _cross(x0, sorted((y0, y1)), (r.left, r.right), (r.top, r.bottom), clear, corner)
         if n is None:
             return None
         count += n
     return count
 
 
-def _cross(at: int, extent, parallel: tuple[int, int], perpendicular: tuple[int, int]) -> int | None:
+def _cross(at: int, extent, parallel: tuple[int, int], perpendicular: tuple[int, int],
+           clear: int, corner: int) -> int | None:
     """One segment at fixed coordinate ``at`` spanning ``extent``.
     ``parallel`` holds the border lines parallel to it, ``perpendicular``
     those it may cross; each pair also bounds the other pair's span."""
     lo, hi = extent
     p0, p1 = perpendicular
-    if hi >= p0 - CLEAR and lo <= p1 + CLEAR and any(abs(at - b) <= CLEAR for b in parallel):
+    if hi >= p0 - clear and lo <= p1 + clear and any(abs(at - b) <= clear for b in parallel):
         return None
     if not parallel[0] < at < parallel[1]:
         return 0
     n = 0
     for edge in perpendicular:
-        if hi < edge - CLEAR or lo > edge + CLEAR:
+        if hi < edge - clear or lo > edge + clear:
             continue
-        clean = lo < edge - CLEAR and hi > edge + CLEAR
-        if not clean or not parallel[0] + SP.corner <= at <= parallel[1] - SP.corner:
+        clean = lo < edge - clear and hi > edge + clear
+        if not clean or not parallel[0] + corner <= at <= parallel[1] - corner:
             return None
         n += 1
     return n
@@ -166,23 +161,28 @@ class Run:
 
 @dataclass(frozen=True)
 class Route:
-    """A message's runs, merged complete path and reserved label."""
+    """A message's runs, merged complete path and reserved label (padding
+    included), with the shaft line and head of its resolved style."""
 
     msg: Message
     runs: tuple[Run, ...]
     points: tuple[Point, ...]
     label: Rect
+    line: Line = strokes.DEFAULT_LINE
+    head: Head = strokes.DEFAULT_HEAD
 
     @cached_property
     def painted(self) -> list[Rect]:
         """The same stroke and head bounds drive collision checks and page size."""
-        return ink(self.points)
+        return ink(self.points, self.line, self.head)
 
 
 @dataclass
 class Draft:
-    """Unshifted geometry. ``rects``, ``titles`` and ``measures`` are keyed
-    by element ID and non-root frame key."""
+    """Unshifted geometry. ``rects``, ``titles``, ``measures``, ``contents``
+    and ``spacings`` are keyed by element ID and non-root frame key.
+    ``styles`` is the render's ResolvedStyles; None paints default strokes
+    and leaves ``Scene.looks`` empty."""
 
     diagram: ResolvedDiagram
     rects: dict
@@ -190,10 +190,33 @@ class Draft:
     measures: dict[object, Measure]
     labels: dict[int, TextBlock]
     routes: list[Route]
+    styles: object = None
+    contents: dict = None
+    spacings: dict = None
 
     def __post_init__(self) -> None:
         self.frames: list[Frame] = [f for f in self.diagram.frames() if not f.is_root]
         self.parent = {e.id: e.parent for e in self.diagram.elements}
+        self.contents = self.contents or {}
+        self.spacings = self.spacings or {}
+
+    def shape_style(self, key):
+        """The resolved ShapeStyle of an element ID or frame key, or None."""
+        if self.styles is None:
+            return None
+        table = self.styles.frames if isinstance(key, tuple) else self.styles.elements
+        return table.get(key)
+
+    def edge_style(self, ordinal: int):
+        return self.styles.messages.get(ordinal) if self.styles is not None else None
+
+    def _clear(self, f: Frame, route: Route) -> int:
+        return strokes.contact(strokes.outline(self.shape_style(f.key)), route.line.width)
+
+    def _corner(self, f: Frame, route: Route) -> int:
+        style = self.shape_style(f.key)
+        return strokes.corner_clear(style.radius if style else 0, strokes.outline(style),
+                                    route.line.width, route.head.width)
 
     # -- validation ---------------------------------------------------------
 
@@ -218,6 +241,13 @@ class Draft:
                     fail(Code.ROUTE, "Sibling items overlap", b.span, [Related(a.span, "other item")])
         for route in self.routes:
             m = route.msg
+            (x0, y0), (x1, y1) = route.points[-2:]
+            final, least = abs(x1 - x0) + abs(y1 - y0), strokes.min_final(route.head, route.line.width)
+            if final < least:
+                fail(Code.ROUTE, f"e{m.key}: final segment is {final} px, shorter than its "
+                     f"{least} px head and shaft", m.span,
+                     fix="Use a smaller head_size or a thinner stroke_width, or move the endpoints apart.",
+                     edges=(m.key,))
             self._check_frames(route)
             self._check_label(route, leaves)
             own = {m.source, m.target, m.via}
@@ -248,12 +278,13 @@ class Draft:
         for f in self.frames:
             r, title = self.rects[f.key], f.title.display
             head = route.painted[-1]
-            if grow(r, CLEAR).overlaps(head) and not grow(r, -CLEAR).contains(head):
+            clear = self._clear(f, route)
+            if grow(r, clear).overlaps(head) and not grow(r, -clear).contains(head):
                 fail(Code.ROUTE, f"e{m.key}: arrowhead touches frame {title!r}", m.span,
                      [Related(f.span, "frame")], edges=(m.key,))
             for run in route.runs:
                 leaves, enters = self._within(run.src, f), self._within(run.dst, f)
-                n = crossings(run.points, r)
+                n = crossings(run.points, r, clear, self._corner(f, route))
                 if n == (leaves != enters):
                     continue
                 if not leaves and not enters:
@@ -281,8 +312,9 @@ class Draft:
                      [Related(self.diagram.element(e).span, "box")], edges=(m.key,))
         for f in self.frames:
             r = self.rects[f.key]
-            inside = grow(r, -CLEAR).contains(label)
-            if not inside and grow(r, CLEAR).overlaps(label):
+            clear = self._clear(f, route)
+            inside = grow(r, -clear).contains(label)
+            if not inside and grow(r, clear).overlaps(label):
                 fail(Code.ROUTE, f"e{m.key}: label crosses the border of frame {f.title.display!r}", m.span,
                      [Related(f.span, "frame")], edges=(m.key,))
             if any(label.overlaps(p) for p in self.protected(f)):
@@ -315,39 +347,78 @@ class Draft:
         check_width(d, config, width, related)
         dx, dy = -min_x, -min_y
 
-        def paint(name: str, element: str, span, k, title: TextBlock) -> tuple[Command, ...]:
-            """Checked commands in the local box, moved into place."""
+        looks: dict = {}
+
+        def look(style) -> int:
+            return looks.setdefault(style, len(looks)) if style is not None else 0
+
+        def paint(name: str, element: str, span, k, title: TextBlock, role: TextRole) -> tuple[Command, ...]:
+            """Checked commands in the local box, moved into place. Text
+            without a role takes the item's default role."""
             r = self.rects[k]
             local = Rect(0, 0, r.width, r.height)
-            cmds = checked.paint(providers, name, PaintRequest(element, span, local, title))
-            return tuple(move(c, r.x + dx, r.y + dy) for c in cmds)
+            styled = "styles" in provider_capabilities(providers.get(name))
+            request = PaintRequest(element, span, local, title, spacing=self.spacings.get(k, SP),
+                                   content=self.contents.get(k, NO_CONTENT),
+                                   style=self.shape_style(k) if styled else None)
+            cmds = checked.paint(providers, name, request)
+            return tuple(_with_role(move(c, r.x + dx, r.y + dy), role) for c in cmds)
 
         frames = tuple(
             SceneFrame(f.key, self.rects[f.key].translate(dx, dy),
-                       paint(f.provider, f.title.display, f.span, f.key, self.titles[f.key]), f.span)
+                       paint(f.provider, f.title.display, f.span, f.key, self.titles[f.key], TextRole.HEADING),
+                       f.span, f.kind or "", f.style.name if f.style else None, look(self.shape_style(f.key)))
             for f in self.frames
         )
         nodes = tuple(
             SceneNode(e.id, e.role, e.provider, self.rects[e.id].translate(dx, dy),
-                      paint(e.provider, e.id, e.span, e.id, self.titles[e.id]), e.span)
+                      paint(e.provider, e.id, e.span, e.id, self.titles[e.id], TextRole.TITLE), e.span,
+                      e.kind, e.style.name if e.style else None, look(self.shape_style(e.id)))
             for e in d.elements
         )
-        edges = tuple(self._edge(r, dx, dy, providers) for r in self.routes)
-        return Scene(width, height, frames, nodes, edges)
+        for node in nodes:
+            self._check_transit_lines(node, dx, dy)
+        edges = tuple(self._edge(r, dx, dy, providers, look) for r in self.routes)
+        canvas = self.styles.canvas if self.styles is not None else None
+        return Scene(width, height, frames, nodes, edges, tuple(looks), canvas)
 
-    def _edge(self, route: Route, dx: int, dy: int, providers: Registry) -> SceneEdge:
+    def _check_transit_lines(self, node: SceneNode, dx: int, dy: int) -> None:
+        """G06 rule 7: a line a transit paints stays clear of the ink of
+        every passage through it, so paint never masks a route."""
+        outline = strokes.outline(self.shape_style(node.id))
+        for line in (c for c in node.commands if isinstance(c, DrawLine)):
+            w = outline if line.width is None else line.width
+            ink = [strokes.segment_ink(p, q, w) for p, q in itertools.pairwise(line.points)]
+            for route in self.routes:
+                if route.msg.via != node.id:
+                    continue
+                if any(a.overlaps(b.translate(dx, dy)) for a in ink for b in route.painted):
+                    raise DiagramError(checked.plugin_error(
+                        node.provider, "paint", node.span, f"line crosses passage e{route.msg.key}",
+                        element=node.id))
+
+    def _edge(self, route: Route, dx: int, dy: int, providers: Registry, look) -> SceneEdge:
         m = route.msg
+        style = self.edge_style(m.key)
+        pad = style.label_padding if style is not None else 0
         pts = tuple((x + dx, y + dy) for x, y in route.points)
-        shaft, head = arrow(pts)
+        shaft, head = arrow(pts, route.head)
         block = self.labels[m.key]
         r = route.label.translate(dx, dy)
+        baseline = (block.baseline if getattr(block, "baseline", None) is not None
+                    else (block.line_height - 20) // 2 + LABEL_BASELINE)
         texts = tuple(
-            DrawText(r.left, r.top + n * block.line_height + (block.line_height - 20) // 2 + LABEL_BASELINE,
-                     line, w, block.size_px, block.bold)
+            DrawText(r.left + pad, r.top + pad + n * block.line_height + baseline,
+                     line, w, block.size_px, block.bold, role=TextRole.LABEL)
             for n, (line, w) in enumerate(zip(block.lines, block.line_widths))
         )
         dash = checked.message_dash(providers, m.provider, m.span, element=f"e{m.key}")
-        return SceneEdge(m.key, m.source, m.target, pts, shaft, head, texts, r, dash, m.via, m.span)
+        inner = strokes.head_inner(head, route.line.width) if route.head.hollow else None
+        backing = style is not None and any(c != "none" for c in (style.label_backing.light,
+                                                                   style.label_backing.dark))
+        return SceneEdge(m.key, m.source, m.target, pts, shaft, head, texts, r, dash, m.via, m.span,
+                         m.kind, m.style.name if m.style else None, look(style), route.line.width,
+                         inner, backing)
 
 
 def check_width(d: ResolvedDiagram, config: ProjectConfig, width: int,
@@ -367,6 +438,10 @@ def check_width(d: ResolvedDiagram, config: ProjectConfig, width: int,
         Code.WIDTH, f"requested width {cap}{origin} is {width - cap} px short: "
         f"this arrangement measures {width} px", Stage.LAYOUT,
         span, tuple(cited), f"Increase the width to {width}, or shorten or rewrap the cited text.", option))
+
+
+def _with_role(c: Command, role: TextRole) -> Command:
+    return replace(c, role=role) if isinstance(c, DrawText) and c.role is None else c
 
 
 def move(c: Command, dx: int, dy: int) -> Command:

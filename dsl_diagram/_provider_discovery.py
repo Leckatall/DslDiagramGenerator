@@ -24,6 +24,7 @@ from .model import (
     ProviderDescriptor,
     Registry,
     Role,
+    Side,
     Stage,
 )
 
@@ -171,4 +172,28 @@ def descriptor_problem(descriptor: object) -> str | None:
             return f"{local!r} does not implement {', '.join(missing)}"
         if role is Role.MESSAGE and not isinstance(getattr(provider, "dash", None), tuple):
             return f"message provider {local!r} declares no dash tuple"
+        problem = _declaration_problem(local, provider, role)
+        if problem is not None:
+            return problem
+    return None
+
+
+def _declaration_problem(local: str, provider: object, role: Role) -> str | None:
+    """Optional C7 attributes: ``capabilities`` a set or tuple of strings
+    (unknown names are allowed), ``passages`` only on transits, as pairs of
+    distinct sides."""
+    capabilities = getattr(provider, "capabilities", None)
+    if capabilities is not None and (
+            not isinstance(capabilities, (set, frozenset, tuple))
+            or not all(isinstance(name, str) for name in capabilities)):
+        return f"{local!r} declares capabilities {capabilities!r}, not a set of names"
+    passages = getattr(provider, "passages", None)
+    if passages is None:
+        return None
+    if role is not Role.TRANSIT:
+        return f"{local!r} declares passages but is not a transit"
+    if not isinstance(passages, (set, frozenset, tuple)) or not all(
+            isinstance(pair, tuple) and len(pair) == 2 and all(isinstance(side, Side) for side in pair)
+            and pair[0] is not pair[1] for pair in passages):
+        return f"{local!r} declares passages {passages!r}, not (entry, exit) pairs of distinct sides"
     return None

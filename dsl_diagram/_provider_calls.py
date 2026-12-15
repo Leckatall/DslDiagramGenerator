@@ -74,7 +74,8 @@ def slots(registry: Registry, name: str, request: SlotRequest) -> SlotPlan:
 
 
 def transit_passages(registry: Registry, name: str, request: RouteRequest, plan: SlotPlan, *,
-                     span: Span, spans: Mapping[int, Span]) -> RouteConflict | dict[int, PassageCandidate]:
+                     span: Span, spans: Mapping[int, Span],
+                     widths: Mapping[int, int] | None = None) -> RouteConflict | dict[int, PassageCandidate]:
     """Route a transit's passages in its local box.
 
     ``spans`` maps each edge passing through the transit to its message's
@@ -98,7 +99,7 @@ def transit_passages(registry: Registry, name: str, request: RouteRequest, plan:
         chosen: dict[int, PassageCandidate] = {}
         for edge in owned:
             chosen[edge] = found[edge].candidates[0]
-            check_passage(name, edge, chosen[edge], request, plan, spans[edge])
+            check_passage(name, edge, chosen[edge], request, plan, spans[edge], width=(widths or {}).get(edge, 2))
         return chosen
     except DiagramError as err:
         if not any(d.code is Code.PLUGIN for d in err.diagnostics):
@@ -113,7 +114,8 @@ def paint(registry: Registry, name: str, request: PaintRequest) -> tuple[Command
     """Paint commands in ``request.bounds``, each field and its stroke
     checked against the local box."""
     commands = call(name, registry[name], "paint", request, request.span, element=request.element)
-    return check_commands(name, commands, request.bounds, request.span, element=request.element)
+    return check_commands(name, commands, request.bounds, request.span, element=request.element,
+                          outline=request.spacing.stroke)
 
 
 def message_dash(registry: Registry, name: str, span: Span, *, element: str) -> tuple[int, ...]:

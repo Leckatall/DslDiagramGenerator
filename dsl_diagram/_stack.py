@@ -99,23 +99,29 @@ def _depths(bypasses: list[Message], span: dict[int, tuple[int, int]]) -> dict[i
     return depth
 
 
-def attachments(ends: list[tuple[int, int, bool, bool, int]]) -> tuple[dict[int, int], int | None]:
+def attachments(ends: list[tuple[int, int, bool, bool, int]], spacing: Spacing = S,
+                gaps: dict[int, int] | None = None) -> tuple[dict[int, int], int | None]:
     """Offsets from the top of one box side for its bypass ends.
 
     Each end is ``(edge, depth, upper, labelled, label_height)``: ``upper``
     when the other end lies below, ``labelled`` when this box is the source.
     Lower ends (inner first) sit above upper ends (outer first), so no lead
     crosses the nearer turn. A labelled lead reserves its label above it.
+    ``spacing`` is the diagram-wide stage spacing (``_strokes.stage_spacing``)
+    and ``gaps`` each edge's line-to-label distance (``_strokes.label_gap``),
+    both defaulting to the reference profile.
     Returns the offsets and the lowest one, or None without ends."""
     offsets: dict[int, int] = {}
     previous = None
     order = sorted(ends, key=lambda e: (1, -e[1], e[0]) if e[2] else (0, e[1], e[0]))
+    step = max(ATTACH_STEP, spacing.vertical_lane)  # pitch(24, ...) like a lane
     for edge, _depth, _upper, labelled, height in order:
-        need = height + 2 * S.lane_text if labelled else 0
+        gap = (gaps or {}).get(edge, spacing.lane_text)
+        need = height + 2 * gap if labelled else 0
         if previous is None:
-            offset = max(S.corner, need - S.lane_text if labelled else 0)
+            offset = max(spacing.corner, need - gap if labelled else 0)
         else:
-            offset = previous + max(ATTACH_STEP, need)
+            offset = previous + max(step, need)
         offsets[edge] = offset
         previous = offset
     return offsets, previous

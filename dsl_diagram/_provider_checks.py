@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from enum import Enum
 from typing import NoReturn
 
+from . import _strokes as strokes
 from ._xml import xml_char_ok
 from .model import (
     Anchor,
@@ -36,10 +37,11 @@ from .model import (
     Slot,
     SlotPlan,
     SlotUse,
-    Spacing,
     Span,
     Stage,
 )
+
+MAX_OUTLINE = 8  # widest outline or line a provider may paint (G01 domain)
 
 
 def plugin_error(
@@ -194,7 +196,50 @@ def check_slots(name: str, plan: object, incidents: Iterable[Incident], span: Sp
     if not _all(plan.equalities, lambda pair: isinstance(pair, tuple) and len(pair) == 2
                 and all(isinstance(n, str) and n in names for n in pair)):
         invalid("equalities must be pairs of slot names from the plan")
+    problem = slot_plan_problem(plan)
+    if problem:
+        invalid(problem)
     return plan
+
+
+_OPPOSITE = ({Side.WEST, Side.EAST}, {Side.NORTH, Side.SOUTH})
+
+
+def slot_plan_problem(plan: SlotPlan) -> str | None:
+    """Why no offsets can satisfy ``plan``, or None (G10). Equal slots must
+    lie on opposite sides and share a range; on each side, slots taken in
+    ascending ``low`` at the least offsets ``min_separation`` apart must
+    stay within their ``high``. A necessary check, without geometry."""
+    by_name = {s.name: s for s in plan.slots}
+    parent = {name: name for name in by_name}
+
+    def root(name: str) -> str:
+        while parent[name] != name:
+            name = parent[name]
+        return name
+
+    for a, b in plan.equalities:
+        if {by_name[a].side, by_name[b].side} not in _OPPOSITE:
+            return (f"equality {a!r} = {b!r} joins the {by_name[a].side.value} and {by_name[b].side.value} "
+                    "sides; only opposite sides can share an offset")
+        parent[root(a)] = root(b)
+    ranges: dict[str, tuple[int, int, list[str]]] = {}
+    for name, slot in by_name.items():
+        lo, hi, members = ranges.get(root(name), (slot.low, slot.high, []))
+        ranges[root(name)] = (max(lo, slot.low), min(hi, slot.high), [*members, name])
+    for lo, hi, members in ranges.values():
+        if lo > hi:
+            return f"equal slots {', '.join(map(repr, sorted(members)))} share no offset ({lo} > {hi})"
+    for side in Side:
+        placed = sorted((ranges[root(s.name)][:2], s.name) for s in plan.slots if s.side is side)
+        previous = None
+        for (lo, hi), name in placed:
+            offset = lo if previous is None else max(lo, previous + plan.min_separation)
+            if offset > hi:
+                return (f"slots on the {side.value} side cannot keep {plan.min_separation} px apart: "
+                        f"{name!r} would need offset {offset}, beyond its high {hi}")
+            previous = offset
+    return None
 
 
 def check_route(name: str, result: object, bounds: Rect, span: Span | None, *, element: str = "",
@@ -257,8 +302,10 @@ def check_route(name: str, result: object, bounds: Rect, span: Span | None, *, e
 
 
 def check_passage(name: str, edge: int, candidate: PassageCandidate, request: RouteRequest,
-                  plan: SlotPlan, span: Span) -> None:
-    """Check the chosen passage against its allocated entry, exit and label pocket."""
+                  plan: SlotPlan, span: Span, *, width: int = 2) -> None:
+    """Check the chosen passage against its allocated entry, exit and label
+    pocket. ``width`` is the message's shaft width: its ink
+    (``_strokes.segment_ink``) must stay clear of protected regions."""
     def invalid(detail: str) -> None:
         raise DiagramError(plugin_error(name, "route", span, f"e{edge} {detail}", element=request.element))
 
@@ -278,10 +325,8 @@ def check_passage(name: str, edge: int, candidate: PassageCandidate, request: Ro
         invalid("passage moves the reserved label")
     if label and any(label.overlaps(r) for r in request.forbidden):
         invalid("label overlaps a protected region")
-    stroke = Spacing().stroke
-    for (x, y), (u, v) in itertools.pairwise(points):
-        segment = Rect(min(x, u) - stroke // 2, min(y, v) - stroke // 2,
-                       abs(x - u) + stroke, abs(y - v) + stroke)
+    for p, q in itertools.pairwise(points):
+        segment = strokes.segment_ink(p, q, width)
         if any(segment.overlaps(r) for r in request.forbidden):
             invalid("passage crosses a protected region")
     for (x, y), (u, v), (a, b) in zip(points, points[1:], points[2:]):
@@ -289,11 +334,16 @@ def check_passage(name: str, edge: int, candidate: PassageCandidate, request: Ro
             invalid("passage doubles back")
 
 
-def _paint_fields(command: Command) -> str | None:
-    """Why a known command's fields cannot be serialised, or None."""
+def _paint_fields(command: Command, outline: int = 2) -> str | None:
+    """Why a known command's fields cannot be serialised or painted, or
+    None. ``outline`` is the element's outline width, used when a rect or
+    line leaves ``width`` unset."""
     kind = type(command).__name__
     if not isinstance(command, DrawText) and not _is_dash(command.dash):
         return f"{kind} dash {command.dash!r} must be a tuple of positive integers"
+    if isinstance(command, (DrawRect, DrawLine)) and command.width is not None and not (
+            _is_int(command.width, 0) and command.width <= MAX_OUTLINE):
+        return f"{kind} width {command.width!r} must be None or an integer 0-{MAX_OUTLINE}"
     if isinstance(command, DrawRect):
         if not _is_rect(command.rect):
             return f"{kind} rect {command.rect!r} is not an integer rectangle"
@@ -301,10 +351,13 @@ def _paint_fields(command: Command) -> str | None:
             return f"{kind} fill and stroke must be Paint tokens"
         if not _is_int(command.radius, 0):
             return f"{kind} radius {command.radius!r} is not a nonnegative integer"
-        inset = 0 if Paint(command.stroke) is Paint.NONE else Spacing().stroke // 2
+        w = 0 if Paint(command.stroke) is Paint.NONE else (outline if command.width is None else command.width)
         r = command.rect
-        if r.width - 2 * inset <= 0 or r.height - 2 * inset <= 0:
-            return f"{kind} {r.width} x {r.height} is too small to paint its {2 * inset} px stroke"
+        if r.width <= w or r.height <= w:
+            return f"{kind} {r.width} x {r.height} is too small to paint its {w} px stroke"
+        if command.radius and 2 * command.radius + w > min(r.width, r.height):
+            return (f"{kind} {r.width} x {r.height} is too small for radius {command.radius} with a {w} px "
+                    f"stroke: it needs 2 x radius + stroke <= {min(r.width, r.height)}")
     elif isinstance(command, DrawLine):
         if not _all(command.points, _is_point) or len(command.points) < 2:
             return f"{kind} points must be a tuple of two or more integer (x, y) points, not {command.points!r}"
@@ -327,9 +380,11 @@ def _paint_fields(command: Command) -> str | None:
 
 
 def check_commands(name: str, commands: object, bounds: Rect, span: Span | None, *,
-                   element: str = "") -> tuple[Command, ...]:
+                   element: str = "", outline: int = 2) -> tuple[Command, ...]:
     """Paint results: known commands only, with serialisable fields, wholly
-    inside ``bounds`` (outer bounds including stroke), no arrowheads."""
+    inside ``bounds`` (outer bounds including stroke), no arrowheads. A
+    rect fits its stroke and radius: width and height above the stroke and
+    ``2 x radius + stroke`` within the shorter side (G06 rules 3 and 6)."""
     invalid = _rejecter(name, "paint", span, element)
     if not isinstance(commands, tuple):
         invalid("result is not a tuple of commands")
@@ -338,7 +393,7 @@ def check_commands(name: str, commands: object, bounds: Rect, span: Span | None,
             invalid("providers may not draw arrowheads")
         if not isinstance(command, (DrawRect, DrawLine, DrawText)):
             invalid(f"unknown command {type(command).__name__}")
-        problem = _paint_fields(command)
+        problem = _paint_fields(command, outline)
         if problem:
             invalid(problem)
         if isinstance(command, DrawRect):

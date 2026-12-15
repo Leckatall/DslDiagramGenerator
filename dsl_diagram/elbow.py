@@ -1,20 +1,32 @@
-"""``elbow.transit``: a west/south turning passthrough (spec I).
+"""``elbow.transit``: a turning passthrough (spec I, G08).
+
+Each message enters from one horizontal side, west or east, and leaves
+south, or the reverse. All messages through one transit use the same
+horizontal side; the east mode mirrors the west mode in x, without label
+pockets (an east entry's label stays in the gap outside).
 
 Register the entry point ``elbow = "dsl_diagram.elbow:register"`` in group
 ``dsl_diagram.providers``. The provider uses only the title block, incident
 directions, measured labels and its allocated bounds. Tracks are ranked by
 ordinal: rank ``k`` uses the k-th west track from the top and the south slot
-``min_width - 16 - 24*k``, so the upper track takes the outer turn.
+``min_width - corner - vertical_lane*k`` (16 and 24 at default spacing), so
+the upper track takes the outer turn; in the east mode the turns are
+``corner + vertical_lane*k`` from the left. It declares ``content`` (a subtitle
+under the title in its band) and ``styles`` (outline width, radius and the
+request's spacing).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ._style import TextRole
 from .model import (
     API_VERSION,
+    NO_CONTENT,
     Anchor,
     Command,
+    Content,
     Corridor,
     DrawLine,
     DrawRect,
@@ -40,7 +52,8 @@ from .model import (
     Spacing,
     TextBlock,
 )
-from .providers import RADIUS, baseline, even, title_text
+from .providers import RADIUS, Code, Diagnostic, DiagramError, Stage, even
+from ._provider_builtins import CONTENT_GAP, header_band, outline_extra, text_lines
 
 TRACK_GAP = 16  # between horizontal tracks
 TURN_GAP = 24  # between vertical runs
@@ -55,9 +68,19 @@ class _Track:
     pocket: Rect | None  # west-entry label pocket at the minimum track
 
 
-def band_height(title: TextBlock, spacing: Spacing) -> int:
-    """Title band including its bottom divider."""
-    return max(spacing.frame_header, title.height + spacing.frame_title_padding)
+def band_height(title: TextBlock, spacing: Spacing, content: Content = NO_CONTENT) -> int:
+    """Title band including its bottom divider: the title and any subtitle,
+    padded, grown for the outline."""
+    text = title.height
+    subtitle = content.get(TextRole.SUBTITLE)
+    if subtitle is not None:
+        text += CONTENT_GAP + subtitle.height
+    return max(spacing.frame_header, text + spacing.frame_title_padding) + outline_extra(spacing)
+
+
+def _band_width(title: TextBlock, content: Content) -> int:
+    subtitle = content.get(TextRole.SUBTITLE)
+    return max(title.width, subtitle.width if subtitle is not None else 0)
 
 
 def slot_name(edge: int, side: Side, use: SlotUse) -> str:
@@ -70,27 +93,58 @@ def _parse(name: str) -> tuple[int, Side, SlotUse]:
     return int(edge[1:]), Side(side), SlotUse(use)
 
 
+PASSAGES = frozenset({(Side.WEST, Side.SOUTH), (Side.SOUTH, Side.WEST),
+                      (Side.EAST, Side.SOUTH), (Side.SOUTH, Side.EAST)})
+
+
 def _sides(incident: Incident) -> tuple[Side, Side]:
     pair = (incident.entry, incident.exit)
-    if pair not in ((Side.WEST, Side.SOUTH), (Side.SOUTH, Side.WEST)):
+    if pair not in PASSAGES:
         raise ValueError(
-            f"e{incident.edge}: elbow supports west/south passages only, got "
-            f"{incident.entry} to {incident.exit}"
+            f"e{incident.edge}: elbow supports west or east to south passages and the reverse, "
+            f"got {incident.entry} to {incident.exit}"
         )
     return pair  # type: ignore[return-value]
 
 
-def _tracks(title: TextBlock, spacing: Spacing, incidents: tuple[Incident, ...]) -> list[_Track]:
+def _horizontal(incident: Incident) -> Side:
+    entry, leave = _sides(incident)
+    return leave if entry is Side.SOUTH else entry
+
+
+def _mode(element: str, span, incidents: tuple[Incident, ...]) -> Side:
+    """The one horizontal side every passage uses: WEST or EAST."""
+    sides = {_horizontal(i) for i in incidents}
+    if len(sides) > 1:
+        used = ", ".join(f"e{i.edge} {i.entry.value} to {i.exit.value}" for i in incidents)
+        raise DiagramError(Diagnostic(
+            Code.ROUTE,
+            f"Messages pass '{element}' through both its west and east sides ({used}); "
+            "one transit turns every message through the same side.",
+            Stage.LAYOUT, span=span,
+            fix="Use a second transit for the messages on the other side, or arrange both "
+                "neighbours on the same side of this one."))
+    return sides.pop() if sides else Side.WEST
+
+
+def _turn(mode: Side, width: int, spacing: Spacing, rank: int) -> int:
+    """Turn x of rank ``rank``: the upper track takes the outer turn."""
+    offset = spacing.corner + spacing.vertical_lane * rank
+    return width - offset if mode is Side.WEST else offset
+
+
+def _tracks(title: TextBlock, spacing: Spacing, incidents: tuple[Incident, ...],
+            content: Content = NO_CONTENT) -> list[_Track]:
     tracks: list[_Track] = []
-    above = band_height(title, spacing)
+    above = band_height(title, spacing, content)
     for rank, incident in enumerate(incidents):
         _sides(incident)
-        if incident.entry is Side.WEST:
+        if incident.entry is Side.WEST:  # only a west entry has a pocket
             label = incident.label
             y = above + spacing.lane_text + label.height + spacing.lane_text
             pocket = Rect(spacing.pocket_end, y - spacing.lane_text - label.height, label.width, label.height)
         else:
-            y, pocket = above + TRACK_GAP, None
+            y, pocket = above + spacing.horizontal_lane, None
         tracks.append(_Track(rank, incident, y, pocket))
         above = y
     return tracks
@@ -99,108 +153,127 @@ def _tracks(title: TextBlock, spacing: Spacing, incidents: tuple[Incident, ...])
 class ElbowTransit:
     role = Role.TRANSIT
     capabilities = frozenset({"content", "styles"})
+    passages = PASSAGES
 
     def measure(self, request: MeasureRequest) -> Measure:
-        s, title = request.spacing, request.title
-        tracks = _tracks(title, s, request.incidents)
+        s, title, content = request.spacing, request.title, request.content
+        mode = _mode(request.element, request.span, request.incidents)
+        tracks = _tracks(title, s, request.incidents, content)
         n = len(tracks)
-        width = max(s.box_min_width, title.width + s.box_padding, 2 * s.corner + TURN_GAP * max(0, n - 1))
+        radius = request.style.radius if request.style is not None else RADIUS
+        width = max(s.box_min_width, _band_width(title, content) + s.box_padding + 2 * outline_extra(s),
+                    2 * s.corner + s.vertical_lane * max(0, n - 1), 2 * radius + s.stroke)
         for t in tracks:
             if t.pocket is not None:
-                turn_from_right = s.corner + TURN_GAP * t.rank
+                turn_from_right = s.corner + s.vertical_lane * t.rank
                 width = max(width, t.pocket.right + s.pocket_end + turn_from_right)
         width = even(width)
-        height = max(s.box_min_height, (tracks[-1].y if tracks else band_height(title, s)) + s.corner)
-        band = band_height(title, s)
+        band = band_height(title, s, content)
+        height = max(s.box_min_height, (tracks[-1].y if tracks else band) + s.corner, 2 * radius + s.stroke)
         corridors = []
         for t in tracks:
-            x = width - s.corner - TURN_GAP * t.rank
-            corridors.append(Corridor(f"e{t.incident.edge}", t.incident.edge,
-                                      Rect(0, t.y, x, height - t.y), t.pocket))
+            x = _turn(mode, width, s, t.rank)
+            rect = Rect(0, t.y, x, height - t.y) if mode is Side.WEST else Rect(x, t.y, width - x, height - t.y)
+            corridors.append(Corridor(f"e{t.incident.edge}", t.incident.edge, rect, t.pocket))
         return Measure(
             min_width=width,
             min_height=height,
-            protected=(Rect(0, 0, width, band),),
+            protected=(Rect(0, 0, width, band + outline_extra(s)),),
             corridors=tuple(corridors),
             external_labels=tuple(
-                ExternalLabel(t.incident.edge, Side.WEST) for t in tracks if t.incident.entry is Side.SOUTH
+                ExternalLabel(t.incident.edge, mode) for t in tracks if t.incident.entry is Side.SOUTH
             ),
         )
 
     def slots(self, request: SlotRequest) -> SlotPlan:
-        m = request.measure
+        m, s = request.measure, request.spacing
+        mode = _mode(request.element, request.span, request.incidents)
         lows = {c.edge: c.rect.y for c in m.corridors}
         slots: list[Slot] = []
         for rank, incident in enumerate(request.incidents):
             entry, _exit = _sides(incident)
-            west_use, south_use = (SlotUse.ENTRY, SlotUse.EXIT) if entry is Side.WEST else (SlotUse.EXIT, SlotUse.ENTRY)
-            x = m.min_width - 16 - TURN_GAP * rank
+            side_use, south_use = (SlotUse.ENTRY, SlotUse.EXIT) if entry is mode else (SlotUse.EXIT, SlotUse.ENTRY)
+            x = _turn(mode, m.min_width, s, rank)
             low = lows.get(incident.edge, 0)
-            slots.append(Slot(slot_name(incident.edge, Side.WEST, west_use), incident.edge, Side.WEST, west_use, low, OPEN))
+            slots.append(Slot(slot_name(incident.edge, mode, side_use), incident.edge, mode, side_use, low, OPEN))
             slots.append(Slot(slot_name(incident.edge, Side.SOUTH, south_use), incident.edge, Side.SOUTH, south_use, x, x))
-        return SlotPlan(tuple(slots), min_separation=TRACK_GAP)
+        return SlotPlan(tuple(slots), min_separation=s.horizontal_lane)
 
     def route(self, request: RouteRequest) -> RouteResult:
-        w, h = request.bounds.width, request.bounds.height
+        w, h, corner = request.bounds.width, request.bounds.height, request.spacing.corner
         found: dict[int, dict[Side, int]] = {}
-        inbound_west: set[int] = set()
+        inbound: set[int] = set()
+        mode = Side.WEST
         for name, offset in request.slots.items():
             edge, side, use = _parse(name)
             found.setdefault(edge, {})[side] = offset
-            if side is Side.WEST and use is SlotUse.ENTRY:
-                inbound_west.add(edge)
+            if side is not Side.SOUTH:
+                mode = side
+                if use is SlotUse.ENTRY:
+                    inbound.add(edge)
         legs: list[tuple[int, int, int]] = []
         for edge in sorted(found):
-            y = found[edge].get(Side.WEST)
+            y = found[edge].get(mode)
             x = found[edge].get(Side.SOUTH)
             if x is None or y is None:
-                return RouteConflict((edge,), "missing west or south slot", Side.WEST if y is None else Side.SOUTH)
-            if not (16 <= x <= w - 16):
-                return RouteConflict((edge,), f"turn x {x} leaves no 16 px corner", Side.SOUTH,
-                                     needed_width=max(0, x + 16 - w))
-            if not (16 <= y <= h - 16):
-                return RouteConflict((edge,), f"track y {y} leaves no 16 px corner", Side.WEST,
-                                     needed_height=max(0, y + 16 - h))
+                return RouteConflict((edge,), f"missing {mode.value} or south slot",
+                                     mode if y is None else Side.SOUTH)
+            if not (corner <= x <= w - corner):
+                return RouteConflict((edge,), f"turn x {x} leaves no {corner} px corner", Side.SOUTH,
+                                     needed_width=max(0, x + corner - w))
+            if not (corner <= y <= h - corner):
+                return RouteConflict((edge,), f"track y {y} leaves no {corner} px corner", Side.WEST,
+                                     needed_height=max(0, y + corner - h))
             legs.append((edge, x, y))
         # Upper tracks must take outer turns, else two legs cross.
         for i, (e1, x1, y1) in enumerate(legs):
             for e2, x2, y2 in legs[i + 1:]:
-                if y1 == y2 or x1 == x2 or (y1 < y2) != (x1 > x2):
-                    return RouteConflict((e1, e2), "tracks cross or share a line", Side.WEST)
+                if y1 == y2 or x1 == x2 or (y1 < y2) != ((x1 > x2) if mode is Side.WEST else (x1 < x2)):
+                    return RouteConflict((e1, e2), "tracks cross or share a line", mode)
         passages = []
         for edge, x, y in legs:
-            label = request.labels.get(edge)
-            inbound = edge in inbound_west
-            if label is not None and inbound:
+            label = request.labels.get(edge) if mode is Side.WEST else None  # pockets: west entries only
+            entering = edge in inbound
+            if label is not None and entering:
                 if label.bottom + 8 > y or label.right + 8 > x or label.left < 8:
                     return RouteConflict((edge,), "label pocket does not fit before the turn", Side.WEST,
                                          needed_width=max(0, label.right + 8 - x))
                 if any(label.overlaps(p) for p in request.forbidden):
                     return RouteConflict((edge,), "label pocket collides with the title band", Side.WEST,
                                          needed_height=max(p.bottom for p in request.forbidden) - label.top + 8)
+            start = 0 if mode is Side.WEST else w
             for rect in request.forbidden:
-                if _hits(rect, x, y, h):
+                if _hits(rect, start, x, y, h):
                     return RouteConflict((edge,), "passage crosses the divider or an obstruction", Side.WEST,
                                          needed_height=max(0, rect.bottom - y + 16))
-            points = ((0, y), (x, y), (x, h))
-            if not inbound:
+            points = ((start, y), (x, y), (x, h))
+            if not entering:
                 points = tuple(reversed(points))
-            passages.append(Passage(edge, (PassageCandidate(points, label if inbound else None),)))
+            passages.append(Passage(edge, (PassageCandidate(points, label if entering else None),)))
         return tuple(passages)
 
     def paint(self, request: PaintRequest) -> tuple[Command, ...]:
-        b, t = request.bounds, request.title
-        band = band_height(t, Spacing())
-        top = (band - t.line_height) // 2
-        return (
-            DrawRect(b, Paint.FILL, Paint.LINE, RADIUS),
-            title_text(t, b.width // 2, baseline(top, t.line_height), Anchor.MIDDLE),
-            DrawLine(((0, band), (b.width, band))),
-        )
+        b, t, s, content = request.bounds, request.title, request.spacing, request.content
+        style = request.style
+        band = band_height(t, s, content)
+        subtitle = content.get(TextRole.SUBTITLE)
+        text = t.height + (CONTENT_GAP + subtitle.height if subtitle is not None else 0)
+        top = (band - outline_extra(s) - text) // 2
+        commands: list[Command] = [
+            DrawRect(b, Paint.FILL, Paint.LINE, style.radius if style is not None else RADIUS,
+                     style.dash if style is not None else ()),
+            *header_band(b, band, style, Paint.FILL),
+            *text_lines(t, b.width // 2, top, Anchor.MIDDLE),
+        ]
+        if subtitle is not None:
+            commands.extend(text_lines(subtitle, b.width // 2, top + t.height + CONTENT_GAP, Anchor.MIDDLE))
+        commands.append(DrawLine(((0, band), (b.width, band)), Paint.DIVIDER))
+        return tuple(commands)
 
 
-def _hits(rect: Rect, x: int, y: int, h: int) -> bool:
-    horizontal = Rect(0, y - 1, x + 1, 2)
+def _hits(rect: Rect, start: int, x: int, y: int, h: int) -> bool:
+    left = min(start, x)
+    horizontal = Rect(left, y - 1, max(start, x) - left + 1, 2)
     vertical = Rect(x - 1, y - 1, 2, h - y + 1)
     return rect.overlaps(horizontal) or rect.overlaps(vertical)
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ._provider_builtins import (
+    CONTENT_GAP,
     FRAME_DASH,
     NOTICE_DASH,
     RADIUS,
@@ -29,6 +30,8 @@ from ._provider_builtins import (
     baseline,
     builtin_providers,
     even,
+    text_line,
+    text_lines,
     title_text,
 )
 from ._provider_api import provider_capabilities, supported_passage
@@ -45,6 +48,13 @@ from ._provider_checks import (
 from ._provider_discovery import GROUP, EntryPoints, build_registry
 from .model import (
     API_VERSION,
+    CanvasStyle,
+    EdgeStyle,
+    HeadStyle,
+    ModeColour,
+    ShapeStyle,
+    TextRole,
+    TextStyle,
     CAPABILITIES,
     NO_CONTENT,
     Anchor,
@@ -153,6 +163,16 @@ __all__ = [
     "provider_capabilities",
     "supported_passage",
     "title_text",
+    "CONTENT_GAP",
+    "CanvasStyle",
+    "EdgeStyle",
+    "HeadStyle",
+    "ModeColour",
+    "ShapeStyle",
+    "TextRole",
+    "TextStyle",
+    "text_line",
+    "text_lines",
 ]
 
 

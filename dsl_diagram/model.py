@@ -4,7 +4,7 @@ This module is the public home of the data model and holds no parsing, layout
 or rendering logic. Records are defined by responsibility in private modules
 and re-exported here, so ``from dsl_diagram.model import ...`` stays the
 import: ``_diagnostics`` (spans, codes, errors), ``_project`` (TOML project),
-``_diagram`` (resolved diagram), ``_text_metrics`` (fonts and measured text),
+``_diagram`` (resolved diagram), ``_style`` (C1 style records), ``_text_metrics`` (fonts and measured text),
 ``_scene`` (geometry, paint and scene) and ``_provider_api`` (provider API 1).
 
 Every record is a frozen dataclass. Ordered collections are tuples. Lookup
@@ -47,9 +47,24 @@ from ._diagram import (
     Placement,
     ResolvedDiagram,
     Role,
+    StyleRef,
     Text,
 )
 from ._project import Palette, ProjectConfig
+from ._style import (
+    CanvasStyle,
+    ColourMode,
+    ContrastCheck,
+    EdgeStyle,
+    FontDelivery,
+    FontFamily,
+    HeadStyle,
+    ModeColour,
+    ResolvedStyles,
+    ShapeStyle,
+    TextRole,
+    TextStyle,
+)
 from ._provider_api import (
     API_VERSION,
     CAPABILITIES,
@@ -158,4 +173,17 @@ __all__ = [
     "Text",
     "TextBlock",
     "sort_diagnostics",
+    "CanvasStyle",
+    "ColourMode",
+    "ContrastCheck",
+    "EdgeStyle",
+    "FontDelivery",
+    "FontFamily",
+    "HeadStyle",
+    "ModeColour",
+    "ResolvedStyles",
+    "ShapeStyle",
+    "StyleRef",
+    "TextRole",
+    "TextStyle",
 ]

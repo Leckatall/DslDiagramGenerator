@@ -50,6 +50,10 @@ class Head:
     hollow: bool = False
 
 
+DEFAULT_LINE = Line()
+DEFAULT_HEAD = Head()
+
+
 @dataclass(frozen=True)
 class StrokeScope:
     """The stroke maxima a set of routes and outlines share. Pitches are
@@ -164,9 +168,10 @@ def contact(frame_w: int, route_w: int) -> int:
     return max(frame_w + reach(route_w) - 1, reach(route_w))
 
 
-def label_offset(w: int, pad: int = 0, spacing: Spacing = SP) -> int:
-    """Distance from a line's centreline to its label box."""
-    return max(spacing.lane_text + reach(w) - 1, pad + reach(w))
+def label_offset(w: int, pad: int = 0, spacing: Spacing = SP, head_w: int = 0) -> int:
+    """Distance from a line's centreline to its label box. A label may sit
+    beside the final segment, so it also clears half the head's width."""
+    return max(spacing.lane_text + reach(w) - 1, pad + reach(w), head_w // 2 + 1)
 
 
 def label_box(block: _Sized, pad: int = 0) -> tuple[int, int]:
@@ -210,3 +215,91 @@ def effective_spacing(scope: StrokeScope = StrokeScope(), base: Spacing = SP) ->
         gap=gap_min(hl, w, base),
         corner=corner_clear(scope.radius, scope.outline, w, hw, base),
     )
+
+
+# ---------------------------------------------------------------------------
+# Resolved styles (C1 records, read by attribute)
+# ---------------------------------------------------------------------------
+
+
+def edge_line(style) -> Line:
+    """The shaft line of an ``EdgeStyle``; defaults for None."""
+    return Line(style.stroke_width) if style is not None else Line()
+
+
+def edge_head(style) -> Head:
+    """The head of an ``EdgeStyle``: ``head_size`` sets length and width."""
+    if style is None:
+        return Head()
+    return Head(style.head_size, style.head_size, str(style.head_style) == "hollow")
+
+
+def outline(style) -> int:
+    """A ``ShapeStyle``'s outline width; the default for None."""
+    return style.stroke_width if style is not None else SP.stroke
+
+
+def message_style(diagram, ordinal: int):
+    """A message's resolved EdgeStyle, or None for a hand-built diagram."""
+    styles = getattr(diagram, "styles", None)
+    return styles.messages.get(ordinal) if styles is not None else None
+
+
+def stage_spacing(diagram, measured=None) -> Spacing:
+    """The diagram-wide spacing every layout stage reads: measurement's root
+    entry when it provides one, else the effective spacing of the diagram's
+    stroke maxima. ``Spacing()`` at default styles."""
+    spacings = getattr(measured, "spacings", None) or {}
+    found = spacings.get(diagram.root.key)
+    return found if found is not None else effective_spacing(diagram_scope(getattr(diagram, "styles", None)))
+
+
+def label_gap(diagram, ordinal: int, spacing: Spacing = SP) -> int:
+    """Distance from a message's line to its reserved label box."""
+    style = message_style(diagram, ordinal)
+    return label_offset(edge_line(style).width, style.label_padding if style is not None else 0, spacing,
+                        edge_head(style).width)
+
+
+def diagram_scope(styles) -> StrokeScope:
+    """Diagram-wide maxima over every resolved shape and edge style."""
+    if styles is None:
+        return StrokeScope()
+    shapes = [*styles.frames.values(), *styles.elements.values()]
+    edges = list(styles.messages.values())
+    return StrokeScope(
+        outline=max((s.stroke_width for s in shapes), default=SP.stroke),
+        route_width=max((e.stroke_width for e in edges), default=SP.stroke),
+        head_length=max((e.head_size for e in edges), default=SP.head_length),
+        head_width=max((e.head_size for e in edges), default=SP.head_width),
+        radius=max((s.radius for s in shapes), default=0),
+    )
+
+
+def geometry_problems(styles, message_span=lambda key: None) -> list:
+    """Style geometry that no layout can satisfy (G06 rule 9), as CONFIG
+    diagnostics at the winning TOML value, one per distinct style."""
+    from ._diagnostics import Code, Diagnostic, Stage
+
+    found: dict = {}
+    for key, style in (styles.messages.items() if styles is not None else ()):
+        line, head = edge_line(style), edge_head(style)
+        sources = style.sources
+
+        def cite(*names, sources=sources, key=key):
+            return next((sources[n] for n in names if n in sources), None) or message_span(key)
+
+        if not covers_shaft(head, line.width):
+            span = cite("head_size", "stroke_width")
+            found.setdefault(("cover", span, head, line), Diagnostic(
+                Code.CONFIG, f"head_size {head.width} cannot cover a {line.width} px shaft",
+                Stage.CONFIG, span, (), f"Set head_size to at least {line.width + 4 + line.width % 2}, "
+                "or a thinner stroke_width."))
+        elif head.hollow and not hollow_fits(head, line.width):
+            span = cite("head_style", "head_size", "stroke_width")
+            least = next((s for s in range(head.width, 25, 2) if hollow_fits(Head(s, s), line.width)), None)
+            bigger = f"Set head_size to at least {least}, a" if least else "Use a"
+            found.setdefault(("hollow", span, head, line), Diagnostic(
+                Code.CONFIG, f"a hollow head_size {head.width} has no room inside a {line.width} px ring",
+                Stage.CONFIG, span, (), f"{bigger} filled head_style, or a thinner stroke_width."))
+    return list(found.values())

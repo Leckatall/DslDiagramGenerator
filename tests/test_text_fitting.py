@@ -256,5 +256,49 @@ class InkInsideLines(unittest.TestCase):
             self.assertEqual((block.baseline, block.line_height), (base, 20))
 
 
+
+@unittest.skipUnless(LATO_REGULAR.is_file() and LATO_BOLD.is_file(), "Lato faces not provisioned")
+class StyledAdvice(unittest.TestCase):
+    """Advice measures labels in their own style and explains infeasible caps (G04 §4)."""
+
+    def setup(self, extra: str, text: str, width: int):
+        from dsl_diagram import layout
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "p.toml"
+        path.write_text(PROJECT.replace("width = 900", f"width = {width}") + extra, encoding="utf-8")
+        config = load_config(path)
+        registry = _providers.load_registry(["elbow"], config)
+        diagram = resolve(parse(text, "t.diagram"), config, registry)
+        return layout, diagram, config, metrics.load_fonts(config), registry
+
+    def test_thresholds_use_the_label_style(self):
+        from dsl_diagram import _advice
+
+        text = 'a = job "A"\nb = job "B"\na -> b "Announces every position change" call\n'
+        _, diagram, config, fonts, _ = self.setup(STYLED, text, 900)
+        message = diagram.messages[0]
+        styled = _advice.thresholds(message, config, fonts, diagram.styles)
+        plain = _advice.thresholds(message, config, fonts)
+        self.assertNotEqual(styled, plain)
+        block = metrics.measure_text(message.label, diagram.styles.messages[1].label, fonts,
+                                     role=TextRole.LABEL, prefix="1. ", wrap=config.wrap_px)
+        self.assertEqual(styled[0], max(block.line_widths) - 1)
+
+    def test_narrowest_wrapping_note(self):
+        text = ('zone "Pipeline" across {\n  a = job "Compile every platform"\n'
+                '  b = job "Publish signed archives"\n}\na -> b "uploads the signed release" call\n')
+        layout, diagram, config, fonts, registry = self.setup("", text, 300)
+        with self.assertRaises(DiagramError) as caught:
+            layout.layout(diagram, config, fonts, registry)
+        (width,) = [d for d in caught.exception.diagnostics if d.code is Code.WIDTH]
+        self.assertIn("With every label broken at each opportunity this arrangement still needs", width.fix)
+        self.assertIn("(title,", width.fix)
+        self.assertIn("titles and headings are not wrapped", width.fix)
+        self.assertNotIn("minimum", width.fix)
+        self.assertNotIn("optimal", width.fix)
+
+
 if __name__ == "__main__":
     unittest.main()

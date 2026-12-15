@@ -152,6 +152,7 @@ class SlotRequest:
     measure: Measure
     incidents: tuple[Incident, ...]
     style: ShapeStyle | None = None
+    spacing: Spacing = _DEFAULT_SPACING
 
 
 @dataclass(frozen=True)

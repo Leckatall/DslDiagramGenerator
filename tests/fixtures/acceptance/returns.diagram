@@ -1,0 +1,6 @@
+customer = desk "Customer" "Requests a return"
+inspector = worker "Inspector" "Checks the returned item"
+refunds = screen "Refunds"
+
+customer -> inspector "Sends item"
+inspector -> refunds "Approves refund" signal
