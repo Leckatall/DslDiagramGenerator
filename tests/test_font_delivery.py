@@ -38,8 +38,7 @@ class Project:
             build_family(root / "fonts", "Lato", advance=lato_advance)
         build_family(root / "mono", "Test Mono", advance=600, fs_type=mono_fs_type)
         text = (root / "diagram.toml").read_text(encoding="utf-8")
-        text = text.replace('bold = "fonts/Lato-Bold.ttf"\n',
-                            f'bold = "fonts/Lato-Bold.ttf"\nfont_license = "{licence}"\n')
+        text = text.replace('font_license = "fonts/OFL.txt"\n', f'font_license = "{licence}"\n')
         text += ('\n[fonts.mono]\nfamily = "Test Mono"\nregular = "mono/TestMono-Regular.ttf"\n'
                  'bold = "mono/TestMono-Bold.ttf"\n')
         (root / "diagram.toml").write_text(text, encoding="utf-8")
@@ -250,7 +249,7 @@ class CheckTest(TempCase):
         project = self.project(licence="fonts/MISSING.txt")
         with self.assertRaises(DiagramError) as raised:
             fd.check_faces(project.faces(), FontDelivery.LINK)
-        self.assertFont(raised, "MISSING.txt", line=6)
+        self.assertFont(raised, "MISSING.txt", line=9)
         self.assertEqual(len(raised.exception.diagnostics), 1)
 
 
