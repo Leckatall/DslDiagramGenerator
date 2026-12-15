@@ -13,7 +13,7 @@ import itertools
 
 from . import _provider_calls as checked
 from . import _strokes as strokes
-from ._geometry import Route, Run, merge
+from ._geometry import Blocked, Route, Run, merge
 from ._geometry import fail as blocked
 from ._horizontal import HorizontalPlacement, Lanes
 from ._measurement import LabelPlace, LabelPlan, Measurements
@@ -22,6 +22,7 @@ from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key, s
 from ._vertical import VerticalPlacement
 from .model import (
     Code,
+    Diagnostic,
     Point,
     Rect,
     Registry,
@@ -31,6 +32,7 @@ from .model import (
     RouteConflict,
     RouteRequest,
     Side,
+    Stage,
 )
 
 
@@ -43,9 +45,13 @@ def item_rects(diagram: ResolvedDiagram, placed: HorizontalPlacement,
 
 def route_messages(diagram: ResolvedDiagram, topology: Topology, measured: Measurements, labels: LabelPlan,
                    rects: dict[ItemKey, Rect], vertical: VerticalPlacement, lanes: Lanes,
-                   registry: Registry) -> list[Route]:
-    """Routes in message order, after every transit's passages."""
-    return _Router(diagram, topology, measured, labels, rects, vertical, lanes).routes(registry)
+                   registry: Registry, *, pick=None, counts=None) -> list[Route]:
+    """Routes in message order, after every transit's passages. ``pick``
+    selects a passage candidate by edge (default 0); ``counts`` receives
+    each via edge's number of candidates for the search (C8, G11)."""
+    router = _Router(diagram, topology, measured, labels, rects, vertical, lanes)
+    router.pick, router.counts = pick or {}, counts if counts is not None else {}
+    return router.routes(registry)
 
 
 class _Router:
@@ -180,14 +186,19 @@ class _Router:
             result = checked.transit_passages(registry, t.provider, request, self.measured.slot_plans[t.id],
                                               span=first.span, spans=spans,
                                               widths={k: strokes.edge_line(strokes.message_style(self.diagram, k)).width
-                                                      for k in spans})
+                                                      for k in spans},
+                                              pick=getattr(self, "pick", {}), counts=getattr(self, "counts", None))
             if isinstance(result, RouteConflict):
                 m = next(m for m in self.diagram.messages if m.key == result.edges[0])
                 side = f" on the {result.side.value} side" if result.side else ""
-                fail(Code.ROUTE, f"e{m.key}: {t.id!r} blocks the passage{side}: {result.reason}", m.span,
-                     [Related(t.span, "transit declaration")],
-                     f"Provide {result.needed_width} px more width or {result.needed_height} px more height, "
-                     "or change the route.")
+                error = Blocked(Diagnostic(
+                    Code.ROUTE, f"e{m.key}: {t.id!r} blocks the passage{side}: {result.reason}", Stage.LAYOUT,
+                    m.span, (Related(t.span, "transit declaration"),),
+                    f"Provide {result.needed_width} px more width or {result.needed_height} px more height, "
+                    "or change the route."), tuple(result.edges))
+                if result.needed_width > 0 or result.needed_height > 0:
+                    error.growth = (t.id, result.needed_width, result.needed_height)  # G11: one grant per transit
+                raise error
             for edge, candidate in result.items():
                 found[edge] = tuple((x + r.left, y + r.top) for x, y in candidate.points)
         return found

@@ -53,6 +53,14 @@ LABEL_BASELINE = 15  # below the top of a 20 px label line
 CLEAR = strokes.contact(SP.stroke, SP.stroke)  # frame contact at default strokes
 
 
+class TooWide(DiagramError):
+    """A routable layout over the width cap; ``width`` is what it measures."""
+
+    def __init__(self, diagnostic: Diagnostic, width: int):
+        super().__init__(diagnostic)
+        self.width = width
+
+
 class Blocked(DiagramError):
     """A ROUTE conflict found in placed geometry. ``edges`` names the
     messages involved so a layout can try another supported candidate."""
@@ -434,10 +442,10 @@ def check_width(d: ResolvedDiagram, config: ProjectConfig, width: int,
     first = d.root.children[0].span if d.root.children else None
     span = (Span(first.source, first.line, first.column, first.line, first.column + 1) if first
             else Span(d.source, 1, 1, 1, 2))
-    raise DiagramError(Diagnostic(
+    raise TooWide(Diagnostic(
         Code.WIDTH, f"requested width {cap}{origin} is {width - cap} px short: "
         f"this arrangement measures {width} px", Stage.LAYOUT,
-        span, tuple(cited), f"Increase the width to {width}, or shorten or rewrap the cited text.", option))
+        span, tuple(cited), f"Increase the width to {width}, or shorten or rewrap the cited text.", option), width)
 
 
 def _with_role(c: Command, role: TextRole) -> Command:

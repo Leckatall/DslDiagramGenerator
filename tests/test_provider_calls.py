@@ -234,9 +234,17 @@ class TransitPassageTests(unittest.TestCase):
     def test_chooses_each_first_candidate_in_edge_order(self):
         e3 = PassageCandidate(((0, 128), (138, 128), (138, 232)), Rect(8, 80, 66, 40))
         e4 = PassageCandidate(((114, 232), (114, 144), (0, 144)))
-        unused = PassageCandidate(((0, 128), (10, 128)))  # well formed, never joined
-        chosen = self.passages((Passage(4, (e4, unused)), Passage(3, (e3,))))
+        later = PassageCandidate(((114, 232), (114, 180), (40, 180), (40, 144), (0, 144)))  # G11: valid, unused
+        chosen = self.passages((Passage(4, (e4, later)), Passage(3, (e3,))))
         self.assertEqual(list(chosen.items()), [(3, e3), (4, e4)])
+
+    def test_every_candidate_is_checked(self):
+        unjoined = PassageCandidate(((0, 128), (10, 128)))  # G11: invalid even though never chosen
+        e3 = PassageCandidate(((0, 128), (138, 128), (138, 232)), Rect(8, 80, 66, 40))
+        e4 = PassageCandidate(((114, 232), (114, 144), (0, 144)))
+        d = self.failure((Passage(4, (e4, unjoined)), Passage(3, (e3,)))).diagnostics[0]
+        self.assertEqual(d.code, Code.PLUGIN)
+        self.assertIn("candidate 1 of e4 passage does not join", d.message)
 
     def test_matches_the_elbow_route(self):
         result = elbow.ElbowTransit().route(REQUEST)

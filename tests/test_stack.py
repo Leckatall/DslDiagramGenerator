@@ -457,8 +457,11 @@ class GroupedBypassTests(unittest.TestCase):
              mock.patch.object(layout.metrics, "measure_label", lambda m, c, f: block(m.label.display, False)), \
              self.assertRaises(DiagramError) as preferred:
             layout._Layout(d, CONFIG, None, providers.builtin_providers()).run()
-        self.assertEqual(error.diagnostics, preferred.exception.diagnostics)
-        (diagnostic,) = error.diagnostics
+        (first,) = preferred.exception.diagnostics
+        (diagnostic,) = error.diagnostics  # G09: the preferred failure plus the search outcome
+        self.assertEqual(diagnostic.message, f"{first.message}. No supported alternative avoids it: "
+                         "tried all 2 side and passage choices.")
+        self.assertEqual((diagnostic.span, diagnostic.related), (first.span, first.related))
         self.assertEqual((diagnostic.code, diagnostic.span.line), (Code.ROUTE, 11))
         self.assertEqual([r.span.line for r in diagnostic.related], [14])
 
