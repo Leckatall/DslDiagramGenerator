@@ -194,3 +194,28 @@ class RoleDiagnostics(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RepeatedTitlesAndMyst(Base):
+    def test_repeated_titles_take_their_own_styles(self):
+        d = self.resolved('a = job "Compile"\nb = job "Compile"\n')
+        self.assertEqual(d.styles.elements["a"], d.styles.elements["b"])
+        self.assertIsNone(d.elements[0].style)
+
+    def test_nested_fence_maps_style_and_description_errors(self):
+        try:
+            from dsl_diagram.sphinx import LineMap
+        except ImportError:  # pragma: no cover - core-only install
+            self.skipTest("Sphinx extra not installed")
+        body = ['x = job "T" "D"', 'y = job "U" @ y']
+        page = ["- item", "", "  ```{diagram}", "     " + body[0], "     " + body[1],
+                "  ```"]
+        lines = LineMap.locate(page, body, hints=(3,))
+        with self.assertRaises(DiagramError) as caught:
+            parse("\n".join(body) + "\n", "body")
+        d = caught.exception.diagnostics[0]
+        self.assertEqual(d.span, sp(2, 13, 14, "body"))
+        self.assertEqual(lines.span(d.span, "page.md"), Span("page.md", 5, 18, 5, 19))
+        description = parse('x = job "T" "D"\n', "body").root.children[0].extra[0]
+        self.assertEqual(lines.span(description.span, "page.md"),
+                         Span("page.md", 4, 18, 4, 21))
