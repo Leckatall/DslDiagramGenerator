@@ -1,0 +1,21 @@
+app "Application" across {
+    cart = component "CartService"
+    group "Billing" down {
+        invoice = component "InvoiceService"
+    }
+    gate = port "PaymentGateway"
+}
+ui "Web UI" {
+    page = component "CheckoutPage"
+}
+data "Data" {
+    store = component "OrderStore"
+}
+page under cart
+store under gate
+
+page -> cart "submit(order)"
+cart -> invoice "bill(order)"
+invoice -> store "save(order)" via gate
+store -> invoice "saved(id)" notification via gate
+invoice -> cart "implements Billing" implements
