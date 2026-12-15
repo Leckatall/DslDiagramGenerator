@@ -52,6 +52,9 @@ from ._diagram import (
 from ._project import Palette, ProjectConfig
 from ._provider_api import (
     API_VERSION,
+    CAPABILITIES,
+    NO_CONTENT,
+    Content,
     Corridor,
     ExternalLabel,
     Incident,
@@ -94,9 +97,12 @@ from ._text_metrics import FontMetrics, Fonts, Glyph, TextBlock
 
 __all__ = [
     "API_VERSION",
+    "CAPABILITIES",
+    "NO_CONTENT",
     "Anchor",
     "Code",
     "Command",
+    "Content",
     "Corridor",
     "Diagnostic",
     "DiagramError",
