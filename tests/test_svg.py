@@ -309,11 +309,12 @@ class EscapingTest(unittest.TestCase):
     def test_rejects_characters_xml_cannot_hold(self):
         scene = replace(build_scene(), edges=(replace(
             build_scene().edges[0], label=(DrawText(8, 91, "a\x00b", 88, 16),)),))
-        with self.assertRaises(ValueError):
+        with self.assertRaises(DiagramError) as caught:
             render(scene)
+        self.assertEqual(caught.exception.diagnostics[0].code, Code.ESCAPE)
 
     def test_only_safe_elements_and_no_event_attributes(self):
-        allowed = {"svg", "title", "style", "rect", "path", "polyline", "polygon",
+        allowed = {"svg", "title", "desc", "style", "rect", "path", "polyline", "polygon",
                    "text", "tspan", "g"}
         for element in parse(render()).iter():
             self.assertIn(element.tag, allowed)

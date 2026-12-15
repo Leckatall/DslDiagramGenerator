@@ -50,6 +50,7 @@ from .model import (
     Scene,
     SceneEdge,
     Spacing,
+    Span,
     Stage,
 )
 
@@ -120,6 +121,7 @@ def instance_prefix(instance: str) -> str:
 @dataclass
 class _Writer:
     scene: Scene
+    span: Span | None = None  # the item being written, for ESCAPE
     widths: set[int] = field(default_factory=set)
     sizes: set[int] = field(default_factory=set)
     weights: set[int] = field(default_factory=set)
@@ -146,6 +148,17 @@ class _Writer:
             raise ValueError("stroke width must not be negative")
         self.widths.add(value)
         return value
+
+    def literal(self, text: str, what: str = "text") -> str:
+        """Escape author text; text XML cannot hold is ESCAPE at the item."""
+        try:
+            return _escape(text, what)
+        except ValueError:
+            bad = next(c for c in text if not xml_char_ok(c))
+            raise DiagramError(Diagnostic(
+                Code.ESCAPE, f"The {what} contains U+{ord(bad):04X}, which SVG cannot hold.",
+                Stage.RENDER, span=self.span, option=None if self.span else what,
+                fix="Remove the control character from the text.")) from None
 
     def usage(self) -> Usage:
         return Usage(frozenset(self.widths), frozenset(self.sizes), frozenset(self.weights))
@@ -212,7 +225,7 @@ class _Writer:
         self.look(look)
         kind = "title" if command.bold else "text"
         classes, attributes = self.text_attributes(command, _OWNER_ROLE[owner], look)
-        return f'<text class="{kind} {classes}"{attributes}>{_escape(command.text)}</text>'
+        return f'<text class="{kind} {classes}"{attributes}>{self.literal(command.text)}</text>'
 
     def command(self, command: Command, owner: str, look: int) -> str:
         if isinstance(command, DrawRect):
@@ -256,7 +269,7 @@ class _Writer:
             lines = []
             for line in edge.label:
                 classes, attrs = self.text_attributes(line, TextRole.LABEL, look)
-                lines.append(f'<tspan class="{classes}"{attrs}>{_escape(line.text)}</tspan>')
+                lines.append(f'<tspan class="{classes}"{attrs}>{self.literal(line.text)}</tspan>')
             parts.append(f'<text class="label">{" ".join(lines)}</text>')
         return f"<g {' '.join(attributes)}>{''.join(parts)}</g>"
 
@@ -276,6 +289,30 @@ def _ring(points: Sequence[tuple[float, float]]) -> str:
     first, *rest = points
     return (f"M{number(first[0], 'head')} {number(first[1], 'head')}"
             + "".join(f"L{number(x, 'head')} {number(y, 'head')}" for x, y in rest) + "Z")
+
+
+def _title(node_or_id: object, scene: Scene) -> str:
+    node = next((n for n in scene.nodes if n.id == node_or_id), None)
+    if node is None:
+        return str(node_or_id)
+    texts = [c for c in node.commands if isinstance(c, DrawText)]
+    titled = [c.text for c in texts if (c.role or TextRole.TITLE) is TextRole.TITLE]
+    return " ".join(titled or [c.text for c in texts[:1]]) or node.id
+
+
+def describe(scene: Scene) -> str:
+    """The relationships in ordinal order, from literal titles and labels:
+    ``1. Client to Server: Sends request.`` (G15, for ``aria-describedby``).
+    A numbered label's own ``N.`` prefix is not repeated."""
+    parts = []
+    for edge in sorted(scene.edges, key=lambda e: e.key):
+        label = " ".join(line.text for line in edge.label).strip()
+        label = label.removeprefix(f"{edge.key}. ").strip()
+        via = f" via {_title(edge.via, scene)}" if edge.via is not None else ""
+        sentence = f"{edge.key}. {_title(edge.source, scene)} to {_title(edge.target, scene)}{via}"
+        sentence += f": {label}" if label else ""
+        parts.append(sentence if sentence.endswith((".", "!", "?")) else sentence + ".")
+    return " ".join(parts)
 
 
 def _alt_error(message: str, fix: str) -> DiagramError:
@@ -320,20 +357,29 @@ def render_svg(
     writer = _Writer(scene)
     body = []
     for frame in scene.frames:
+        writer.span = frame.span
         body += [writer.command(c, "frame", frame.look) for c in frame.commands]
     for node in scene.nodes:
+        writer.span = node.span
         owner = _ROLE_CLASS.get(Role(node.role), "box")
         body += [writer.command(c, owner, node.look) for c in node.commands]
     for edge in sorted(scene.edges, key=lambda e: e.key):
+        writer.span = edge.span
         body.append(writer.edge(edge))
+    writer.span = None
+    description = describe(scene)
+    desc_id = f"{prefix}-desc"
     style = _svg_style.stylesheet(prefix, scene, config, mode=mode, hook=hook,
                                   usage=writer.usage(), aliases=aliases)
     title_id = f"{prefix}-title"
     out = [
         (f'<svg xmlns="{SVG_NS}" id="{prefix}" width="{width}" height="{height}"'
          f' viewBox="0 0 {width} {height}" role="img" aria-labelledby="{title_id}"'
-         f' data-mode="{mode.value}">'),
+         + (f' aria-describedby="{desc_id}"' if description else "")
+         + f' data-mode="{mode.value}">'),
         f'<title id="{title_id}">{_escape(alt, "alt text")}</title>',
+        *([f'<desc id="{desc_id}">{writer.literal(description, "description")}</desc>']
+          if description else []),
         f"<style>\n{style}\n</style>",
         (f'<rect width="{width}" height="{height}"'
          ' style="stroke:none;fill:var(--background)"/>'),
