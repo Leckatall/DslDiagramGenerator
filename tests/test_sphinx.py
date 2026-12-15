@@ -267,6 +267,13 @@ class DirectiveTest(SphinxCase):
         self.assertIn("UNKNOWN index.rst:10:8", str(error))
         self.assertIsInstance(error.__cause__, DiagramError)
 
+    def test_rst_include_maps_to_the_included_file(self):
+        part = ".. diagram::\n   :alt: A goes to B.\n\n   a = component \"A\"\n   a -> missing \"go\"\n"
+        src = self.project({"index.rst": "Title\n=====\n\nIntro.\n\n.. include:: part.inc\n",
+                            "part.inc": part, "diagram.toml": TOML})
+        error = self.failure(src, FakeRender(unknown_at(2, 6, 13)))
+        self.assertIn("UNKNOWN part.inc:5:9", str(error))
+
     def build_logged(self, src: Path, render, builder: str = "html"):
         out = src.parent / f"out-{builder}"
         warnings = io.StringIO()
@@ -352,6 +359,23 @@ class MystTest(SphinxCase):
         render = FakeRender()
         self.build(self.myst_project(page), render)
         self.assertEqual([c["wrap_px"] for c in render.calls], [98, None])
+
+    BODY = 'a = component "A"\nb = component "B"\na -> missing "go"'
+
+    def test_identical_text_block_above_does_not_capture_the_mapping(self):
+        page = ("# Dup\n\n```text\n" + self.BODY + "\n```\n\n"
+                "```{diagram}\n:alt: A goes to B.\n\n" + self.BODY + "\n```\n")
+        error = self.failure(self.myst_project(page), FakeRender(unknown_at(3, 8, 15)))
+        line = page.splitlines().index('a -> missing "go"', 6) + 1
+        self.assertIn(f"UNKNOWN page.md:{line}:8", str(error))
+
+    def test_nested_note_maps_to_the_inner_fence(self):
+        page = ("# Nested\n\n```text\n" + self.BODY + "\n```\n\n"
+                "````{note}\n```{diagram}\n:alt: A goes to B.\n\n" + self.BODY
+                + "\n```\n````\n")
+        error = self.failure(self.myst_project(page), FakeRender(unknown_at(3, 8, 15)))
+        line = page.splitlines().index('a -> missing "go"', 6) + 1
+        self.assertIn(f"UNKNOWN page.md:{line}:8", str(error))
 
     def test_deleting_the_first_alt_reports_page_line_3(self):
         page = "\n".join(l for l in self.page().splitlines()

@@ -122,20 +122,29 @@ class LineMap:
 
     @classmethod
     def locate(
-        cls, page: Sequence[str], body: Sequence[str], *, hints: Sequence[int] = ()
+        cls,
+        page: Sequence[str],
+        body: Sequence[str],
+        *,
+        hints: Sequence[int] = (),
+        floor: int | None = None,
     ) -> LineMap:
         """Find ``body`` as consecutive lines of ``page``.
 
-        ``hints`` are 0-based page indices to try first (e.g. the parser's
-        content offset), then the page is scanned from the first hint (or
-        the top). A page line matches a body line when they agree after
-        stripping surrounding whitespace. Falls back to the first hint with
-        no removed indentation when the body cannot be found.
+        ``hints`` are 0-based page indices to try first, in order (the
+        directive's exact first body line). Then the page is scanned forward
+        from ``floor`` (the directive's own line; default: the smallest
+        hint), never from above it, so an identical block earlier on the
+        page cannot match. A page line matches a body line when they agree
+        after stripping surrounding whitespace. Falls back to the first hint
+        with no removed indentation when the body cannot be found.
         """
         body = list(body) or [""]
         starts = [h for h in hints if h >= 0]
-        first = min(starts) if starts else 0
-        starts += range(first, len(page) - len(body) + 1)
+        if floor is None:
+            floor = min(starts) if starts else 0
+        fallback = starts[0] if starts else max(floor, 0)
+        starts += range(max(floor, 0), len(page) - len(body) + 1)
         for start in starts:
             window = page[start : start + len(body)]
             if len(window) == len(body) and all(
@@ -147,7 +156,7 @@ class LineMap:
                         for i, (p, b) in enumerate(zip(window, body))
                     ]
                 )
-        return cls([(first + i + 1, 0) for i in range(len(body))])
+        return cls([(fallback + i + 1, 0) for i in range(len(body))])
 
     def line(self, k: int) -> tuple[int, int]:
         if 1 <= k <= len(self.entries):
@@ -279,7 +288,7 @@ class DiagramDirective(SphinxDirective):
         env = self.env
         docname = env.docname
         page_name = Path(env.doc2path(docname, False)).as_posix()
-        source_path, _ = self.get_source_info()
+        source_path, file_line = self.get_source_info()
         page_lines = _read_lines(source_path)
         directive_span = self._directive_span(page_name, page_lines)
 
@@ -288,7 +297,13 @@ class DiagramDirective(SphinxDirective):
 
         alt, numbered, width, wrap_px = self._options(directive_span)
         body = list(self.content)
-        lines = LineMap.locate(page_lines, body, hints=self._hints())
+        # lineno and content_offset count the combined input (includes
+        # shift them); rebase onto the line within the file holding them.
+        here = file_line if isinstance(file_line, int) and file_line > 0 else self.lineno
+        shift = here - self.lineno
+        lines = LineMap.locate(page_lines, body, hints=[h + shift for h in self._hints()],
+                               floor=max(here - 1, 0))
+        holder = self._holder(source_path, page_name)
         config = self._config_path(source_path)
         providers = list(self.config.diagram_providers or ())
 
@@ -325,12 +340,12 @@ class DiagramDirective(SphinxDirective):
             )
         except DiagramError as error:
             self._note(error.dependencies)
-            mapped = map_error(error, page_name, lines, page_name)
+            mapped = map_error(error, page_name, lines, holder)
             raise DiagramBuildError(str(mapped), mapped) from error
 
         self._note(result.dependencies)
         for finding in result.diagnostics:
-            mapped = map_error(DiagramError(finding), page_name, lines, page_name)
+            mapped = map_error(DiagramError(finding), page_name, lines, holder)
             _LOGGER.warning(str(mapped), location=(docname, self.lineno),
                             type="dsl_diagram", subtype=finding.code.value.lower())
         delivery = getattr(result, "delivery", None)
@@ -351,12 +366,25 @@ class DiagramDirective(SphinxDirective):
     # -- helpers ----------------------------------------------------------
 
     def _hints(self) -> list[int]:
-        hints = []
-        if isinstance(self.content_offset, int):
-            hints.append(self.content_offset)
-        if isinstance(self.lineno, int):
-            hints.append(self.lineno)  # 0-based index of the line after
-        return hints
+        """The exact 0-based index of the first body line. MyST's mock
+        state gives a content offset relative to the directive line;
+        docutils gives an absolute 0-based input offset."""
+        if not isinstance(self.content_offset, int):
+            return []
+        if type(self.state).__module__.startswith("myst_parser"):
+            return [self.lineno + self.content_offset]
+        return [self.content_offset]
+
+    def _holder(self, source_path: str | None, page_name: str) -> str:
+        """The srcdir-relative file that actually holds the lines (an
+        included file, not the page that includes it)."""
+        if not source_path:
+            return page_name
+        try:
+            return Path(source_path).resolve().relative_to(
+                Path(self.env.srcdir).resolve()).as_posix()
+        except ValueError:
+            return page_name
 
     def _directive_span(self, page_name: str, page_lines: Sequence[str]) -> Span:
         line = self.lineno
