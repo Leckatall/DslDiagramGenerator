@@ -66,6 +66,16 @@ _KEYLINE = re.compile(r"(\s*)([A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)*)\s*=\s*")
 _TOML_AT = re.compile(r"at line (\d+), column (\d+)")
 
 
+def _control(value: str) -> str | None:
+    """The first control character in ``value``, if any."""
+    return next((c for c in value if unicodedata.category(c) == "Cc"), None)
+
+
+def _control_message(dotted: str, char: str) -> tuple[str, str]:
+    return (f"'{dotted}' contains control character U+{ord(char):04X}.",
+            "Remove it; font names and paths are plain text.")
+
+
 def _config_error(span: Span | None, message: str, fix: str,
                   related: tuple[Related, ...] = (),
                   option: str | None = None) -> Diagnostic:
@@ -164,6 +174,9 @@ def load_config(path: Path) -> ProjectConfig:
         value = data.get(key)
         if key in data and (not isinstance(value, str) or not value.strip()):
             bad(key, f"'{key}' must be a nonblank string.", f"Quote a value for {key}.")
+        elif key in data and (char := _control(value)) is not None:
+            errors.append(_config_error(values.get(key) or where(key),
+                                        *_control_message(key, char)))
 
     kinds = data.get("kinds")
     if "kinds" in data:
@@ -276,10 +289,15 @@ class _ThemeLoader:
     # -- fonts ---------------------------------------------------------------
 
     def text_value(self, dotted: str, value: object, what: str) -> str | None:
-        if isinstance(value, str) and value.strip():
-            return value
-        self.value_error(dotted, f"'{dotted}' must be a nonblank string.", f"Quote {what}.")
-        return None
+        """A nonblank string without control characters, else None (reported)."""
+        if not isinstance(value, str) or not value.strip():
+            self.value_error(dotted, f"'{dotted}' must be a nonblank string.", f"Quote {what}.")
+            return None
+        char = _control(value)
+        if char is not None:
+            self.value_error(dotted, *_control_message(dotted, char))
+            return None
+        return value
 
     def load_fonts(self) -> dict[str, FontFamily]:
         data = self.data
@@ -288,8 +306,10 @@ class _ThemeLoader:
             value = self.text_value("font_license", data["font_license"], "a licence path")
             licence = self.base / value if value else None
         fonts: dict[str, FontFamily] = {}
-        if isinstance(data.get("font"), str) and isinstance(data.get("regular"), str) \
-                and isinstance(data.get("bold"), str):
+        # Top-level font, regular and bold are reported by load_config; only
+        # well-formed values become paths (Path.resolve rejects NUL).
+        if all(isinstance(data.get(key), str) and data[key].strip()
+               and _control(data[key]) is None for key in ("font", "regular", "bold")):
             fonts[DEFAULT_FONT] = FontFamily(DEFAULT_FONT, data["font"],
                                              self.base / data["regular"],
                                              self.base / data["bold"], licence)
@@ -322,10 +342,6 @@ class _ThemeLoader:
                     continue
                 found[name] = self.text_value(f"{dotted}.{name}", entry[name], name)
             family = found.get("family")
-            if family is not None and any(unicodedata.category(c) == "Cc" for c in family):
-                self.value_error(f"{dotted}.family", f"'{dotted}.family' contains a "
-                                 "control character.", "Write a plain family name.")
-                continue
             if None in (family, found.get("regular"), found.get("bold")) \
                     or ("license" in entry and found.get("license") is None):
                 continue

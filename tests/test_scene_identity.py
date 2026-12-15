@@ -84,11 +84,18 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual(result.dependencies, (Path("diagram.toml"),))
         hash(result)
 
-    def test_pipeline_scene_keeps_defaults(self):
+    def test_pipeline_scene_fills_identity(self):
         scene = render(OPENING, config(693, True))
-        self.assertEqual({(n.kind, n.style, n.look) for n in scene.nodes}, {("", None, 0)})
         self.assertEqual({(e.width, e.head_inner, e.backing) for e in scene.edges}, {(2, None, False)})
-        self.assertEqual((scene.looks, scene.canvas), ((), None))
+        self.assertEqual({n.style for n in scene.nodes}, {None})
+        for item in (*scene.frames, *scene.nodes, *scene.edges):
+            self.assertTrue(item.kind)
+            self.assertLess(item.look, len(scene.looks))
+        self.assertEqual(len(set(scene.looks)), len(scene.looks))
+        self.assertIsNotNone(scene.canvas)
+        roles = {c.role for n in scene.nodes for c in n.commands if isinstance(c, DrawText)}
+        self.assertEqual(roles, {"title"})
+        self.assertEqual({t.role for e in scene.edges for t in e.label}, {"label"})
 
 
 class MoveTest(unittest.TestCase):

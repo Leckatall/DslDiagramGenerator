@@ -183,7 +183,7 @@ class SketchGeometryTest(unittest.TestCase):
         background = self.ours.find("rect")
         self.assertIsNone(background.get("class"))
         self.assertEqual(ints(background, "width", "height"), (208, 172))
-        self.assertIn("var(--paper)", background.get("style"))
+        self.assertIn("var(--background)", background.get("style"))
 
 
 class RectTest(unittest.TestCase):
@@ -203,7 +203,7 @@ class RectTest(unittest.TestCase):
 
     def test_paint_tokens_and_dash(self):
         rect = self.node(DrawRect(Rect(0, 0, 50, 50), fill=Paint.PAPER, dash=(4, 4)))
-        self.assertEqual(rect.get("class").split(), ["box", "fill-paper", "stroke-line"])
+        self.assertEqual(rect.get("class").split(), ["box", "k0", "fill-paper", "stroke-line", "w2"])
         self.assertEqual(rect.get("stroke-dasharray"), "4 4")
         self.assertIsNone(rect.get("rx"))
 
@@ -329,10 +329,11 @@ class PaletteTest(unittest.TestCase):
     def test_light_variables_and_dark_override(self):
         style = self.style()
         prefix = instance_prefix("build")
-        self.assertIn(f"#{prefix} {{--paper:#fffaf0;--fill:#ffebc2;--ink:#422306;"
-                      "--line:#83400a}", style)
-        self.assertIn(f"@media (prefers-color-scheme:dark) {{#{prefix} {{--paper:#20172a;"
-                      "--fill:#432d52;--ink:#ffeecb;--line:#ffc275}}", style)
+        self.assertIn(f"#{prefix}{{--canvas:#fffaf0;--background:#fffaf0;--k0-fill:#ffebc2;"
+                      "--k0-outline:#83400a;", style)
+        self.assertIn(f"@media (prefers-color-scheme:dark){{#{prefix}{{--canvas:#20172a;"
+                      "--background:#20172a;--k0-fill:#432d52;--k0-outline:#ffc275;", style)
+        self.assertIn("--k0-t-title:#ffeecb", style)
 
     def test_invalid_colours_are_rejected(self):
         for bad in ("red", "#fff", "#12345g", "#1234567", "#123456;}", ""):
@@ -379,7 +380,10 @@ class InstanceTest(unittest.TestCase):
         style = parse(render(instance="page#1")).find("style").text
         selectors = []
         for rule in re.findall(r"([^{}]+)\{[^{}]*\}", style):
-            rule = rule.replace("@media (prefers-color-scheme:dark)", "").strip()
+            for at in ("@media (prefers-color-scheme:dark)", "@media (forced-colors:active)"):
+                rule = rule.replace(at, "")
+            # The documented host hook form (G02 C5.3) ends scoped to the prefix.
+            rule = re.sub(r"^\s*:where\([^)]*\)\s*", "", rule).strip()
             selectors += [s.strip() for s in rule.split(",") if s.strip()]
         self.assertTrue(selectors)
         for selector in selectors:

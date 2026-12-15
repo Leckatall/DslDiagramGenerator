@@ -1,0 +1,515 @@
+"""Scoped SVG styles: colour slots, mode blocks, the host hook, forced
+colours, the root reset and the contrast check (C5, G02; G15).
+
+Paint comes only from ``Scene.looks`` (C4), one slot ``k<n>`` per look
+index. With no looks, slot ``k0`` is built from the project's legacy
+``light``/``dark`` palettes. Every colour is a custom property on the root
+(``--k<n>-<property>``, ``--canvas``, ``--background``), so a mode change
+swaps one declaration block. Element rules are static and map the paint
+token on each element (``fill-<token>``/``stroke-<token>``) through the
+element's slot class. No author string reaches a selector, property name
+or ``url()``: colours are re-validated here and family names are CSS
+strings with every unusual character hex-escaped.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+
+from ._diagnostics import Code, Diagnostic, DiagramError, Span, Stage
+from ._project import ProjectConfig
+from ._scene import Scene
+from ._strokes import head_inner
+from ._style import (
+    DEFAULT_FONT,
+    MODES,
+    CanvasStyle,
+    ColourMode,
+    EdgeStyle,
+    HeadStyle,
+    ModeColour,
+    ResolvedStyles,
+    ShapeStyle,
+    TextRole,
+)
+from ._xml import check_text
+
+DEFAULT_ATTRIBUTE = "data-dsl-color-scheme"
+_ATTRIBUTE = re.compile(r"[a-z][a-z0-9-]*\Z")
+_VALUE = re.compile(r"[A-Za-z0-9_-]+\Z")
+_COLOUR = re.compile(r"#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})\Z")
+_NONE = "none"
+
+ROOT_RESET = (
+    "max-width:none;letter-spacing:normal;word-spacing:normal;text-transform:none;"
+    "font-style:normal;font-variant:normal;font-stretch:normal;direction:ltr;"
+    "writing-mode:horizontal-tb;user-select:text"
+)
+
+# Slot properties that forced colours map to Canvas; all others are lines
+# or text and map to CanvasText.
+_SURFACES = frozenset({"fill", "header", "backing", "canvas", "background"})
+
+# The element variable each paint token reads (PAPER reads --canvas).
+TOKENS = ("paper", "fill", "ink", "line", "header", "divider", "none")
+
+
+# ---------------------------------------------------------------------------
+# Host hook (D16)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SchemeHook:
+    """The host attribute whose values force light or dark on ``auto``
+    figures. Values are matched exactly on any ancestor."""
+
+    attribute: str = DEFAULT_ATTRIBUTE
+    light: tuple[str, ...] = ("light",)
+    dark: tuple[str, ...] = ("dark",)
+
+
+DEFAULT_HOOK = SchemeHook()
+
+
+def hook_problems(hook: SchemeHook) -> list[tuple[str, str]]:
+    """``(field, message)`` for every invalid part of ``hook``: ``field`` is
+    ``attribute``, ``light`` or ``dark``."""
+    problems = []
+    if not isinstance(hook.attribute, str) or not _ATTRIBUTE.match(hook.attribute):
+        problems.append(("attribute", "The scheme attribute must match [a-z][a-z0-9-]*, "
+                         f"got {hook.attribute!r}."))
+    for name in ("light", "dark"):
+        values = getattr(hook, name)
+        if (not isinstance(values, tuple) or not values
+                or not all(isinstance(v, str) and _VALUE.match(v) for v in values)):
+            problems.append((name, f"The {name} scheme values must be one or more words "
+                             f"of [A-Za-z0-9_-], got {values!r}."))
+    if not problems and set(hook.light) & set(hook.dark):
+        problems.append(("dark", "A scheme value cannot mean both light and dark."))
+    return problems
+
+
+# ---------------------------------------------------------------------------
+# CSS values
+# ---------------------------------------------------------------------------
+
+
+def css_string(text: str, what: str = "font family") -> str:
+    """A double-quoted CSS string. Everything outside ``[A-Za-z0-9 _-]`` is a
+    hex escape, so the result cannot close the string, the rule or the
+    ``<style>`` element and needs no XML escaping."""
+    check_text(text, what)
+    out = []
+    for ch in text:
+        if ch.isascii() and (ch.isalnum() or ch in " _-"):
+            out.append(ch)
+        else:
+            out.append(f"\\{ord(ch):x} ")
+    return '"' + "".join(out) + '"'
+
+
+def _config_error(message: str, span: Span | None, dotted: str, fix: str) -> DiagramError:
+    return DiagramError(Diagnostic(Code.CONFIG, message, Stage.CONFIG, span=span, fix=fix,
+                                   option=None if span else dotted))
+
+
+def colour(value: object, dotted: str, span: Span | None) -> str:
+    """Re-validate one colour at output (G15): ``#RRGGBB``, ``#RRGGBBAA`` or
+    ``none``. Raises DiagramError (CONFIG) at ``span``."""
+    if isinstance(value, str) and (_COLOUR.match(value) or value == _NONE):
+        return value
+    raise _config_error(f"{dotted} must be a colour written #RRGGBB, #RRGGBBAA or none, "
+                        f"not {value!r}", span, dotted,
+                        "Write six or eight hexadecimal digits after #, or none.")
+
+
+# ---------------------------------------------------------------------------
+# Slots
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Slot:
+    """One look's colours. ``colours`` is ``(property, ModeColour, key)``
+    in emission order; ``key`` is the C1 key whose span locates the value.
+    ``element`` maps element variables to slot properties. ``roles`` maps
+    text roles other than the first to their property."""
+
+    colours: tuple[tuple[str, ModeColour, str], ...]
+    sources: Mapping[str, Span]
+    element: tuple[tuple[str, str], ...]
+    roles: tuple[tuple[TextRole, str], ...] = ()
+    fonts: tuple[tuple[TextRole, str], ...] = ()
+
+
+def _shape_slot(look: ShapeStyle) -> Slot:
+    texts = look.texts
+    colours = [("fill", look.fill, "fill"), ("outline", look.stroke, "stroke"),
+               ("header", look.header_fill, "header_fill"),
+               ("divider", look.divider, "divider")]
+    colours += [(f"t-{role.value}", style.colour, f"{role.value}_colour")
+                for role, style in texts]
+    element = [("fill", "fill"), ("line", "outline"), ("header", "header"),
+               ("divider", "divider")]
+    if texts:
+        element.append(("ink", f"t-{texts[0][0].value}"))
+    return Slot(tuple(colours), look.sources, tuple(element),
+                tuple((role, f"t-{role.value}") for role, _ in texts[1:]),
+                tuple((role, style.font) for role, style in texts))
+
+
+def _edge_slot(look: EdgeStyle) -> Slot:
+    colours = (("shaft", look.stroke, "stroke"), ("head", look.head, "head"),
+               ("backing", look.label_backing, "label_backing"),
+               ("t-label", look.label.colour, "label_colour"))
+    element = (("line", "shaft"), ("head", "head"), ("backing", "backing"),
+               ("ink", "t-label"))
+    return Slot(colours, look.sources, element, (),
+                ((TextRole.LABEL, look.label.font),))
+
+
+def _legacy_slot(config: ProjectConfig) -> Slot:
+    light, dark = config.light, config.dark
+
+    def pair(key: str) -> ModeColour:
+        return ModeColour(getattr(light, key), getattr(dark, key))
+
+    colours = (("fill", pair("fill"), "fill"), ("outline", pair("line"), "line"),
+               ("header", ModeColour(_NONE, _NONE), "header"),
+               ("divider", pair("line"), "line"), ("t-title", pair("ink"), "ink"),
+               ("head", pair("line"), "line"), ("backing", pair("paper"), "paper"))
+    element = (("fill", "fill"), ("line", "outline"), ("header", "header"),
+               ("divider", "divider"), ("ink", "t-title"), ("head", "head"),
+               ("backing", "backing"))
+    return Slot(colours, {}, element)
+
+
+def _legacy_span(config: ProjectConfig, mode: ColourMode, key: str) -> tuple[str, Span | None]:
+    dotted = f"{mode.value}.{key}"
+    return dotted, config.value_spans.get(dotted)
+
+
+def _look_span(sources: Mapping[str, Span], mode: ColourMode, key: str) -> Span | None:
+    if mode is ColourMode.DARK and f"dark.{key}" in sources:
+        return sources[f"dark.{key}"]
+    return sources.get(key)
+
+
+def slots(scene: Scene, config: ProjectConfig) -> tuple[Slot, ...]:
+    """One slot per look, or the legacy ``k0``."""
+    if not scene.looks:
+        return (_legacy_slot(config),)
+    out = []
+    for index, look in enumerate(scene.looks):
+        if isinstance(look, ShapeStyle):
+            out.append(_shape_slot(look))
+        elif isinstance(look, EdgeStyle):
+            out.append(_edge_slot(look))
+        else:
+            raise TypeError(f"Scene.looks[{index}] is a {type(look).__name__}, "
+                            "not a ShapeStyle or EdgeStyle")
+    return tuple(out)
+
+
+def attach_looks(scene: Scene, styles: ResolvedStyles | None) -> Scene:
+    """Fill ``Scene.looks``/``canvas`` and each item's ``look`` from the
+    resolved styles, deduplicated in first-use paint order (C4). Paint only:
+    geometry is unchanged. A hollow head gets its ``head_inner`` ring (C3)
+    when one fits, and an edge with a label backing colour gets ``backing``.
+    A scene whose layout already set looks, or an item without a resolved
+    style, leaves the scene as it is (legacy ``k0``)."""
+    if scene.looks or styles is None:
+        return scene
+    looks: list[ShapeStyle | EdgeStyle] = []
+    index: dict[ShapeStyle | EdgeStyle, int] = {}
+
+    def slot(look: ShapeStyle | EdgeStyle) -> int:
+        if look not in index:
+            index[look] = len(looks)
+            looks.append(look)
+        return index[look]
+
+    try:
+        frames = tuple(replace(f, look=slot(styles.frames[f.key])) for f in scene.frames)
+        nodes = tuple(replace(n, look=slot(styles.elements[n.id])) for n in scene.nodes)
+        edges = []
+        for edge in scene.edges:
+            look = styles.messages[edge.key]
+            inner = (head_inner(edge.head, edge.width)
+                     if look.head_style is HeadStyle.HOLLOW else None)
+            backing = bool(edge.label) and look.label_backing != ModeColour(_NONE, _NONE)
+            edges.append(replace(edge, look=slot(look), head_inner=inner, backing=backing))
+    except KeyError:
+        return scene
+    return replace(scene, frames=frames, nodes=nodes, edges=tuple(edges),
+                   looks=tuple(looks), canvas=styles.canvas)
+
+
+def canvas(scene: Scene, config: ProjectConfig) -> CanvasStyle:
+    """The scene's canvas, or the legacy palette's paper."""
+    if scene.canvas is not None:
+        return scene.canvas
+    paper = ModeColour(config.light.paper, config.dark.paper)
+    return CanvasStyle(paper, paper)
+
+
+def _values(slots_: Sequence[Slot], canvas_: CanvasStyle, config: ProjectConfig,
+            legacy: bool, mode: ColourMode) -> list[tuple[str, str]]:
+    """Validated ``(variable, colour)`` for ``mode`` (G15 re-validation)."""
+    out = []
+    for name, pair, key in (("canvas", canvas_.surface, "surface"),
+                            ("background", canvas_.background, "background")):
+        if legacy:
+            dotted, span = _legacy_span(config, mode, "paper")
+        else:
+            dotted, span = f"canvas.{key}", _look_span(canvas_.sources, mode, key)
+        out.append((name, colour(pair.mode(mode), dotted, span)))
+    for index, slot in enumerate(slots_):
+        for prop, pair, key in slot.colours:
+            if legacy:
+                dotted, span = _legacy_span(config, mode, key)
+                if key == "header":
+                    span = None
+            else:
+                dotted, span = key, _look_span(slot.sources, mode, key)
+            out.append((f"k{index}-{prop}", colour(pair.mode(mode), dotted, span)))
+    return out
+
+
+def _forced(values: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
+    out = []
+    for name, value in values:
+        prop = name.split("-", 1)[-1]
+        if value == _NONE:
+            out.append((name, _NONE))
+        else:
+            out.append((name, "Canvas" if prop in _SURFACES else "CanvasText"))
+    return out
+
+
+def _block(selector: str, values: Iterable[tuple[str, str]]) -> str:
+    return f"{selector}{{{';'.join(f'--{n}:{v}' for n, v in values)}}}"
+
+
+def _where(hook: SchemeHook, values: tuple[str, ...]) -> str:
+    attribute = hook.attribute
+    return ",".join(f"[{attribute}={css_string(v, 'scheme value')}]" for v in values)
+
+
+def _family(config: ProjectConfig, key: str, aliases: Mapping[str, str]) -> str:
+    family = config.fonts.get(key)
+    name = family.family if family is not None else config.font
+    parts = [css_string(name), "sans-serif"]
+    if key in aliases:
+        parts.insert(0, css_string(aliases[key], "font alias"))
+    return ",".join(parts)
+
+
+@dataclass(frozen=True)
+class Usage:
+    """What the document draws, so only used classes get rules."""
+
+    widths: frozenset[int] = frozenset()
+    sizes: frozenset[int] = frozenset()
+    weights: frozenset[int] = frozenset()
+
+
+def stylesheet(prefix: str, scene: Scene, config: ProjectConfig, *,
+               mode: ColourMode, hook: SchemeHook = DEFAULT_HOOK,
+               usage: Usage = Usage(), aliases: Mapping[str, str] | None = None) -> str:
+    """The figure's scoped ``<style>`` text, deterministic for equal input."""
+    aliases = dict(aliases or {})
+    root = f"#{prefix}"
+    legacy = not scene.looks
+    slots_ = slots(scene, config)
+    canvas_ = canvas(scene, config)
+    light = _values(slots_, canvas_, config, legacy, ColourMode.LIGHT)
+    dark = _values(slots_, canvas_, config, legacy, ColourMode.DARK)
+    rules = []
+    if mode is ColourMode.AUTO:
+        rules += [
+            _block(root, light),
+            f"@media (prefers-color-scheme:dark){{{_block(root, dark)}}}",
+            _block(f":where({_where(hook, hook.light)}) {root}", light),
+            _block(f":where({_where(hook, hook.dark)}) {root}", dark),
+        ]
+    else:
+        rules.append(_block(root, dark if mode is ColourMode.DARK else light))
+    rules.append(f"@media (forced-colors:active){{{_block(root, _forced(light))}}}")
+    synthesis = ";font-synthesis:none" if aliases else ""
+    rules += [
+        f"{root}{{{ROOT_RESET}}}",
+        (f"{root} text{{font-family:{_family(config, DEFAULT_FONT, aliases)};"
+         "font-kerning:none;font-variant-ligatures:none;"
+         f'font-feature-settings:"kern" 0,"liga" 0;fill:var(--ink){synthesis}}}'),
+        (f"{root} rect,{root} path,{root} polyline{{stroke:var(--line);fill:none;"
+         "stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:2}"),
+        f"{root} polygon{{stroke:none;fill:var(--line)}}",
+    ]
+    for index, slot in enumerate(slots_):
+        k = f"k{index}"
+        rules.append(f"{root} .{k}{{"
+                     + ";".join(f"--{var}:var(--{k}-{prop})" for var, prop in slot.element)
+                     + "}")
+        for role, prop in slot.roles:
+            rules.append(f"{root} .{k}.r-{role.value}{{--ink:var(--{k}-{prop})}}")
+        for role, key in slot.fonts:
+            if key != DEFAULT_FONT:
+                rules.append(f"{root} .{k}.r-{role.value}{{font-family:"
+                             f"{_family(config, key, aliases)}}}")
+    for token in TOKENS:
+        if token == "none":
+            value = "none"
+        else:
+            value = f"var(--{'canvas' if token == 'paper' else token})"
+        rules.append(f"{root} .fill-{token}{{fill:{value}}}")
+        rules.append(f"{root} .stroke-{token}{{stroke:{value}}}")
+    rules += [
+        f"{root} .head{{fill:var(--head);stroke:none}}",
+        f"{root} .hollow{{fill-rule:evenodd}}",
+        f"{root} .backing{{fill:var(--backing);stroke:none}}",
+    ]
+    rules += [f"{root} .w{w}{{stroke-width:{w}px}}" for w in sorted(usage.widths)]
+    rules += [f"{root} .s{s}{{font-size:{s}px}}" for s in sorted(usage.sizes)]
+    rules += [f"{root} .b{w}{{font-weight:{w}}}" for w in sorted(usage.weights)]
+    return "\n".join(rules)
+
+
+# ---------------------------------------------------------------------------
+# Contrast (D15, G15)
+# ---------------------------------------------------------------------------
+
+
+def _rgba(value: str) -> tuple[float, float, float, float]:
+    digits = value[1:]
+    channels = [int(digits[i:i + 2], 16) / 255 for i in range(0, len(digits), 2)]
+    return (*channels[:3], channels[3] if len(channels) == 4 else 1.0)
+
+
+def _over(top: str, bottom: tuple[float, float, float]) -> tuple[float, float, float]:
+    r, g, b, a = _rgba(top)
+    return (r * a + bottom[0] * (1 - a), g * a + bottom[1] * (1 - a),
+            b * a + bottom[2] * (1 - a))
+
+
+def _luminance(rgb: tuple[float, float, float]) -> float:
+    def linear(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = map(linear, rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def ratio(foreground: tuple[float, float, float], background: tuple[float, float, float]) -> float:
+    """WCAG 2.x contrast ratio of two opaque sRGB colours (0-1 channels)."""
+    high, low = sorted((_luminance(foreground), _luminance(background)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def _backdrop(surface: tuple[float, float, float], *layers: str) -> tuple[float, float, float]:
+    out = surface
+    for layer in layers:
+        if layer != _NONE:
+            out = _over(layer, out)
+    return out
+
+
+def text_minimum(size_px: int, weight: int) -> float:
+    """4.5:1, or 3:1 for large text (≥ 24 px, or ≥ 18.66 px bold)."""
+    return 3.0 if size_px >= 24 or (weight >= 700 and size_px * 100 >= 1866) else 4.5
+
+
+@dataclass(frozen=True)
+class _Check:
+    what: str
+    fg: str
+    layers: tuple[str, ...]
+    minimum: float
+    key: str
+    against: str
+
+
+def _checks(look: ShapeStyle | EdgeStyle, mode: ColourMode) -> list[_Check]:
+    out = []
+    if isinstance(look, ShapeStyle):
+        fill = look.fill.mode(mode)
+        header = look.header_fill.mode(mode)
+        for role, style in look.texts:
+            strong = role in (TextRole.TITLE, TextRole.HEADING)
+            layers = (fill, header) if strong else (fill,)
+            out.append(_Check(f"{role.value} text", style.colour.mode(mode), layers,
+                              text_minimum(style.size_px, style.weight),
+                              f"{role.value}_colour",
+                              "header" if strong and header != _NONE else "fill"))
+        return out
+    backing = look.label_backing.mode(mode)
+    out.append(_Check("label text", look.label.colour.mode(mode), (backing,),
+                      text_minimum(look.label.size_px, look.label.weight), "label_colour",
+                      "label backing" if backing != _NONE else "canvas surface"))
+    out.append(_Check("relationship line", look.stroke.mode(mode), (), 3.0, "stroke",
+                      "canvas surface"))
+    out.append(_Check("arrowhead", look.head.mode(mode), (), 3.0, "head", "canvas surface"))
+    return out
+
+
+def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
+    """Contrast findings (CONFIG) for every look and mode, deduplicated by
+    location and mode. Text is measured against its backdrop composited
+    over the canvas surface; lines and heads against the surface. Outlines
+    are not checked. Legacy palettes are checked as one look."""
+    canvas_ = canvas(scene, config)
+    found: dict[tuple, Diagnostic] = {}
+    looks: Sequence[ShapeStyle | EdgeStyle] = scene.looks
+    legacy = not looks
+    if legacy:
+        looks = _palette_looks(config)
+    for mode in MODES:
+        # The surface is opaque by contract (D17); composite over white if not.
+        surface = _backdrop((1.0, 1.0, 1.0), canvas_.surface.mode(mode))
+        for look in looks:
+            for check in _checks(look, mode):
+                if check.fg == _NONE:
+                    continue
+                back = _backdrop(surface, *check.layers)
+                measured = ratio(_over(check.fg, back), back)
+                if measured + 1e-9 >= check.minimum:
+                    continue
+                if legacy:
+                    dotted, span = _legacy_span(config, mode, "ink" if "text" in check.what
+                                                else "line")
+                else:
+                    dotted, span = check.key, _look_span(look.sources, mode, check.key)
+                key = (dotted, span, mode, check.what)
+                if key in found:
+                    continue
+                found[key] = Diagnostic(
+                    Code.CONFIG,
+                    f"{check.what.capitalize()} contrast is {measured:.2f}:1 against the "
+                    f"{check.against} in {mode.value} mode; it needs {check.minimum:g}:1.",
+                    Stage.CONFIG, span=span, option=None if span else dotted,
+                    fix="Choose a colour with more contrast, or set contrast_check.")
+    return tuple(found.values())
+
+
+def _palette_looks(config: ProjectConfig) -> list[ShapeStyle | EdgeStyle]:
+    """The legacy palette as one shape and one edge look, for contrast."""
+    from ._style import TextStyle
+
+    def pair(key: str) -> ModeColour:
+        return ModeColour(getattr(config.light, key), getattr(config.dark, key))
+
+    none = ModeColour(_NONE, _NONE)
+    title = TextStyle(DEFAULT_FONT, config.title_px, 700, pair("ink"))
+    label = TextStyle(DEFAULT_FONT, config.label_px, 400, pair("ink"))
+    shape = ShapeStyle(pair("fill"), pair("line"), none, pair("line"), 2, 0, (), None,
+                       ((TextRole.TITLE, title),))
+    edge = EdgeStyle(pair("line"), pair("line"), none, 2, (), 10, HeadStyle.FILLED, 0, label)
+    return [shape, edge]
+
+
+__all__ = ["DEFAULT_HOOK", "attach_looks", "SchemeHook", "Slot", "Usage", "canvas", "colour",
+           "contrast", "css_string", "hook_problems", "ratio", "slots", "stylesheet",
+           "text_minimum"]

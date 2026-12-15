@@ -1,0 +1,115 @@
+# G18 acceptance theme (C10, D12): F-nested and F-reuse. Expected resolved
+# values are in oracle.json, written from the C1 rules, not from output.
+# Fonts are the bundled Lato.
+width = 693
+numbered = true
+font = "Lato"
+regular = "../../../dsl_diagram/starter_data/fonts/Lato-Regular.ttf"
+bold = "../../../dsl_diagram/starter_data/fonts/Lato-Bold.ttf"
+font_license = "../../../dsl_diagram/starter_data/fonts/OFL.txt"
+title_px = 16
+label_px = 15
+wrap_px = 112
+contrast_check = "error"
+
+[kinds]
+site = "frame"
+zone = "frame"
+desk = "box"
+worker = "box"
+screen = "box"
+vehicle = "box"
+gate = "elbow.transit"
+call = "solid"
+signal = "dashed"
+
+[light]
+paper = "#ffffff"
+fill = "#eef3ea"
+ink = "#1f2a1c"
+line = "#3d5a2f"
+
+[dark]
+paper = "#141a12"
+fill = "#24301f"
+ink = "#eef6e8"
+line = "#a9d08e"
+
+# F0
+[role_styles.node]
+fill = "#f4f6f2"
+
+[role_styles.node.dark]
+fill = "#1c2219"
+
+[role_styles.container]
+radius = 6
+
+# F1
+[kind_styles.worker]
+fill = "#e4efe0"
+
+[kind_styles.worker.dark]
+fill = "#203a1c"
+
+# F2
+[kind_styles.screen]
+fill = "#e6eefb"
+
+[kind_styles.screen.dark]
+fill = "#1a2840"
+
+# S1
+[kind_styles.signal]
+stroke = "#6b4fa0"
+
+[kind_styles.signal.dark]
+stroke = "#b9a3e8"
+
+# C1, F3, E1
+[styles.floor]
+fill = "#fafaf7"
+
+[styles.floor.dark]
+fill = "#181d16"
+
+[styles.floor.descendants.node]
+fill = "#fff3dc"
+
+[styles.floor.descendants.node.dark]
+fill = "#3a2e14"
+
+[styles.floor.descendants.message]
+stroke = "#8a5a12"
+
+[styles.floor.descendants.message.dark]
+stroke = "#e8b866"
+
+# F4, E2
+[styles.cold]
+dash = "dashed"
+radius = 0
+
+[styles.cold.descendants.node]
+fill = "#e0f2f5"
+
+[styles.cold.descendants.node.dark]
+fill = "#143840"
+
+[styles.cold.descendants.message]
+stroke = "#1f6f86"
+
+[styles.cold.descendants.message.dark]
+stroke = "#7fd0e6"
+
+# O1, U1 (hollow 14 at shaft 3: inradius 4.33 - 3 >= 1)
+[styles.urgent]
+stroke = "#b3261e"
+stroke_width = 3
+head = "#7a1712"
+head_size = 14
+head_style = "hollow"
+
+[styles.urgent.dark]
+stroke = "#ff8a80"
+head = "#ffb4ab"

@@ -80,8 +80,9 @@ class FakeStages:
         self._enter("layout", diagram, config, fonts, providers)
         return Scene(config.width, 100, (), (), ())
 
-    def render_svg(self, scene, config, *, alt, instance):
+    def render_svg(self, scene, config, *, alt, instance, **theme):
         self._enter("render_svg", scene, config, alt=alt, instance=instance)
+        self.theme = theme
         return f'<svg width="{scene.width}" id="{instance}"><title>{alt}</title></svg>'
 
     TARGETS: ClassVar = {

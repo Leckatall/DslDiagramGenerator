@@ -3,13 +3,20 @@
 Spec section M. This module is pure serialisation: it never moves geometry.
 Every coordinate in the output comes from the scene unchanged, except that a
 stroked ``DrawRect`` (whose ``rect`` is the outer bound including the stroke)
-is drawn as an SVG ``rect`` inset by half the stroke width, so the painted
-stroke ends exactly on the outer bound.
+is drawn inset by half its stroke width (C3 ``inset``, possibly ``.5``), so
+the painted stroke ends exactly on the outer bound.
 
 The XML follows the measured sketches in ``docs/examples``: one background
 rectangle, frame and node commands as direct children in paint order, then
 one ``<g data-edge="N">`` per message in ordinal order holding the shaft
-``polyline``, the head ``polygon`` and a ``text`` of ``tspan`` label lines.
+``polyline``, the head (a ``polygon``, or an even-odd ``path`` ring when
+hollow), an optional label backing ``rect`` and a ``text`` of ``tspan``
+label lines.
+
+Colours come from ``_svg_style`` (C5): every painted element carries its
+look's slot class ``k<n>`` and its paint-token classes. Stroke widths, font
+sizes and weights are scoped classes as well as attributes, so host CSS
+cannot change measured geometry (G15).
 
 All IDs and selectors are derived from a prefix that injectively encodes the
 host's instance key, so several diagrams can share one HTML page.
@@ -17,10 +24,15 @@ host's instance key, so several diagrams can share one HTML page.
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 
-from ._xml import xml_char_ok
+from . import _svg_style
+from ._strokes import inset
+from ._style import ColourMode, EdgeStyle, ShapeStyle, TextRole
+from ._svg_style import DEFAULT_HOOK, SchemeHook, Usage
+from ._xml import escape as _escape
+from ._xml import number, xml_char_ok
 from .model import (
     Anchor,
     Code,
@@ -32,7 +44,6 @@ from .model import (
     DrawRect,
     DrawText,
     Paint,
-    Palette,
     Point,
     ProjectConfig,
     Role,
@@ -42,39 +53,17 @@ from .model import (
     Stage,
 )
 
-__all__ = ["instance_prefix", "render_svg"]
+__all__ = ["SchemeHook", "instance_prefix", "render_svg", "with_faces"]
 
 SVG_NS = "http://www.w3.org/2000/svg"
-STROKE = Spacing().stroke
-_COLOUR = re.compile(r"#[0-9A-Fa-f]{6}")
-_PALETTE_KEYS = ("paper", "fill", "ink", "line")
+_DEFAULT_WIDTH = Spacing().stroke
 _ROLE_CLASS = {Role.NODE: "box", Role.TRANSIT: "port", Role.CONTAINER: "frame"}
+_OWNER_ROLE = {"frame": TextRole.HEADING, "box": TextRole.TITLE, "port": TextRole.TITLE}
 
 
 # ---------------------------------------------------------------------------
-# Escaping and validation
+# Validation
 # ---------------------------------------------------------------------------
-
-
-def _check_chars(text: str, what: str) -> str:
-    if not isinstance(text, str):
-        raise TypeError(f"{what} must be a string, not {type(text).__name__}")
-    bad = next((c for c in text if not xml_char_ok(c)), None)
-    if bad is not None:
-        raise ValueError(f"{what} contains U+{ord(bad):04X}, which XML cannot hold")
-    return text
-
-
-def _escape(text: str, what: str = "text") -> str:
-    """XML-escape once, for both character data and quoted attributes."""
-    _check_chars(text, what)
-    return (
-        text.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
-        .replace("'", "&#39;")
-    )
 
 
 def _int(value: object, what: str) -> str:
@@ -103,38 +92,6 @@ def _paint(value: object) -> str:
     return Paint(value).value
 
 
-def _css_string(text: str) -> str:
-    """A double-quoted CSS string. Everything outside ``[A-Za-z0-9 _-]`` is a
-    hex escape, so the result cannot close the string, the rule or the
-    ``<style>`` element and needs no XML escaping."""
-    _check_chars(text, "font family")
-    out = []
-    for ch in text:
-        if ch.isascii() and (ch.isalnum() or ch in " _-"):
-            out.append(ch)
-        else:
-            out.append(f"\\{ord(ch):x} ")
-    return '"' + "".join(out) + '"'
-
-
-def _palette(palette: Palette, name: str, config: ProjectConfig) -> Palette:
-    for key in _PALETTE_KEYS:
-        value = getattr(palette, key)
-        if not isinstance(value, str) or not _COLOUR.fullmatch(value):
-            dotted = f"{name}.{key}"
-            raise DiagramError(
-                Diagnostic(
-                    Code.CONFIG,
-                    f"{dotted} must be a colour written #RRGGBB, not {value!r}",
-                    Stage.CONFIG,
-                    span=config.value_spans.get(dotted),
-                    fix="Write six hexadecimal digits after #.",
-                    option=None if config.value_spans.get(dotted) else dotted,
-                )
-            )
-    return palette
-
-
 def instance_prefix(instance: str) -> str:
     """Encode an instance key injectively as an XML ID and CSS identifier.
 
@@ -160,178 +117,240 @@ def instance_prefix(instance: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _style(prefix: str, config: ProjectConfig) -> str:
-    light = _palette(config.light, "light", config)
-    dark = _palette(config.dark, "dark", config)
-    root = f"#{prefix}"
+@dataclass
+class _Writer:
+    scene: Scene
+    widths: set[int] = field(default_factory=set)
+    sizes: set[int] = field(default_factory=set)
+    weights: set[int] = field(default_factory=set)
 
-    def variables(palette: Palette) -> str:
-        return ";".join(f"--{key}:{getattr(palette, key)}" for key in _PALETTE_KEYS)
+    def look(self, index: int) -> ShapeStyle | EdgeStyle | None:
+        _int(index, "look")
+        looks = self.scene.looks
+        if not looks:
+            if index != 0:
+                raise ValueError(f"look {index} given but the scene has no looks")
+            return None
+        if not 0 <= index < len(looks):
+            raise ValueError(f"look {index} is outside Scene.looks")
+        return looks[index]
 
-    rules = [
-        f"{root} {{{variables(light)}}}",
-        f"@media (prefers-color-scheme:dark) {{{root} {{{variables(dark)}}}}}",
-        (f"{root} text {{font-family:{_css_string(config.font)},sans-serif;"
-        "font-kerning:none;font-variant-ligatures:none;"
-        'font-feature-settings:"kern" 0,"liga" 0;fill:var(--ink)}'),
-        (f"{root} rect, {root} path, {root} polyline "
-        f"{{stroke:var(--line);stroke-width:{STROKE};fill:none}}"),
-        f"{root} polygon {{stroke:none;fill:var(--line)}}",
-    ]
-    for token in Paint:
-        value = "none" if token is Paint.NONE else f"var(--{token.value})"
-        rules.append(f"{root} .fill-{token.value} {{fill:{value}}}")
-        rules.append(f"{root} .stroke-{token.value} {{stroke:{value}}}")
-    return "\n".join(rules)
+    def width(self, explicit: int | None, look: int) -> int:
+        if explicit is not None:
+            value = explicit
+        else:
+            found = self.look(look)
+            value = found.stroke_width if found is not None else _DEFAULT_WIDTH
+        _int(value, "stroke width")
+        if value < 0:
+            raise ValueError("stroke width must not be negative")
+        self.widths.add(value)
+        return value
 
+    def usage(self) -> Usage:
+        return Usage(frozenset(self.widths), frozenset(self.sizes), frozenset(self.weights))
 
-def _rect(command: DrawRect, owner: str) -> str:
-    r = command.rect
-    for name in ("x", "y", "width", "height"):
-        _int(getattr(r, name), f"rect {name}")
-    stroke = _paint(command.stroke)
-    inset = 0 if stroke == Paint.NONE else STROKE // 2
-    width, height = r.width - 2 * inset, r.height - 2 * inset
-    if width <= 0 or height <= 0:
-        raise ValueError(f"rect {r} is too small for its stroke")
-    radius = _int(command.radius, "radius")
-    rx = f' rx="{radius}"' if command.radius else ""
-    return (
-        f'<rect class="{owner} fill-{_paint(command.fill)} stroke-{stroke}"'
-        f' x="{r.x + inset}" y="{r.y + inset}" width="{width}" height="{height}"'
-        f'{rx}{_dash(command.dash, "rect")}/>'
-    )
+    # -- commands ----------------------------------------------------------
+
+    def rect(self, command: DrawRect, owner: str, look: int) -> str:
+        r = command.rect
+        for name in ("x", "y", "width", "height"):
+            _int(getattr(r, name), f"rect {name}")
+        stroke = _paint(command.stroke)
+        classes = [owner, f"k{look}", f"fill-{_paint(command.fill)}", f"stroke-{stroke}"]
+        if stroke == Paint.NONE:
+            self.look(look)
+            pad = 0
+        else:
+            w = self.width(command.width, look)
+            classes.append(f"w{w}")
+            pad = inset(w) if w else 0
+        width, height = r.width - 2 * pad, r.height - 2 * pad
+        if width <= 0 or height <= 0:
+            raise ValueError(f"rect {r} is too small for its stroke")
+        radius = _int(command.radius, "radius")
+        rx = f' rx="{radius}"' if command.radius else ""
+        return (
+            f'<rect class="{" ".join(classes)}"'
+            f' x="{number(r.x + pad)}" y="{number(r.y + pad)}"'
+            f' width="{number(width)}" height="{number(height)}"'
+            f'{rx}{_dash(command.dash, "rect")}/>'
+        )
+
+    def line(self, command: DrawLine, look: int) -> str:
+        w = self.width(command.width, look)
+        return (
+            f'<path class="divider k{look} stroke-{_paint(command.stroke)} w{w}"'
+            f' d="{_path(command.points, "line")}"{_dash(command.dash, "line")}/>'
+        )
+
+    def polygon(self, command: DrawPolygon, look: int) -> str:
+        self.look(look)
+        return (
+            f'<polygon class="k{look} fill-{_paint(command.fill)}"'
+            f' points="{_points(command.points, "polygon", 3)}"/>'
+        )
+
+    def text_attributes(self, command: DrawText, role: TextRole, look: int) -> tuple[str, str]:
+        _int(command.width, "text width")
+        size = int(_int(command.size_px, "text size"))
+        if size <= 0:
+            raise ValueError("text size must be positive")
+        weight = 700 if command.bold else 400
+        self.sizes.add(size)
+        self.weights.add(weight)
+        role = TextRole(command.role) if command.role is not None else role
+        classes = f"k{look} r-{role.value} fill-{_paint(command.fill)} s{size} b{weight}"
+        attributes = (
+            f' x="{_int(command.x, "text x")}" y="{_int(command.y, "text y")}"'
+            f' text-anchor="{Anchor(command.anchor).value}"'
+            f' font-size="{size}" font-weight="{weight}"'
+        )
+        return classes, attributes
+
+    def text(self, command: DrawText, owner: str, look: int) -> str:
+        self.look(look)
+        kind = "title" if command.bold else "text"
+        classes, attributes = self.text_attributes(command, _OWNER_ROLE[owner], look)
+        return f'<text class="{kind} {classes}"{attributes}>{_escape(command.text)}</text>'
+
+    def command(self, command: Command, owner: str, look: int) -> str:
+        if isinstance(command, DrawRect):
+            return self.rect(command, owner, look)
+        if isinstance(command, DrawLine):
+            return self.line(command, look)
+        if isinstance(command, DrawPolygon):
+            return self.polygon(command, look)
+        if isinstance(command, DrawText):
+            return self.text(command, owner, look)
+        raise TypeError(f"unsupported paint command {type(command).__name__}")
+
+    def edge(self, edge: SceneEdge) -> str:
+        key = _int(edge.key, "edge key")
+        look = edge.look
+        self.look(look)
+        attributes = [
+            f'class="message k{look}" data-edge="{key}"',
+            f'data-source="{_escape(edge.source, "edge source")}"',
+            f'data-target="{_escape(edge.target, "edge target")}"',
+        ]
+        if edge.via is not None:
+            attributes.append(f'data-via="{_escape(edge.via, "edge via")}"')
+        w = self.width(edge.width, look)
+        parts = [
+            f'<polyline class="shaft stroke-line fill-none w{w}"'
+            f' points="{_points(edge.shaft, "shaft", 2)}"{_dash(edge.dash, "shaft")}/>'
+        ]
+        if edge.head_inner is not None:
+            parts.append(f'<path class="head hollow fill-line"'
+                         f' d="{_ring(edge.head)} {_ring(edge.head_inner)}"/>')
+        else:
+            parts.append(f'<polygon class="head fill-line"'
+                         f' points="{_points(edge.head, "head", 3)}"/>')
+        if edge.backing:
+            r = edge.label_rect
+            parts.append(f'<rect class="backing" x="{_int(r.x, "backing x")}"'
+                         f' y="{_int(r.y, "backing y")}" width="{_int(r.width, "backing")}"'
+                         f' height="{_int(r.height, "backing")}"/>')
+        if edge.label:
+            lines = []
+            for line in edge.label:
+                classes, attrs = self.text_attributes(line, TextRole.LABEL, look)
+                lines.append(f'<tspan class="{classes}"{attrs}>{_escape(line.text)}</tspan>')
+            parts.append(f'<text class="label">{" ".join(lines)}</text>')
+        return f"<g {' '.join(attributes)}>{''.join(parts)}</g>"
 
 
 def _path(points: Sequence[Point], what: str) -> str:
     if len(points) < 2:
         raise ValueError(f"{what} needs at least 2 points")
     head, *rest = points
-    d = f"M{_int(head[0], what)} {_int(head[1], what)}" + "".join(
+    return f"M{_int(head[0], what)} {_int(head[1], what)}" + "".join(
         f"L{_int(x, what)} {_int(y, what)}" for x, y in rest
     )
-    return d
 
 
-def _line(command: DrawLine) -> str:
-    return (
-        f'<path class="divider stroke-{_paint(command.stroke)}"'
-        f' d="{_path(command.points, "line")}"{_dash(command.dash, "line")}/>'
-    )
+def _ring(points: Sequence[tuple[float, float]]) -> str:
+    if len(points) != 3:
+        raise ValueError("a head ring needs 3 points")
+    first, *rest = points
+    return (f"M{number(first[0], 'head')} {number(first[1], 'head')}"
+            + "".join(f"L{number(x, 'head')} {number(y, 'head')}" for x, y in rest) + "Z")
 
 
-def _polygon(command: DrawPolygon) -> str:
-    return (
-        f'<polygon class="fill-{_paint(command.fill)}"'
-        f' points="{_points(command.points, "polygon", 3)}"/>'
-    )
+def _alt_error(message: str, fix: str) -> DiagramError:
+    return DiagramError(Diagnostic(Code.ALT, message, Stage.HOST, option="alt", fix=fix))
 
 
-def _text_attributes(command: DrawText) -> str:
-    _int(command.width, "text width")
-    if command.size_px <= 0:
-        raise ValueError("text size must be positive")
-    return (
-        f' x="{_int(command.x, "text x")}" y="{_int(command.y, "text y")}"'
-        f' text-anchor="{Anchor(command.anchor).value}"'
-        f' font-size="{_int(command.size_px, "text size")}"'
-        f' font-weight="{700 if command.bold else 400}"'
-    )
-
-
-def _text(command: DrawText) -> str:
-    kind = "title" if command.bold else "text"
-    return (
-        f'<text class="{kind} fill-{_paint(command.fill)}"'
-        f"{_text_attributes(command)}>{_escape(command.text)}</text>"
-    )
-
-
-def _command(command: Command, owner: str) -> str:
-    if isinstance(command, DrawRect):
-        return _rect(command, owner)
-    if isinstance(command, DrawLine):
-        return _line(command)
-    if isinstance(command, DrawPolygon):
-        return _polygon(command)
-    if isinstance(command, DrawText):
-        return _text(command)
-    raise TypeError(f"unsupported paint command {type(command).__name__}")
-
-
-def _edge(edge: SceneEdge) -> str:
-    key = _int(edge.key, "edge key")
-    attributes = [
-        f'class="message" data-edge="{key}"',
-        f'data-source="{_escape(edge.source, "edge source")}"',
-        f'data-target="{_escape(edge.target, "edge target")}"',
-    ]
-    if edge.via is not None:
-        attributes.append(f'data-via="{_escape(edge.via, "edge via")}"')
-    shaft = (
-        f'<polyline class="shaft stroke-line fill-none"'
-        f' points="{_points(edge.shaft, "shaft", 2)}"{_dash(edge.dash, "shaft")}/>'
-    )
-    head = f'<polygon class="head fill-line" points="{_points(edge.head, "head", 3)}"/>'
-    lines = " ".join(
-        f'<tspan class="fill-{_paint(line.fill)}"{_text_attributes(line)}>'
-        f"{_escape(line.text)}</tspan>"
-        for line in edge.label
-    )
-    label = f'<text class="label">{lines}</text>' if edge.label else ""
-    return f"<g {' '.join(attributes)}>{shaft}{head}{label}</g>"
-
-
-def _commands(commands: Iterable[Command], owner: str) -> list[str]:
-    return [_command(command, owner) for command in commands]
-
-
-def render_svg(scene: Scene, config: ProjectConfig, *, alt: str, instance: str) -> str:
-    """Serialise ``scene`` with ``config``'s family and palettes.
+def render_svg(
+    scene: Scene,
+    config: ProjectConfig,
+    *,
+    alt: str,
+    instance: str,
+    mode: ColourMode | str | None = None,
+    hook: SchemeHook = DEFAULT_HOOK,
+    aliases: Mapping[str, str] | None = None,
+) -> str:
+    """Serialise ``scene`` with its looks (or ``config``'s palettes).
 
     ``alt`` becomes the accessible name; ``instance`` is the page-unique key
-    from which every ID and selector is derived. Raises DiagramError (ALT)
+    from which every ID and selector is derived. ``mode`` (default: the
+    project's) selects auto, light or dark colours; ``hook`` names the host
+    attribute that forces a scheme on ``auto`` figures; ``aliases`` maps font
+    keys to delivered ``@font-face`` aliases (G05). Raises DiagramError (ALT)
     for blank alt text and (CONFIG) for a malformed colour.
     """
     if not isinstance(alt, str) or not alt.strip():
-        raise DiagramError(
-            Diagnostic(
-                Code.ALT,
-                "The diagram needs nonblank alt text describing its flow.",
-                Stage.HOST,
-                option="alt",
-                fix="Supply alt text from the host.",
-            )
-        )
+        raise _alt_error("The diagram needs nonblank alt text describing its flow.",
+                         "Supply alt text from the host.")
     bad = next((c for c in alt if not xml_char_ok(c)), None)
     if bad is not None:
-        raise DiagramError(
-            Diagnostic(
-                Code.ALT,
-                f"The alt text contains U+{ord(bad):04X}, which SVG cannot hold.",
-                Stage.HOST,
-                option="alt",
-                fix="Remove control characters from the alt text.",
-            )
-        )
+        raise _alt_error(f"The alt text contains U+{ord(bad):04X}, which SVG cannot hold.",
+                         "Remove control characters from the alt text.")
+    mode = ColourMode(config.mode if mode is None else mode)
+    problems = _svg_style.hook_problems(hook)
+    if problems:
+        raise ValueError("; ".join(message for _, message in problems))
     prefix = instance_prefix(instance)
     width = _int(scene.width, "scene width")
     height = _int(scene.height, "scene height")
     if scene.width <= 0 or scene.height <= 0:
         raise ValueError("scene size must be positive")
+    writer = _Writer(scene)
+    body = []
+    for frame in scene.frames:
+        body += [writer.command(c, "frame", frame.look) for c in frame.commands]
+    for node in scene.nodes:
+        owner = _ROLE_CLASS.get(Role(node.role), "box")
+        body += [writer.command(c, owner, node.look) for c in node.commands]
+    for edge in sorted(scene.edges, key=lambda e: e.key):
+        body.append(writer.edge(edge))
+    style = _svg_style.stylesheet(prefix, scene, config, mode=mode, hook=hook,
+                                  usage=writer.usage(), aliases=aliases)
     title_id = f"{prefix}-title"
     out = [
         (f'<svg xmlns="{SVG_NS}" id="{prefix}" width="{width}" height="{height}"'
-        f' viewBox="0 0 {width} {height}" role="img" aria-labelledby="{title_id}">'),
+         f' viewBox="0 0 {width} {height}" role="img" aria-labelledby="{title_id}"'
+         f' data-mode="{mode.value}">'),
         f'<title id="{title_id}">{_escape(alt, "alt text")}</title>',
-        f"<style>\n{_style(prefix, config)}\n</style>",
-        f'<rect width="{width}" height="{height}" style="stroke:none;fill:var(--paper)"/>',
+        f"<style>\n{style}\n</style>",
+        (f'<rect width="{width}" height="{height}"'
+         ' style="stroke:none;fill:var(--background)"/>'),
+        *body,
+        "</svg>",
     ]
-    for frame in scene.frames:
-        out += _commands(frame.commands, "frame")
-    for node in scene.nodes:
-        out += _commands(node.commands, _ROLE_CLASS.get(Role(node.role), "box"))
-    for edge in sorted(scene.edges, key=lambda e: e.key):
-        out.append(_edge(edge))
-    out.append("</svg>")
     return "\n".join(out) + "\n"
+
+
+def with_faces(svg: str, face_css: str) -> str:
+    """Insert a delivered ``@font-face`` block (G05 ``face_css``) as its own
+    ``<style>`` directly after ``<title>``. An empty block leaves ``svg``
+    unchanged. ``face_css`` must contain no ``<`` (G05 guarantees this)."""
+    if not face_css:
+        return svg
+    if "<" in face_css or ">" in face_css:
+        raise ValueError("face CSS must not contain markup")
+    marker = "</title>\n"
+    index = svg.index(marker) + len(marker)
+    return f"{svg[:index]}<style>\n{face_css}\n</style>\n{svg[index:]}"
