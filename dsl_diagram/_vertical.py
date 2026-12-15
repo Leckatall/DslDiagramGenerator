@@ -160,8 +160,12 @@ class _VerticalPlacer:
                 if e not in y:  # a leaf slot aligns to a single stacked neighbour
                     single = len(set(partners[e])) == 1 and slot_of[other][1] is not None
                     y[e] = y[other] if single else top
+            partner = max((self.placed_slot[(t, other)] for t, slot, plan in self._transit_slots(leg)
+                           for a, b in plan.equalities
+                           for other in ((b,) if a == slot.name else (a,) if b == slot.name else ())
+                           if (t, other) in self.placed_slot), default=None)
             base = max(y[leg.source], y[leg.target]) + self.sp.corner
-            if previous is not None:
+            if previous is not None and partner is None:  # an equal pair counts as one track
                 base = max(base, previous + self.sp.horizontal_lane)
             lowest = max((y[t] + self._lowest_slot(t, leg) for t in (leg.source, leg.target)
                           if elements[t].role is Role.TRANSIT), default=base)
