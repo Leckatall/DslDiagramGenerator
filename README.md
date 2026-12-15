@@ -24,11 +24,16 @@ uv run --locked python -m dsl_diagram.starter demo
 uv run --locked dsl-diagram demo/starter.diagram --config demo/diagram.toml --alt "Client sends a request to Server, which returns the result." -o demo/starter.svg
 ```
 
-Open `demo/starter.svg` (382 × 216). For matching text, install both Lato files from
-`demo/fonts` on the viewing machine. For inline SVG on a site, serve
-them as Lato with `@font-face` at weights 400 and 700. The SVG keeps
-text selectable and refers to the family by name. Keep the licence and
-source notes with the fonts.
+Open `demo/starter.svg` (382 × 216). Both components have 8 px corners.
+Server's `@highlight` gives it a 3 px outline, red in light mode and
+salmon in dark mode. Message labels use the canvas as their backing.
+File output links the measured faces using relative URLs. Serve the
+directory together or use `--fonts embed` for a single file. Keep the
+licence and source notes with both fonts.
+
+Next, [reuse one theme for Build, Package and a water lab](docs/authoring.md).
+The guide includes a strict MyST build, a colour change and a
+[site migration checklist](docs/authoring.md#move-an-existing-site).
 
 Edit `demo/starter.diagram` and rerun the last command. The starter
 refuses to overwrite its files. Font paths resolve beside the TOML,
@@ -41,7 +46,7 @@ reports a diagnostic on stderr and leaves an existing output file intact.
 
 ## Render from Python
 
-Start `uv run --locked python` from the repository root and try this example.
+Run this with the project interpreter from the repository root after creating `demo`.
 
 ```python
 from pathlib import Path
@@ -50,7 +55,7 @@ from dsl_diagram import render
 path = Path("demo/starter.diagram")
 result = render(
     path.read_text(encoding="utf-8"),
-    source=str(path),
+    source=str(path), fonts="embed", scheme_attribute="data-theme",
     config=path.with_name("diagram.toml"),
     alt="Client sends a request to Server, which returns the result.",
 )
@@ -63,15 +68,11 @@ files in [chess.toml](docs/examples/chess.toml) and pass `--provider elbow`
 or `providers=["elbow"]`. This package includes the elbow entry point.
 Only enable providers you trust. Each enabled provider runs Python code.
 
-## Sphinx and pip installations
+## Sphinx
 
-For Sphinx, run `uv sync --locked --extra sphinx` and follow the
-[MyST setup](docs/spec.md#l-hosts). Use `uv run --locked --extra sphinx sphinx-build`
-with your site's build arguments. The library and CLI work independently of Sphinx.
-
-To install with pip in your own activated virtual environment, run
-`python -m pip install .` from the checkout or `python -m pip install ".[sphinx]"`
-for Sphinx and MyST. Omit `uv run --locked` in the starter and render commands.
+Use the [three-figure MyST project](docs/authoring.md#build-the-myst-page)
+and [host options](docs/spec.md#l-hosts). The library and CLI work independently
+of Sphinx. For setup and layout failures see [diagnostics](docs/examples/errors.md).
 
 ## Layout coverage
 
@@ -89,7 +90,7 @@ message labels. Try the starter with `--width 360`. The `WIDTH` diagnostic
 suggests a wrap target of 108 px. Apply it to get a **340 × 256** SVG.
 
 ```sh
-uv run --locked dsl-diagram demo/starter.diagram --width 360 --wrap-px 108 --alt "Client requests a result from Server and receives a reply." -o demo/narrow.svg
+uv run --locked dsl-diagram demo/starter.diagram --width 360 --wrap-px 108 --alt "Client sends a request to Server, which returns the result." -o demo/narrow.svg
 ```
 
 Use `width=360, wrap_px=108` in the Python call or put `:width: 360` and
@@ -103,6 +104,8 @@ Run the full suite from the repository root, including Sphinx and MyST.
 ```sh
 uv sync --locked --extra sphinx
 uv run --locked --extra sphinx python -m unittest discover -s tests -v
+uv run --locked python docs/examples/check.py
+uv run --locked --extra sphinx python docs/examples/check_snippets.py
 ```
 
 Portable checks use the bundled Lato files. [Reference tests](docs/handbook/changes.md#establish-a-baseline)
@@ -112,8 +115,8 @@ mismatched faces skip the cases that need them.
 
 The [v1 specification](docs/spec.md) describes the target behaviour. The
 [acceptance matrix](docs/examples/README.md#acceptance-matrix) lists checks
-for the individual requirements. Run `uv run --locked python docs/examples/check.py`
-to check the original, separately drawn layout studies. See the handbook for
+for the individual requirements. The first checker covers the original layout studies. The second exercises
+[documented recipes](docs/handbook/changes.md#establish-a-baseline) in disposable copies. See the handbook for
 [dependency updates and distribution checks](docs/handbook/changes.md#update-dependencies-and-check-the-package).
 
 The [chess case study](docs/chess-diagrams.md) explains why a request and its reply
