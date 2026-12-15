@@ -75,7 +75,8 @@ def slots(registry: Registry, name: str, request: SlotRequest) -> SlotPlan:
 
 def transit_passages(registry: Registry, name: str, request: RouteRequest, plan: SlotPlan, *,
                      span: Span, spans: Mapping[int, Span],
-                     widths: Mapping[int, int] | None = None) -> RouteConflict | dict[int, PassageCandidate]:
+                     widths: Mapping[int, int] | None = None, pick: Mapping[int, int] | None = None,
+                     counts: dict[int, int] | None = None) -> RouteConflict | dict[int, PassageCandidate]:
     """Route a transit's passages in its local box.
 
     ``spans`` maps each edge passing through the transit to its message's
@@ -98,8 +99,19 @@ def transit_passages(registry: Registry, name: str, request: RouteRequest, plan:
         found = {p.edge: p for p in result}
         chosen: dict[int, PassageCandidate] = {}
         for edge in owned:
-            chosen[edge] = found[edge].candidates[0]
-            check_passage(name, edge, chosen[edge], request, plan, spans[edge], width=(widths or {}).get(edge, 2))
+            candidates = found[edge].candidates
+            for k, candidate in enumerate(candidates):  # G11: every candidate must be valid
+                check_passage(name, edge, candidate, request, plan, spans[edge],
+                              width=(widths or {}).get(edge, 2), index=k)
+            if counts is not None:
+                counts[edge] = max(counts.get(edge, 0), len(candidates))
+            index = (pick or {}).get(edge, 0)
+            if index >= len(candidates):  # inapplicable in this attempt: another choice is tried
+                from ._diagnostics import Diagnostic, Stage
+                from ._geometry import Blocked
+                raise Blocked(Diagnostic(Code.ROUTE, f"e{edge}: no passage candidate {index}", Stage.LAYOUT,
+                                         spans[edge]), (edge,))
+            chosen[edge] = candidates[index]
         return chosen
     except DiagramError as err:
         if not any(d.code is Code.PLUGIN for d in err.diagnostics):

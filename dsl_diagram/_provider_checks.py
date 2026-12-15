@@ -302,12 +302,13 @@ def check_route(name: str, result: object, bounds: Rect, span: Span | None, *, e
 
 
 def check_passage(name: str, edge: int, candidate: PassageCandidate, request: RouteRequest,
-                  plan: SlotPlan, span: Span, *, width: int = 2) -> None:
+                  plan: SlotPlan, span: Span, *, width: int = 2, index: int = 0) -> None:
     """Check the chosen passage against its allocated entry, exit and label
     pocket. ``width`` is the message's shaft width: its ink
     (``_strokes.segment_ink``) must stay clear of protected regions."""
     def invalid(detail: str) -> None:
-        raise DiagramError(plugin_error(name, "route", span, f"e{edge} {detail}", element=request.element))
+        which = f"candidate {index} of e{edge}" if index else f"e{edge}"
+        raise DiagramError(plugin_error(name, "route", span, f"{which} {detail}", element=request.element))
 
     bounds, points = request.bounds, candidate.points
     ends = {}
