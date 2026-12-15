@@ -99,11 +99,34 @@ class WidthTest(unittest.TestCase):
         self.assertNotIn("STROKE", (ROOT / "dsl_diagram" / "svg.py").read_text(encoding="utf-8"))
 
 
+class DescriptionTest(unittest.TestCase):
+    def test_desc_lists_relationships_literally_and_is_referenced(self):
+        root = parse(render())
+        desc = root.find("desc")
+        self.assertEqual(root.get("aria-describedby"), desc.get("id"))
+        self.assertEqual(desc.text, '1. Compile to CLI & SDK: emit "a<b".')
+
+    def test_titles_come_from_title_text_and_numbering_is_not_repeated(self):
+        from dsl_diagram.model import DrawText
+        from dsl_diagram.svg import describe
+
+        scene = themed_scene()
+        edge = replace(scene.edges[0], label=(DrawText(8, 91, "1. Sends", 88, 16),))
+        self.assertEqual(describe(replace(scene, edges=(edge,))),
+                         "1. Compile to CLI & SDK: Sends.")
+
+    def test_no_edges_no_desc(self):
+        root = parse(render(replace(themed_scene(), edges=())))
+        self.assertIsNone(root.find("desc"))
+        self.assertIsNone(root.get("aria-describedby"))
+
+
 class FacesTest(unittest.TestCase):
     def test_with_faces_inserts_a_style_after_title(self):
         svg = with_faces(render(), '@font-face{font-family:"dsl-0123456789ab"}')
-        tags = [e.tag for e in parse(svg)][:3]
-        self.assertEqual(tags, ["title", "style", "style"])
+        root = parse(svg)
+        self.assertEqual([e.tag for e in root][:2], ["title", "style"])
+        self.assertTrue(root.findall("style")[0].text.strip().startswith("@font-face"))
         self.assertEqual(with_faces(render(), ""), render())
         with self.assertRaises(ValueError):
             with_faces(render(), "</style>")
