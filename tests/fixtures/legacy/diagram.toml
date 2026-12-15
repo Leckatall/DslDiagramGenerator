@@ -1,0 +1,26 @@
+width = 480
+numbered = true
+font = "Lato"
+regular = "../../../dsl_diagram/starter_data/fonts/Lato-Regular.ttf"
+bold = "../../../dsl_diagram/starter_data/fonts/Lato-Bold.ttf"
+title_px = 16
+label_px = 15
+wrap_px = 120
+
+[kinds]
+group = "frame"
+component = "box"
+call = "solid"
+notification = "dashed"
+
+[light]
+paper = "#ffffff"
+fill = "#e8f0fb"
+ink = "#16263d"
+line = "#2f5d8a"
+
+[dark]
+paper = "#121821"
+fill = "#1d2e45"
+ink = "#e6efff"
+line = "#9cc4ff"

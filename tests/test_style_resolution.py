@@ -223,7 +223,9 @@ class Compatibility(unittest.TestCase):
         for diagram in sorted(EXAMPLES.glob("*.diagram")):
             toml = EXAMPLES / ("build.toml" if diagram.stem == "build" else "chess.toml")
             yield diagram, toml
-        # The starter carries a theme sample since G16, so it is not an old project.
+        # The 1.0 starter, unthemed (the packaged starter carries a G16 theme sample).
+        legacy = ROOT / "tests" / "fixtures" / "legacy"
+        yield legacy / "starter.diagram", legacy / "diagram.toml"
 
     def test_examples_resolve_to_fallback(self):
         for diagram, toml in self.pairs():
