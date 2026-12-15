@@ -256,6 +256,8 @@ class Draft:
                      f"{least} px head and shaft", m.span,
                      fix="Use a smaller head_size or a thinner stroke_width, or move the endpoints apart.",
                      edges=(m.key,))
+            if m.via is not None:
+                self._check_transit_border(route, leaves[m.via])
             self._check_frames(route)
             self._check_label(route, leaves)
             own = {m.source, m.target, m.via}
@@ -277,6 +279,18 @@ class Draft:
                 if any(a.overlaps(b) for a in route.painted for b in other.painted):
                     fail(Code.ROUTE, f"e{m.key}: path crosses or touches e{m2.key}", m.span,
                          [Related(m2.span, "other message")], edges=pair)
+
+    def _check_transit_border(self, route: Route, r: Rect) -> None:
+        """G08: a route may cross its transit's border but never run along it."""
+        m = route.msg
+        for (x0, y0), (x1, y1) in itertools.pairwise(route.points):
+            along = ((x0 == x1 and x0 in (r.left, r.right) and min(y1, y0) < r.bottom and max(y0, y1) > r.top)
+                     or (y0 == y1 and y0 in (r.top, r.bottom) and min(x0, x1) < r.right and max(x0, x1) > r.left))
+            if along:
+                fail(Code.ROUTE, f"e{m.key}: path runs along the border of transit {m.via!r}", m.span,
+                     [Related(self.diagram.element(m.via).span, "transit declaration")],
+                     "Use slots whose offsets meet across the transit, or route through another side.",
+                     edges=(m.key,))
 
     def _check_frames(self, route: Route) -> None:
         """Spec F: each run crosses a frame border only to leave an ancestor of
