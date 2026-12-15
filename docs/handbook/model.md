@@ -21,8 +21,8 @@ group "Lookup" across {
 ```
 
 The first line is legal even though neither name has been declared yet.
-[`parse`](../../dsl_diagram/_parser.py#L288-L344) can record the two
-names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L42-L188).
+[`parse`](../../dsl_diagram/_parser.py) can record the two
+names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py).
 Inside the braces, `a` comes before `b`, so it goes on the left.
 Move the message below the closing brace and it still has key 1. Swap
 the declarations and the arrow now points left.
@@ -63,13 +63,13 @@ the tree. There is no comment syntax.
 The parser first collects line errors. Only after those clear does it check
 brace balance, empty frames and statements inside the wrong block. A second
 run after a syntax fix can therefore reveal a new error. See the
-[malformed input tests](../../tests/test_language.py#L338-L382).
+[malformed input tests](../../tests/test_language.py).
 
-The [string reader](../../dsl_diagram/_parser.py#L151-L185) decodes
+The [string reader](../../dsl_diagram/_parser.py) decodes
 `\"` and `\\`. For the label above, `Text.raw` contains the two spaces in
 `Fetch  moves`, while `Text.display` contains one. The span still refers to
 the original quoted string. This lets measurement use normalised text and
-a [glyph diagnostic](../../dsl_diagram/metrics.py#L255-L291) point to the
+a [glyph diagnostic](../../dsl_diagram/metrics.py) point to the
 offending character in the source.
 
 ## What resolution adds
@@ -79,21 +79,21 @@ both `job` and `artifact` select `box`. In the chess project `component`
 selects it. A **kind** is the author's word, a **provider** implements it,
 and a **role** determines where it can appear. An element can be a node
 or a transit. A frame needs a container and a message needs a message
-provider. See the [role checks](../../dsl_diagram/_resolution.py#L48-L76).
+provider. See the [role checks](../../dsl_diagram/_resolution.py).
 
-The [configuration reader](../../dsl_diagram/_project_toml.py#L85-L192)
+The [configuration reader](../../dsl_diagram/_project_toml.py)
 requires the width, numbering choice, font family, regular and bold paths,
 title and label sizes, wrap target, kinds and both palettes. Relative font
 paths start at the TOML file. Kind aliases follow the same
-[identifier rules](../../dsl_diagram/_lexical.py#L5-L23) as names in the
+[identifier rules](../../dsl_diagram/_lexical.py) as names in the
 diagram. For example, `under` is reserved in both places.
 
 The [registry](providers.md#how-a-name-reaches-python) checks every
 configured provider before parsing. Even the small example above needs
 the elbow provider because the chess vocabulary includes
 `port = "elbow.transit"`. To locate a bad mapping, look up `kinds.port` in
-[`ProjectConfig.value_spans`](../../dsl_diagram/_project.py#L25-L61).
-The [TOML scanner](../../dsl_diagram/_project_toml.py#L47-L82) records
+[`ProjectConfig.value_spans`](../../dsl_diagram/_project.py).
+The [TOML scanner](../../dsl_diagram/_project_toml.py) records
 locations for bare keys and their values. A quoted key can lack a span.
 
 Resolution walks the declarations first. An ID must be unique across the
@@ -103,9 +103,19 @@ transit. An omitted kind looks up `call`. In our example the result is
 `Message` key 1, source `a`, target `b`, kind `call`, provider `solid`,
 with both `kind_span` and `via` set to `None`.
 
+A declaration also keeps the alias, style reference and individual
+content spans. [Style resolution](../../dsl_diagram/_style_resolution.py)
+computes immutable shape and edge looks before layout. Follow the
+[precedence rules](../spec.md#theme-settings) separately for light and
+dark. Inspect `sources` for the winning TOML spans. Fallback values
+have no author span. Equal looks can share an entry in `Scene.looks`
+even when they came from different lines. Use the scene item's `look`
+index and `Scene.canvas` for painting. Compare `geometry_key()` when
+testing a paint change, since markup includes instance IDs and colours.
+
 ## Which key should I use?
 
-The [resolved records](../../dsl_diagram/_diagram.py#L43-L112) use three
+The [resolved records](../../dsl_diagram/_diagram.py) use three
 different keys. Here are examples from [Opening Explorer](../examples/opening.diagram).
 
 | Object | Example | What changes it |
@@ -120,20 +130,20 @@ display. When tracing a move, follow the element ID and recalculate the
 frame path. When comparing two renders after inserting a message, check
 the endpoints and label before assuming e3 is still the same request.
 
-Follow those keys from the [`ResolvedDiagram`](../../dsl_diagram/_diagram.py#L107-L140)
-to the [`Scene`](../../dsl_diagram/_scene.py#L179-L196). For example,
+Follow those keys from the [`ResolvedDiagram`](../../dsl_diagram/_diagram.py)
+to the [`Scene`](../../dsl_diagram/_scene.py). For example,
 `diagram.element("results")` gives you the declaration and
 `scene.node("results")` gives you its rectangle and drawing commands.
 The model records are frozen. Ordered collections use tuples and mapping
-fields such as `ProjectConfig.kinds` hold [read-only copies](../../dsl_diagram/_readonly.py#L13-L22).
+fields such as `ProjectConfig.kinds` hold [read-only copies](../../dsl_diagram/_readonly.py).
 
 ## Where placement becomes geometry
 
 In [`adapter under port`](../examples/opening.diagram#L13-L17), moving
-`adapter` moves the whole Data frame. [Resolution](../../dsl_diagram/_resolution.py#L191-L226)
+`adapter` moves the whole Data frame. [Resolution](../../dsl_diagram/_resolution.py)
 first rules out children of a top-level `across` frame. For a root leaf
-or a top-level `down` frame, the [placement rule](../../dsl_diagram/_placement.py#L18-L40)
-checks three things [in order](../../tests/test_language.py#L232-L255).
+or a top-level `down` frame, the [placement rule](../../dsl_diagram/_placement.py)
+checks three things [in order](../../tests/test_language.py).
 The child must be the first leaf of its root item, the anchor must
 belong to an earlier root item and the child's item must still be
 unanchored. The resolver uses the failed rule to cite the relevant

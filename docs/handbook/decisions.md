@@ -43,9 +43,9 @@ for border crossings and the complete arrow for clearance.
 
 | Target | Current limit | Consequence |
 | --- | --- | --- |
-| [Route topology](../spec.md#e-route-topology-before-coordinates) | The [retry](layout.md#when-a-bypass-fits) flips each group of interleaving bypasses at most once per trial | A fit that needs backtracking can be missed |
-| [Fit and preferences](../spec.md#f-fit-and-failure) | Layout measures the chosen arrangement with fixed line breaks | A smaller drawing may exist. A proof like [Opening Explorer's](../examples/README.md#opening-explorer) needs separate reasoning |
-| [Provider contract](../spec.md#h-installed-providers) | Layout takes the first passage candidate and leaves some [slot constraints](providers.md#where-to-check-your-own-results) unused | A second candidate cannot rescue a failed first choice |
+| [Route topology](../spec.md#e-route-topology-before-coordinates) | An odd cycle proves the two sides insufficient | Move a declaration to break the interleaving |
+| [Fit](../spec.md#f-fit-and-failure) | All enumerated alternatives fail at fixed breaks, or the budget stops the search early | Read the search note. Try a narrower wrap or regroup. A global minimum needs [separate reasoning](../examples/README.md#opening-explorer) |
+| [Provider contract](../spec.md#h-installed-providers) | Passage alternatives and slot constraints are checked. Growth has one retry per transit per choice | Request sufficient space up front. Check [malformed results](providers.md#where-to-check-your-own-results) before debugging the drawing |
 
 ## Which borders can a leg cross?
 
@@ -83,14 +83,14 @@ arrow tips differ.
 | Source of geometry | Scene size | e3 tip |
 | --- | --- | --- |
 | [Measured sketch in section J](../spec.md#j-trace-one-edge) and [the gallery](../examples/opening.svg) | 692 × 760 | (634, 552) |
-| [Layout test fixture](../../tests/test_layout.py#L31-L56) with `config(693, True)` | 692 × 752 | (634, 544) |
+| [Layout test fixture](../../tests/test_layout.py) with `config(693, True)` | 692 × 752 | (634, 544) |
 | [Reference font render](walkthrough.md#find-the-bend) | 692 × 755 | (634, 547) |
 
 The layout fixture copies advance widths and sets vertical face metrics
-to zero. That changes [line height](../../dsl_diagram/metrics.py#L168-L172).
+to zero. That changes [line height](../../dsl_diagram/metrics.py).
 The sketch is a separately drawn study. When a test concerns the
 relationship between shapes, assert that relationship. For example,
-[the transit test](../../tests/test_layout.py#L141-L152) puts the tip on
+[the transit test](../../tests/test_layout.py) puts the tip on
 the adapter's top edge whichever y coordinate that edge has. For a
 pixel comparison, record the font files, configuration and renderer
 revision with the result.

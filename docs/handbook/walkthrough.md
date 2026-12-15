@@ -7,6 +7,9 @@ position starts a seven-message lookup. Follow the request to the service
 and its reply. Both arrows turn inside the same box. How can you tell
 which part of the renderer chose those turns?
 
+The reference render here uses the recorded Arial pair and `739c884`.
+The [portable alternative](../authoring.md) uses Lato.
+
 ## Read the exchange
 
 These are [lines 21 and 22](../examples/opening.diagram#L21-L22).
@@ -31,9 +34,9 @@ The first `port` names this element. The second selects a kind, which
 [chess.toml](../examples/chess.toml#L10-L16) maps to `elbow.transit`.
 The name printed on the box is `OpeningExplorer`.
 
-The [parser](../../dsl_diagram/_parser.py#L56-L64) keeps the endpoints,
+The [parser](../../dsl_diagram/_parser.py) keeps the endpoints,
 label, optional kind, `via` and source location together. The
-[resolver](../../dsl_diagram/_resolution.py#L131-L169) looks up the names and
+[resolver](../../dsl_diagram/_resolution.py) looks up the names and
 numbers messages in source order. We use **e3** and **e4** for the resulting
 integer keys 3 and 4.
 
@@ -43,7 +46,7 @@ integer keys 3 and 4.
 | 22 | `notification` | `notification` → `dashed` | `adapter` → `port` → `results` |
 
 Numbering in the picture is a separate choice. With `numbered = true`,
-[`measure_label`](../../dsl_diagram/metrics.py#L196-L217) includes the
+[`measure_label`](../../dsl_diagram/metrics.py) includes the
 number when measuring the text. For e3 the first line reads `3. explore`
 and the second reads `(position)`.
 
@@ -64,7 +67,7 @@ further to the right. That puts the reply inside the request's bend and
 keeps the arrows apart.*
 
 Layout chooses where the arrows meet the port's left and bottom edges.
-[`ElbowTransit.route`](../../dsl_diagram/elbow.py#L142-L189) joins those
+[`ElbowTransit.route`](../../dsl_diagram/elbow.py) joins those
 points inside the port. It works in local coordinates, with zero at the
 port's top left. In the reference render that corner is at **(496, 178)**
 on the page. Values of x increase to the right and y increases downwards.
@@ -83,12 +86,12 @@ the request's horizontal line.
 
 For e3, add 138 to 496 and 128 to 178. That gives the page bend at
 (634, 306). Before that translation,
-[`checked.transit_passages`](../../dsl_diagram/_provider_calls.py#L76-L109)
+[`checked.transit_passages`](../../dsl_diagram/_provider_calls.py)
 checks that e3 enters at (0, 128) and leaves at (138, 224).
 [`_Router._passages` and `_Router.routes`](../../dsl_diagram/_routing.py)
 translate the accepted points, join them to the outside legs and remove
 redundant points along straight lines. Each message now has one continuous
-route. The [identity test](../../tests/test_examples.py#L184-L203) renames
+route. The [identity test](../../tests/test_examples.py) renames
 the elements and checks that the boxes and routes stay put.
 
 ## Match the scene to the SVG
@@ -98,21 +101,21 @@ Search the generated SVG for `data-edge="3"`. The group also carries
 Here are the two shapes inside it, before the label.
 
 ```xml
-<polyline class="shaft stroke-line fill-none" points="468,306 634,306 634,537"/>
+<polyline class="shaft stroke-line fill-none w2" points="468,306 634,306 634,537"/>
 <polygon class="head fill-line" points="634,547 629,537 639,537"/>
 ```
 
 Why does the line stop at 537? The last 10 px belong to the arrowhead.
-[`_edge`](../../dsl_diagram/svg.py#L262-L282) writes the shortened
+[`_edge`](../../dsl_diagram/svg.py) writes the shortened
 `shaft` as a polyline and the `head` as a polygon. Its first vertex is
 the tip at y = 547. The same split on e4 leaves the shaft ending at
 x = 478 and the tip at x = 468. Look for `stroke-dasharray="7 4"` on
-that return shaft. [`arrow`](../../dsl_diagram/_geometry.py#L88-L99)
+that return shaft. [`arrow`](../../dsl_diagram/_geometry.py)
 ends every shaft at the base of its head.
 
 ## Why a longer label fits a narrower page
 
-The [width test](../../tests/test_examples.py#L148-L182) tries the original
+The [width test](../../tests/test_examples.py) tries the original
 at 693 and 692 px. Both give the same 692 × 755 scene. At 691 px the
 renderer raises `WIDTH`. Now insert two words in the
 [first message](../examples/opening.diagram#L19), changing
@@ -120,9 +123,9 @@ renderer raises `WIDTH`. Now insert two words in the
 The same 691 px limit succeeds.
 
 Two settings explain this. [`wrap_px = 112`](../examples/chess.toml#L1-L8)
-sets the target for each line of label text. [`wrap`](../../dsl_diagram/metrics.py#L219-L239)
+sets the target for each line of label text. [`wrap`](../../dsl_diagram/metrics.py)
 takes as much as fits at each permitted break. The page `width` is a cap
-checked [after placement](../../dsl_diagram/_geometry.py#L302-L315).
+checked [after placement](../../dsl_diagram/_geometry.py).
 Lowering the cap leaves the line breaks in the requested drawing fixed.
 
 | First label, in line order | Measured line widths | Label box |
@@ -131,7 +134,7 @@ Lowering the cap leaves the line breaks in the requested drawing fixed.
 | `1. Announces a` / `new position` / `change` | **105**, 84, 50 px | 105 × 60 px |
 
 The widest line sets the label width. Here e1 sets the gap between
-ExplorePosition and the Sessions frame. With [16 px of clearance](../../dsl_diagram/_provider_api.py#L34),
+ExplorePosition and the Sessions frame. With [16 px of clearance](../../dsl_diagram/_provider_api.py),
 the gap shrinks from 122 to 121 px. The Sessions frame, the port and
 the Data frame all move one pixel left with their contents. The extra
 line pushes both bends down 20 px. You can check
@@ -142,13 +145,13 @@ the effect on e3 alone, whose bend moves from (634, 306) to (633, 326).
 *The generated scenes measure 692 × 755 and 691 × 775 px with the reference
 fonts. The [design sketches](../examples/README.md#inputs-and-observed-results)
 measure 692 × 760 and 691 × 780 px. Use the generated scenes for coordinate
-comparisons. For the longer message the [test](../../tests/test_examples.py#L176-L182)
+comparisons. For the longer message the [test](../../tests/test_examples.py)
 checks that e1 takes three lines and the drawing grows taller. The exact
 height of 775 px here is a measurement.*
 
 ## Keep the original words
 
-At 691 px the [width check](../../dsl_diagram/_geometry.py#L353-L369)
+At 691 px the [width check](../../dsl_diagram/_geometry.py)
 reports a shortfall of 1 px. Follow the related location at
 `opening.diagram:19:20` to the limiting label. Keep its words and change just this
 diagram's target from [112](../examples/chess.toml#L8) to 105 px.
@@ -168,15 +171,15 @@ replace the width line with these two lines.
 
 With the same cap, the result is **683 × 775**. Only e1 rewraps.
 The total across the seven labels rises from 14 lines to 15.
-The [reference test](../../tests/test_examples.py#L148-L175) checks exact
+The [reference test](../../tests/test_examples.py) checks exact
 dimensions for both the original (692 × 755) and this suggested setting
 (683 × 775).
 
 How does the renderer know the change fits? On `WIDTH` the
-[advice search](../../dsl_diagram/_advice.py#L79-L131) tries up to eight
+[advice search](../../dsl_diagram/_advice.py) tries up to eight
 distinct sets of line breaks. It starts with smaller wrap targets derived
 from the cited labels, then considers other labels. Each trial runs
-layout afresh with the same cap. The first fit supplies the suggestion.
+up to 16 layouts with the same cap. The first fit supplies the suggestion.
 An unsuccessful search leaves the original error. Other settings may
 still work, and narrower wrapping cannot split a title or a single word.
 
