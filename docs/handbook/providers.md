@@ -171,6 +171,10 @@ the protected header. Use the measured blocks from `request.content`,
 Paint the same blocks through `text_lines`. Preserve text roles, use
 `Paint.HEADER` and `Paint.DIVIDER` for distinct header fills and dividers
 where drawn, and allow for additional commands when content changes.
+The [token rules](../../dsl_diagram/_svg_style.py) bind `Paint.FILL` to
+fill, `LINE` to stroke, `INK` to text colour, `PAPER` to the canvas,
+`HEADER` to header fill, `DIVIDER` to divider colour and `NONE` to no
+paint. A legacy divider drawn with `LINE` follows stroke colour.
 See [capability tests](../../tests/test_provider_capabilities.py).
 
 ## Where to check your own results

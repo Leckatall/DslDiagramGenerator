@@ -1,7 +1,7 @@
 # Authoring a diagram
 
 Start with the [starter](../README.md#render-your-first-diagram). Copy
-the six files directly inside [themed](examples/themed) into `demo/`,
+the six files from [themed](examples/themed) directly into `demo/`,
 beside `fonts/`. Keep `diagram.toml` for the original request and reply.
 From the checkout root, select the second project explicitly.
 
@@ -67,7 +67,7 @@ colour to distinguish important steps.
   links, previews and tests. Save a rollback patch and the current lock.
   Use a disposable copy. Check redistribution rights before adoption.
   This checkout supplies a font licence and no project licence.
-- For a candidate rehearsal, build a wheel and put it in the copy's
+- For a candidate rehearsal, [build a wheel](handbook/changes.md#update-dependencies-and-check-the-package) and put it in the copy's
   `vendor/`. From that site's root, use the actual wheel filename in
   place of `candidate.whl`. Keep the source path relative. Relocate
   the copy and sync again.
@@ -94,12 +94,11 @@ uv run --locked python -m dsl_diagram.starter demo
   configuration directory and `diagram_providers = ["elbow"]` only
   for trusted installed providers. Move selector colours to role, kind
   and named styles. Set the site attribute in the host.
-- Keep IDs and relationship order. Strip comments. Use
+- Keep IDs and relationship order. Strip `#` and `//` comments. Use
   `a = job "Compile" type "Job"` when there is no description.
   `type "[Job]"` includes the brackets. After a description either a
   third string or `type "Job"` works. Put layer names in named styles.
-  Person and storage become styled boxes, losing their silhouettes.
-  Map calls to solid and notifications to dashed.
+  Replace empty description placeholders with the keyword form.
 - Replace a vertical transit with a turn. In a copy of the starter add
   `gateway = "elbow.transit"` under `[kinds]` and enable elbow in the host.
   Place Browser beside the gateway and Orders below it. Preserve the
@@ -116,6 +115,27 @@ browser -> orders "POST /orders" via gw
 orders -> browser "201 Created" notification via gw
 ```
 
+### Translate a vocabulary
+
+Use the middle column in `[kinds]`. Put the adjustments under
+`[kind_styles.<alias>]` or the indicated named style. These are
+starting values for a migration. Check fit with your actual text.
+
+| Old kind | Provider | Adjustment |
+| --- | --- | --- |
+| `component`, `system` | `box` | Set `radius = 10`. Try title, description and type sizes of 17, 16 and 13 px respectively. Content determines the minimum box. |
+| `person`, `storage` | `box` | Use distinct fills and type text. The human and cylinder silhouettes are lost. |
+| `port` | `elbow.transit` | Keep the subtitle. Use a supported pair of sides. |
+| `layer` | `frame` | Use `layer "App" @app {` with descendant colours. Round 1.8 px to 2 and set `dash = "solid"`. |
+| `boundary` | `frame` | Put the qualifier in the heading. Set `dash = [8, 5]`. |
+| `group` | `frame` | Use `stroke_width = 1` for a thin border. |
+| `call` | `solid` | Use `head_size = 12` for a formerly 13 × 11 head. |
+| `notification` | `dashed` | Set `dash = [6, 4]`. |
+| `dependency` | `solid` | Set `stroke_width = 1`. |
+| `implements` | `dashed` | Set `head_style = "hollow"`, `head_size = 12` and `stroke_width = 2`. |
+
+### Replace alignment instructions
+
 | Intent | Rewrite |
 | --- | --- |
 | `align a b` or LR | Put both in an `across` frame. Connect adjacent slots at direct leaves or members of a `down` stack. |
@@ -123,6 +143,19 @@ orders -> browser "201 Created" notification via gw
 | Same column or TB | Use the default `down` order, caller first, or `child under anchor` for a later root item. |
 | BT or RL | Reverse declarations in the corresponding layout. Keep the arrows. |
 | Anchor an across row | Leave it centred or anchor the first leaf of a surrounding down stack with a direct leaf first. |
+
+### Three ways to arrange the same seven messages
+
+Start each edit from [Opening Explorer](examples/opening.diagram).
+Keep the message lines unchanged. With [chess.toml](examples/chess.toml),
+the recorded Arial pair, elbow, numbering and a 693 px cap, the
+candidate at `739c884` gave these sizes.
+
+| Arrangement | Change | Result |
+| --- | --- | --- |
+| App above its consumers | Keep App across and both `under` statements. Presentation and Data share the second row. | 692 × 755 |
+| Named UI subgroup | Rename Sessions to UI. Keep the two components stacked inside that group in the across App. | 692 × 755 |
+| Presentation first | Move lines 9–12 above App, add `across` to Presentation and drop both `under` lines. Leave App centred and Data last. | 650 × 832 |
 
 See [placement](spec.md#c-rows-and-columns) and the
 [verified width fix](../README.md#fit-one-diagram). Replace a Graphviz-only

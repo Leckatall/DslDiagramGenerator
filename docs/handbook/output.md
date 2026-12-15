@@ -98,7 +98,7 @@ tests a successful render followed by a failed one at a narrower width.
 
 ## Inspect the SVG
 
-[`render_svg`](../../dsl_diagram/svg.py) takes the scene's
+[`render_svg`](../../dsl_diagram/svg.py#L285) takes the scene's
 natural dimensions for `width`, `height` and the `viewBox`. The root has
 `role="img"` and `aria-labelledby` pointing to a `<title>` containing
 the escaped alternative text. Painting proceeds from paper to frames,
@@ -113,7 +113,7 @@ character in the host's alternative text gives `ALT`.
 Three details explain many apparent differences between XML and geometry.
 
 1. **Rectangle edges.** Scene rectangles include the stroke.
-   [`_rect`](../../dsl_diagram/svg.py) moves a 2 px stroked
+   [`_Writer.rect`](../../dsl_diagram/svg.py) moves a 2 px stroked
    outline inwards by 1 px on each side. A 96 px box therefore has an
    SVG rectangle width of 94 px.
 2. **Arrow tips.** Each [message group](../../dsl_diagram/svg.py)
@@ -121,20 +121,20 @@ Three details explain many apparent differences between XML and geometry.
    `edge.shaft` and the polygon to `edge.head`. The full route in
    `edge.points` reaches the tip. [Opening Explorer](walkthrough.md#match-the-scene-to-the-svg)
    shows the numbers.
-3. **Text.** The renderer writes positioned text spans. [Scoped CSS](../../dsl_diagram/svg.py)
+3. **Text.** The renderer writes positioned text spans. [Scoped CSS](../../dsl_diagram/_svg_style.py)
    supplies the palettes, switches colours in dark mode and disables
    kerning and ligatures. Delivery can name, link or embed faces. A viewer using
    the fallback face may draw wider text at the same coordinates.
 
 When inlining several diagrams, pass a different `instance` for each.
-The Python and CLI default is `diagram`. [`instance_prefix`](../../dsl_diagram/svg.py)
+The Python and CLI default is `diagram`. [`instance_prefix`](../../dsl_diagram/svg.py#L95)
 encodes the key for XML IDs and CSS selectors. Repeating it also repeats
 the title ID. Sphinx supplies a key such as `page#1` automatically.
 
 ## What Sphinx adds
 
 The [directive](../../dsl_diagram/sphinx.py) extracts the body,
-applies fence options and calls the shared pipeline. On failure [`map_error`](../../dsl_diagram/sphinx.py)
+applies fence options and calls the shared pipeline. On failure [`map_error`](../../dsl_diagram/sphinx.py#L189)
 moves body spans back to their page locations, including related spans.
 TOML locations keep their own source. In the [mapping tests](../../tests/test_sphinx.py),
 body line 21, column 12 becomes page line 28, column 12. Two extra
