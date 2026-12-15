@@ -151,7 +151,9 @@ class _Router:
             spans = {leg.message.key: leg.message.span for leg in self.topology.legs
                      if t.id in (leg.source, leg.target)}
             result = checked.transit_passages(registry, t.provider, request, self.measured.slot_plans[t.id],
-                                              span=first.span, spans=spans)
+                                              span=first.span, spans=spans,
+                                              widths={k: strokes.edge_line(strokes.message_style(self.diagram, k)).width
+                                                      for k in spans})
             if isinstance(result, RouteConflict):
                 m = next(m for m in self.diagram.messages if m.key == result.edges[0])
                 side = f" on the {result.side.value} side" if result.side else ""
