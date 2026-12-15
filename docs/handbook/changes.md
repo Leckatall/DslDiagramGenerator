@@ -25,12 +25,7 @@ separately from the portable diagrams. The checker never invokes itself.
 Read the skip messages. For the reference run, point
 `DSL_DIAGRAM_FONTS` at the directory containing `arial.ttf`, `arialbd.ttf`,
 `consola.ttf` and `consolab.ttf` matching [the recorded hashes](../examples/metrics.json).
-For example, in PowerShell, if Windows has the matching files, run
-
-```powershell
-$env:DSL_DIAGRAM_FONTS = Join-Path $env:WINDIR Fonts
-uv run --locked --extra sphinx python -m unittest discover -s tests
-```
+On Windows the helper checks the system Fonts directory automatically.
 
 The [test helper](../../tests/reference_fonts.py) uses only the directory
 named by a nonempty `DSL_DIAGRAM_FONTS`. Otherwise it tries
