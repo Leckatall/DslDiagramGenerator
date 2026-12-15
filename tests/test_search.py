@@ -158,3 +158,57 @@ class GrowthTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BudgetAndDeterminismTest(unittest.TestCase):
+    """G09 · default budget, ordinal-only choices and fixed line breaks."""
+
+    def test_seven_groups_stop_at_the_default_budget(self):
+        groups = {k: k for k in range(1, 8)}
+
+        def outcome(c):
+            raise blocked(*groups)
+
+        error, s, _ = search(outcome, groups=groups)
+        self.assertEqual(s.attempts, layout.SEARCH_ATTEMPTS)
+        self.assertIn(f"Search stopped after 64 of {2 ** 7} choices (budget 64)", error.diagnostics[0].message)
+
+    def test_renaming_ids_keeps_the_chosen_choice(self):
+        import re
+
+        from test_layout import OPENING
+
+        renamed = re.sub(r"\b(explore|session|results|port|vm|table|adapter)\b(?!\")", r"x_\1", OPENING)
+        renamed = renamed.replace('x_port "', 'port "')
+        chosen = []
+        original = layout._Search.attempt
+
+        def spy(self, choice):
+            result = original(self, choice)
+            if isinstance(result, Scene):
+                chosen.append(choice)
+            return result
+
+        with mock.patch.object(layout._Search, "attempt", spy):
+            test_layout.render(OPENING, test_layout.config(693, True))
+            test_layout.render(renamed, test_layout.config(693, True))
+        self.assertEqual(len(chosen), 2)
+        self.assertEqual(chosen[0], chosen[1])
+
+    def test_line_breaks_stay_fixed_across_attempts(self):
+        calls = []
+        original = layout.measure_items
+
+        def spy(diagram, topology, config, fonts, providers):
+            calls.append(config.wrap_px)
+            return original(diagram, topology, config, fonts, providers)
+
+        registry = test_layout.registry
+        test_layout.registry = lambda: {**registry(), "elbow.transit": Taller()}
+        try:
+            with mock.patch.object(layout, "measure_items", spy):
+                test_layout.render(FULFILMENT, test_layout.config(693, False))
+        finally:
+            test_layout.registry = registry
+        self.assertEqual(len(calls), 2)  # the preferred attempt, then the grown one
+        self.assertEqual(len(set(calls)), 1)
