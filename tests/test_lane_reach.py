@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import unittest
 
-from dsl_diagram import DiagramError
 from test_layout import config, render
+
+from dsl_diagram import DiagramError
 
 FULFILMENT = """layer "Warehouse" across {
     station = component "Packing station"
