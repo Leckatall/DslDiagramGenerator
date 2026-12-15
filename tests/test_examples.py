@@ -255,7 +255,8 @@ class ExampleTests(unittest.TestCase):
         ]
         body = source("opening").encode()
         subprocess.run(args + ["--width", "692"], input=body, capture_output=True, check=True)
-        expected = self.draw("opening", width=692).svg
+        # CLI -o links faces relative to the output directory (G05/G13).
+        expected = self.draw("opening", width=692, fonts="link", font_base=output.parent).svg
         self.assertEqual(output.read_text(encoding="utf-8"), expected)
         failure = subprocess.run(args + ["--width", "691"], input=body, capture_output=True, check=False)
         self.assertEqual(failure.returncode, 1)
@@ -273,4 +274,5 @@ class ExampleTests(unittest.TestCase):
         subprocess.run(args + ["--width", "691", "--wrap-px", "105"], input=body,
                        capture_output=True, check=True)
         self.assertEqual(output.read_text(encoding="utf-8"),
-                         self.draw("opening", width=691, wrap_px=105).svg)
+                         self.draw("opening", width=691, wrap_px=105, fonts="link",
+                                   font_base=output.parent).svg)
