@@ -1,0 +1,25 @@
+site "Warehouse" across @floor {
+    intake = desk "Order desk" "Receives and books orders" "Front office"
+    zone "Packing" down @cold {
+        checker = worker "Checker" type "Quality"
+        packer = worker "Packer" "Seals and labels parcels" @urgent
+    }
+    dock = gate "Loading dock" "Carrier handover"
+}
+site "Office" {
+    portal = screen "Order status"
+    ledger = screen "Order status"
+}
+site "Carrier" {
+    van = vehicle "Parcel carrier service"
+}
+portal under intake
+van under dock
+
+checker -> intake "Reports order packed" signal
+intake -> packer "Books a collection"
+packer -> van "Hands over parcel" via dock @urgent
+van -> packer "Confirms pickup" signal via dock
+packer -> intake "Collection booked" signal
+intake -> portal "Publishes status" signal
+portal -> ledger "Archives status"
