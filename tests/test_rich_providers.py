@@ -6,8 +6,8 @@ import unittest
 from types import SimpleNamespace
 
 from dsl_diagram import elbow
-from dsl_diagram._style import TextRole
 from dsl_diagram._strokes import StrokeScope, effective_spacing
+from dsl_diagram._style import TextRole
 from dsl_diagram.providers import (
     CONTENT_GAP,
     BoxProvider,
@@ -126,7 +126,7 @@ class Elbow(unittest.TestCase):
         transit = elbow.ElbowTransit()
         m = transit.measure(MeasureRequest("p", SPAN, self.PORT, spacing, (self.E1, e2)))
         plan = transit.slots(SlotRequest("p", SPAN, m, (self.E1, e2), spacing=spacing))
-        south = sorted(s.low for s in plan.slots if s.side is Side.SOUTH)
+        south = sorted(s.high for s in plan.slots if s.side is Side.SOUTH)
         self.assertEqual(south[1] - south[0], spacing.vertical_lane)
         self.assertEqual(plan.min_separation, spacing.horizontal_lane)
 

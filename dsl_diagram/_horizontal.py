@@ -306,6 +306,44 @@ class _LaneSolver:
         return next((s for s in self.measured.slot_plans[transit].slots
                      if s.side is side and slot_leg(s, transit, (leg,)) is leg), None)
 
+    def transit_lanes(self, transit: str, placed: HorizontalPlacement) -> dict[PlannedLeg, int]:
+        """G10 (D21): x of every lane at ``transit``, chosen per side inside
+        each slot's range, the reach of the box at the lane's other end and
+        the plan's separation, keeping slot order. A passage that turns from
+        a west or east slot prefers the turn farthest from that side (the
+        elbow's outer turn); other lanes prefer ``low``. A lane moves from its
+        preferred end only as far as reaching its box requires; an
+        unreachable box keeps the nearest in-range value for G07 widening
+        or the diagnostic."""
+        plan = self.measured.slot_plans[transit]
+        x0, corner = placed.x[transit], self.sp.corner
+        lanes = [leg for leg in self.topology.legs
+                 if leg.kind is LegKind.LANE and self.topology.transit_of(leg) == transit]
+        found: dict[PlannedLeg, int] = {}
+        for side in (Side.NORTH, Side.SOUTH):
+            items = []
+            for leg in lanes:
+                slot = self._transit_slot(leg)
+                if slot is None or slot.side is not side:
+                    continue
+                turn = next((s.side for s in plan.slots if s.edge == slot.edge and s.side in (Side.WEST, Side.EAST)),
+                            None)
+                other = leg.target if leg.source == transit else leg.source
+                left, right = placed.x_span(other)
+                lo, hi = x0 + self._equal_low(transit, slot), x0 + slot.high
+                items.append((turn is Side.WEST, lo, hi, left + corner, right - corner, leg))
+            high_first = [i for i in items if i[0]]
+            low_first = [i for i in items if not i[0]]
+            previous = None
+            for _, lo, hi, reach_lo, reach_hi, leg in sorted(high_first, key=lambda i: (-i[2], i[5].message.key)):
+                x = min(hi, reach_hi, previous - plan.min_separation if previous is not None else hi)
+                found[leg] = previous = max(x, lo)
+            previous = None
+            for _, lo, hi, reach_lo, reach_hi, leg in sorted(low_first, key=lambda i: (i[1], i[5].message.key)):
+                x = max(lo, reach_lo, previous + plan.min_separation if previous is not None else lo)
+                found[leg] = previous = min(x, hi)
+        return found
+
     def _equal_low(self, transit: str, slot) -> int:
         """A lane's offset: its slot's low, or the largest low of the
         north-south slots it must equal (G10)."""
@@ -327,7 +365,7 @@ class _LaneSolver:
             other = leg.target if leg.source == transit else leg.source
             if self.topology.elements[other].role is Role.TRANSIT:
                 continue
-            x = placed.x[transit] + self._equal_low(transit, slot)
+            x = self.transit_lanes(transit, placed)[leg]
             left, right = placed.x_span(other)
             if left + self.sp.corner <= x <= right - self.sp.corner:
                 continue
@@ -349,7 +387,7 @@ class _LaneSolver:
         if slot is None:
             fail(Code.ROUTE, f"e{edge}: transit {transit!r} offers no {side.value} slot",
                  leg.message.span, [Related(self.topology.elements[transit].span, "transit declaration")])
-        x = lane_x[leg] = placed.x[transit] + self._equal_low(transit, slot)
+        x = lane_x[leg] = self.transit_lanes(transit, placed)[leg]
         external = next((e for e in self.measured.measures[transit].external_labels if e.edge == edge), None)
         if leg in sides and external is not None:
             sides[leg] = Side.EAST if external.side is Side.EAST else Side.WEST

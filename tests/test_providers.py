@@ -607,8 +607,9 @@ class ElbowTests(unittest.TestCase):
         m = port_measure(E3, E4)
         plan = PORT.slots(SlotRequest("port", span(7), m, (E3, E4)))
         by = {s.name: s for s in plan.slots}
-        self.assertEqual(by["e3.south.exit"].low, 138)
-        self.assertEqual(by["e4.south.entry"].low, 114)
+        # G10/D21: outer turns stay the preferred (high) ends; ranges reach inward
+        self.assertEqual((by["e3.south.exit"].low, by["e3.south.exit"].high), (82, 138))  # pocket right + 8
+        self.assertEqual((by["e4.south.entry"].low, by["e4.south.entry"].high), (16, 114))
         self.assertEqual(by["e3.west.entry"].use, SlotUse.ENTRY)
         self.assertEqual(by["e4.west.exit"].low, 112)
 
