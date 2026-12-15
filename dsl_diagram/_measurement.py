@@ -18,7 +18,7 @@ from . import _provider_calls as checked
 from . import _stack, metrics
 from ._causes import Causes, cite, union
 from ._provider_api import NO_CONTENT, Content, provider_capabilities, supported_passage
-from ._strokes import StrokeScope, effective_spacing, label_box
+from ._strokes import StrokeScope, effective_spacing, label_box, label_gap
 from ._style import TEXT_ROLES, EdgeStyle, ResolvedStyles, ShapeStyle, TextRole, TextStyle
 from ._style_resolution import fallback_styles
 from ._topology import ItemKey, LegKind, PlannedLeg, Topology
@@ -249,7 +249,9 @@ def _bypass_attachments(diagram: ResolvedDiagram, topology: Topology, labels: di
         ends.setdefault((leg.target, leg.target_side), []).append((k, depth, i > j, False, height))
     offsets: dict[tuple[int, str], int] = {}
     for (element, _side), found in ends.items():
-        side_offsets, lowest = _stack.attachments(found)
+        spacing = spacings[element]
+        gaps = {k: label_gap(diagram, k, spacing) for k, *_rest in found}
+        side_offsets, lowest = _stack.attachments(found, spacing, gaps)
         for k, offset in side_offsets.items():
             offsets[(k, element)] = offset
         min_heights[element] = max(min_heights[element], lowest + spacings[element].corner)
