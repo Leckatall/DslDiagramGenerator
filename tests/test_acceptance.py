@@ -298,7 +298,6 @@ class Mixed(unittest.TestCase):
         styles = resolved((ACC / "mixed-flat.diagram").read_text(encoding="utf-8"), self.CONFIG)
         self.assertEqual({s.radius for s in styles.styles.elements.values()}, {12})
 
-    @unittest.expectedFailure  # geometry defect, see integration-report: head vs nested frame
     def test_nested_pair_renders(self):
         result = self.figure("mixed-pair")
         self.assertEqual([e.width for e in result.geometry.edges], [4, 1])
