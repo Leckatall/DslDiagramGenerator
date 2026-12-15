@@ -93,34 +93,40 @@ def _parse(name: str) -> tuple[int, Side, SlotUse]:
     return int(edge[1:]), Side(side), SlotUse(use)
 
 
-PASSAGES = frozenset({(Side.WEST, Side.SOUTH), (Side.SOUTH, Side.WEST),
-                      (Side.EAST, Side.SOUTH), (Side.SOUTH, Side.EAST)})
+TURNS = frozenset({(Side.WEST, Side.SOUTH), (Side.SOUTH, Side.WEST),
+                   (Side.EAST, Side.SOUTH), (Side.SOUTH, Side.EAST)})
+STRAIGHT = frozenset({(Side.WEST, Side.EAST), (Side.EAST, Side.WEST)})
+PASSAGES = TURNS | STRAIGHT
 
 
 def _sides(incident: Incident) -> tuple[Side, Side]:
     pair = (incident.entry, incident.exit)
     if pair not in PASSAGES:
         raise ValueError(
-            f"e{incident.edge}: elbow supports west or east to south passages and the reverse, "
+            f"e{incident.edge}: elbow supports west or east to south, the reverse and west to east, "
             f"got {incident.entry} to {incident.exit}"
         )
     return pair  # type: ignore[return-value]
 
 
-def _horizontal(incident: Incident) -> Side:
+def _horizontal(incident: Incident) -> Side | None:
+    """The side a turning passage uses, or None for a straight one."""
     entry, leave = _sides(incident)
+    if (entry, leave) in STRAIGHT:
+        return None
     return leave if entry is Side.SOUTH else entry
 
 
-def _mode(element: str, span, incidents: tuple[Incident, ...]) -> Side:
-    """The one horizontal side every passage uses: WEST or EAST."""
+def _mode(element: str, span, incidents: tuple[Incident, ...]) -> Side | None:
+    """The one mode every passage uses: turning through WEST or EAST, or
+    straight across (None)."""
     sides = {_horizontal(i) for i in incidents}
     if len(sides) > 1:
         used = ", ".join(f"e{i.edge} {i.entry.value} to {i.exit.value}" for i in incidents)
         raise DiagramError(Diagnostic(
             Code.ROUTE,
-            f"Messages pass '{element}' through both its west and east sides ({used}); "
-            "one transit turns every message through the same side.",
+            f"Messages pass '{element}' in different ways ({used}); one transit turns every "
+            "message through the same side, or passes every message straight across.",
             Stage.LAYOUT, span=span,
             fix="Use a second transit for the messages on the other side, or arrange both "
                 "neighbours on the same side of this one."))
@@ -158,6 +164,8 @@ class ElbowTransit:
     def measure(self, request: MeasureRequest) -> Measure:
         s, title, content = request.spacing, request.title, request.content
         mode = _mode(request.element, request.span, request.incidents)
+        if mode is None:
+            return _straight_measure(request)
         tracks = _tracks(title, s, request.incidents, content)
         n = len(tracks)
         radius = request.style.radius if request.style is not None else RADIUS
@@ -188,6 +196,8 @@ class ElbowTransit:
     def slots(self, request: SlotRequest) -> SlotPlan:
         m, s = request.measure, request.spacing
         mode = _mode(request.element, request.span, request.incidents)
+        if mode is None:
+            return _straight_slots(request)
         lows = {c.edge: c.rect.y for c in m.corridors}
         slots: list[Slot] = []
         for rank, incident in enumerate(request.incidents):
@@ -204,6 +214,8 @@ class ElbowTransit:
         found: dict[int, dict[Side, int]] = {}
         inbound: set[int] = set()
         mode = Side.WEST
+        if {_parse(name)[1] for name in request.slots} == {Side.WEST, Side.EAST}:
+            return _straight_route(request)
         for name, offset in request.slots.items():
             edge, side, use = _parse(name)
             found.setdefault(edge, {})[side] = offset
@@ -280,3 +292,91 @@ def _hits(rect: Rect, start: int, x: int, y: int, h: int) -> bool:
 
 def register() -> ProviderDescriptor:
     return ProviderDescriptor(api=API_VERSION, providers={"transit": ElbowTransit()})
+
+
+# ---------------------------------------------------------------------------
+# Straight mode: west to east or east to west, tracks below the band
+# ---------------------------------------------------------------------------
+
+
+def _straight_measure(request: MeasureRequest) -> Measure:
+    """Tracks one lane apart below the band, no pockets (labels stay in the
+    gap before the transit). Each track may jog once, at its own x."""
+    s, title, content = request.spacing, request.title, request.content
+    band = band_height(title, s, content)
+    n = len(request.incidents)
+    radius = request.style.radius if request.style is not None else RADIUS
+    width = even(max(s.box_min_width, _band_width(title, content) + s.box_padding + 2 * outline_extra(s),
+                     2 * s.corner + s.vertical_lane * max(0, n - 1), 2 * radius + s.stroke))
+    ys = [band + s.horizontal_lane * (rank + 1) for rank in range(n)]
+    height = max(s.box_min_height, (ys[-1] if ys else band) + s.corner, 2 * radius + s.stroke)
+    corridors = tuple(Corridor(f"e{i.edge}", i.edge, Rect(0, y, width, height - y))
+                      for i, y in zip(request.incidents, ys))
+    return Measure(min_width=width, min_height=height,
+                   protected=(Rect(0, 0, width, band + outline_extra(s)),), corridors=corridors)
+
+
+def _straight_slots(request: SlotRequest) -> SlotPlan:
+    """West and east slots per message from its track down; each pair is
+    declared equal, so the passage is straight when the core honours it."""
+    m, s = request.measure, request.spacing
+    lows = {c.edge: c.rect.y for c in m.corridors}
+    slots: list[Slot] = []
+    equal: list[tuple[str, str]] = []
+    for incident in request.incidents:
+        low, k = lows.get(incident.edge, 0), incident.edge
+        names = []
+        for side in (Side.WEST, Side.EAST):
+            use = SlotUse.ENTRY if side is incident.entry else SlotUse.EXIT
+            names.append(slot_name(k, side, use))
+            slots.append(Slot(names[-1], k, side, use, low, OPEN))
+        equal.append((names[0], names[1]))
+    return SlotPlan(tuple(slots), min_separation=s.horizontal_lane, equalities=tuple(equal))
+
+
+def _straight_route(request: RouteRequest) -> RouteResult:
+    """Straight when both offsets agree; otherwise one jog at a distinct x
+    per message, ordered by rank. Crossing passages are a conflict."""
+    w, h, s = request.bounds.width, request.bounds.height, request.spacing
+    found: dict[int, dict[Side, int]] = {}
+    entering: dict[int, Side] = {}
+    for name, offset in request.slots.items():
+        edge, side, use = _parse(name)
+        found.setdefault(edge, {})[side] = offset
+        if use is SlotUse.ENTRY:
+            entering[edge] = side
+    passages, segments = [], []
+    for rank, edge in enumerate(sorted(found)):
+        west, east = found[edge].get(Side.WEST), found[edge].get(Side.EAST)
+        if west is None or east is None:
+            return RouteConflict((edge,), "missing west or east slot", Side.WEST if west is None else Side.EAST)
+        for y, side in ((west, Side.WEST), (east, Side.EAST)):
+            if not (s.corner <= y <= h - s.corner):
+                return RouteConflict((edge,), f"track y {y} leaves no {s.corner} px corner", side,
+                                     needed_height=max(0, y + s.corner - h))
+        if west == east:
+            points = ((0, west), (w, west))
+        else:
+            x = s.corner + s.vertical_lane * rank
+            if x > w - s.corner:
+                return RouteConflict((edge,), f"jog x {x} leaves no {s.corner} px corner", Side.SOUTH,
+                                     needed_width=x + s.corner - w)
+            points = ((0, west), (x, west), (x, east), (w, east))
+        for rect in request.forbidden:
+            if any(rect.overlaps(_segment(p, q)) for p, q in zip(points, points[1:])):
+                return RouteConflict((edge,), "passage crosses the divider or an obstruction", Side.WEST,
+                                     needed_height=max(0, rect.bottom - min(west, east) + s.corner))
+        mine = list(zip(points, points[1:]))
+        for other, theirs in segments:
+            if any(_segment(a, b).overlaps(_segment(c, d)) for a, b in mine for c, d in theirs):
+                return RouteConflict((other, edge), "straight passages cross or share a line", Side.WEST)
+        segments.append((edge, mine))
+        if entering.get(edge) is Side.EAST:
+            points = tuple(reversed(points))
+        passages.append(Passage(edge, (PassageCandidate(points),)))
+    return tuple(passages)
+
+
+def _segment(p: tuple[int, int], q: tuple[int, int]) -> Rect:
+    left, top = min(p[0], q[0]), min(p[1], q[1])
+    return Rect(left - 1, top - 1, abs(p[0] - q[0]) + 2, abs(p[1] - q[1]) + 2)

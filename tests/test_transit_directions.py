@@ -103,20 +103,21 @@ class Guidance(Base):
         first, reverse = found
         self.assertEqual((first.span.line, reverse.span.line), (10, 11))
         self.assertIn("enters 'gw' from the north because 'browser' is above it", first.message)
-        self.assertIn("passes west to south, south to west, east to south and south to east", first.message)
+        self.assertIn("passes west to south, south to west, east to south, south to east, "
+                      "west to east and east to west", first.message)
         self.assertEqual([r.span.line for r in first.related], [5, 2, 8])
         for d in found:
             self.assertIn("across frame directly right of 'browser'", d.fix)
             self.assertIn('"orders under gw"', d.fix)
             self.assertNotIn("maintainer", d.fix)
 
-    def test_straight_pass_names_the_frame(self):
-        text = ('zone "Ingest" across {\n  sensor = client "Sensor"\n  bus = gateway "Bus"\n'
+    def test_guidance_names_the_frame(self):
+        text = ('zone "Stack" {\n  sensor = client "Sensor"\n  bus = gateway "Bus"\n'
                 '  archive = service "Archive"\n}\nsensor -> archive "store" request via bus\n')
         (found,) = self.failure(text)
         self.assertIs(found.code, Code.ROUTE)
-        self.assertIn('left of it in across frame "Ingest"', found.message)
-        self.assertIn("leaves east toward 'archive'", found.message)
+        self.assertIn('above it in down frame "Stack"', found.message)
+        self.assertIn("leaves south toward 'archive'", found.message)
 
     def test_undeclared_provider_keeps_plugin(self):
         with self.assertRaises(DiagramError) as caught:
@@ -160,11 +161,75 @@ class Directions(Base):
         turn = lambda e: min(x for x, y in e.points if gw.rect.x < x < gw.rect.right)  # noqa: E731
         self.assertLess(turn(upper), turn(lower))  # upper track takes the outer (left) turn
 
+    def test_straight_both_directions(self):
+        text = ('zone "Ingest" across {\n  sensor = client "Sensor"\n  bus = gateway "Bus"\n'
+                '  archive = service "Archive"\n}\nsensor -> archive "store" request via bus\n'
+                'archive -> sensor "ack" reply via bus\n')
+        scene = self.render(text)
+        bus = next(n for n in scene.nodes if n.id == "bus")
+        self.assertEqual(len(scene.edges), 2)
+        jogs = set()
+        for edge in scene.edges:
+            with self.subTest(edge=edge.key):
+                self.assertEqual((edge.via, len(edge.head)), ("bus", 3))
+                xs = [x for x, _ in edge.points]
+                self.assertLess(min(xs), bus.rect.x)
+                self.assertGreater(max(xs), bus.rect.right)
+                for (x1, y1), (x2, y2) in zip(edge.points, edge.points[1:]):
+                    self.assertNotIn(y1 if y1 == y2 else None, (bus.rect.y, bus.rect.bottom))
+                    if x1 == x2:
+                        jogs.add(x1)
+                        self.assertTrue(bus.rect.x < x1 < bus.rect.right)
+        self.assertLessEqual(len(jogs), 2)  # at most one jog per message, at distinct x
+
     def test_elbow_declares_turning_passages(self):
         self.assertEqual(providers.provider_capabilities(elbow.ElbowTransit()), {"content", "styles"})
         self.assertTrue(providers.supported_passage(elbow.ElbowTransit(), Side.EAST, Side.SOUTH))
-        self.assertFalse(providers.supported_passage(elbow.ElbowTransit(), Side.WEST, Side.EAST))
+        self.assertTrue(providers.supported_passage(elbow.ElbowTransit(), Side.WEST, Side.EAST))
+        self.assertFalse(providers.supported_passage(elbow.ElbowTransit(), Side.NORTH, Side.SOUTH))
         self.assertIs(elbow.ElbowTransit.role, Role.TRANSIT)
+
+
+
+class StraightUnit(unittest.TestCase):
+    """The straight mode's own contract, without layout."""
+
+    def setUp(self):
+        from dsl_diagram.model import Incident, MeasureRequest, Span, Spacing, TextBlock
+
+        self.span = Span("t", 1, 1, 1, 2)
+        title = TextBlock(("Bus",), (30,), 30, 20, 20, 16, True)
+        label = TextBlock(("x",), (8,), 8, 20, 20, 15, False)
+        self.incidents = (Incident(1, Side.WEST, Side.EAST, label), Incident(2, Side.EAST, Side.WEST, label))
+        self.transit = elbow.ElbowTransit()
+        self.measure = self.transit.measure(MeasureRequest("bus", self.span, title, Spacing(), self.incidents))
+
+    def test_slots_pair_west_and_east_as_equal(self):
+        from dsl_diagram.model import SlotRequest
+
+        plan = self.transit.slots(SlotRequest("bus", self.span, self.measure, self.incidents))
+        self.assertEqual(plan.equalities, (("e1.west.entry", "e1.east.exit"), ("e2.west.exit", "e2.east.entry")))
+        self.assertFalse(self.measure.external_labels)
+        self.assertTrue(all(c.pocket is None for c in self.measure.corridors))
+
+    def test_equal_offsets_route_straight(self):
+        from dsl_diagram.model import Rect, RouteRequest
+
+        m = self.measure
+        bounds = Rect(0, 0, m.min_width, m.min_height)
+        slots = {"e1.west.entry": 56, "e1.east.exit": 56, "e2.west.exit": 72, "e2.east.entry": 72}
+        (one, two) = self.transit.route(RouteRequest("bus", self.span, bounds, slots, {}))
+        self.assertEqual(one.candidates[0].points, ((0, 56), (m.min_width, 56)))
+        self.assertEqual(two.candidates[0].points, ((m.min_width, 72), (0, 72)))
+
+    def test_unequal_offsets_jog_once(self):
+        from dsl_diagram.model import Rect, RouteRequest
+
+        m = self.measure
+        slots = {"e1.west.entry": 56, "e1.east.exit": 64, "e2.west.exit": 80, "e2.east.entry": 88}
+        (one, _two) = self.transit.route(RouteRequest("bus", self.span, Rect(0, 0, m.min_width, 140),
+                                                      slots, {}))
+        self.assertEqual(len(one.candidates[0].points), 4)
 
 
 if __name__ == "__main__":
