@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ._provider_builtins import CONTENT_GAP, header_band, outline_extra, text_lines
 from ._style import TextRole
 from .model import (
     API_VERSION,
@@ -53,7 +54,6 @@ from .model import (
     TextBlock,
 )
 from .providers import RADIUS, Code, Diagnostic, DiagramError, Stage, even
-from ._provider_builtins import CONTENT_GAP, header_band, outline_extra, text_lines
 
 TRACK_GAP = 16  # between horizontal tracks
 TURN_GAP = 24  # between vertical runs
@@ -133,6 +133,19 @@ def _mode(element: str, span, incidents: tuple[Incident, ...]) -> Side | None:
     return sides.pop() if sides else Side.WEST
 
 
+def _turn_range(mode: Side, width: int, spacing: Spacing, rank: int, n: int, pocket) -> tuple[int, int]:
+    """Feasible turn x of rank ``rank`` among ``n``: from today's outer turn
+    (``_turn``) inward, leaving each inner rank its corner and lane pitch
+    and keeping a west entry's label pocket left of the turn. The core picks
+    the outer end when the box below is reachable (G10, D21)."""
+    outer = _turn(mode, width, spacing, rank)
+    inner = spacing.corner + spacing.vertical_lane * (n - 1 - rank)
+    if mode is Side.WEST:
+        least = max(inner, pocket.right + spacing.pocket_end) if pocket is not None else inner
+        return min(least, outer), outer
+    return outer, max(outer, width - inner)
+
+
 def _turn(mode: Side, width: int, spacing: Spacing, rank: int) -> int:
     """Turn x of rank ``rank``: the upper track takes the outer turn."""
     offset = spacing.corner + spacing.vertical_lane * rank
@@ -199,14 +212,17 @@ class ElbowTransit:
         if mode is None:
             return _straight_slots(request)
         lows = {c.edge: c.rect.y for c in m.corridors}
+        pockets = {c.edge: c.pocket for c in m.corridors if c.pocket is not None}
         slots: list[Slot] = []
+        n = len(request.incidents)
         for rank, incident in enumerate(request.incidents):
             entry, _exit = _sides(incident)
             side_use, south_use = (SlotUse.ENTRY, SlotUse.EXIT) if entry is mode else (SlotUse.EXIT, SlotUse.ENTRY)
-            x = _turn(mode, m.min_width, s, rank)
             low = lows.get(incident.edge, 0)
             slots.append(Slot(slot_name(incident.edge, mode, side_use), incident.edge, mode, side_use, low, OPEN))
-            slots.append(Slot(slot_name(incident.edge, Side.SOUTH, south_use), incident.edge, Side.SOUTH, south_use, x, x))
+            turn_low, turn_high = _turn_range(mode, m.min_width, s, rank, n, pockets.get(incident.edge))
+            slots.append(Slot(slot_name(incident.edge, Side.SOUTH, south_use), incident.edge, Side.SOUTH, south_use,
+                              turn_low, turn_high))
         return SlotPlan(tuple(slots), min_separation=s.horizontal_lane)
 
     def route(self, request: RouteRequest) -> RouteResult:

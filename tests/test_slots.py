@@ -73,12 +73,12 @@ class HonourTest(unittest.TestCase):
 
     def test_infeasible_provider_plan_is_plugin(self):
         wide = Spread()
-        wide.separation = 40
+        wide.separation = 400
         with self.assertRaises(DiagramError) as caught:
             render_with(wide)
         d = caught.exception.diagnostics[0]
         self.assertIs(d.code, Code.PLUGIN)
-        self.assertIn("cannot keep 40 px apart", d.message)
+        self.assertIn("cannot keep 400 px apart", d.message)
 
 
 if __name__ == "__main__":
@@ -161,3 +161,32 @@ class TransitBorderTest(unittest.TestCase):
         with self.assertRaises(DiagramError) as caught:
             self.check(((0, 120), (150, 120), (150, 140), (300, 140)))
         self.assertIn("runs along the border of transit 'g'", caught.exception.diagnostics[0].message)
+
+
+class LaneRangeTest(unittest.TestCase):
+    """G10 (D21) with G08(c): elbow publishes south ranges and the core
+    moves a turn inward only as far as a narrow box below needs."""
+
+    def render(self, title: str):
+        import test_transit_directions as td
+
+        text = td.beside(td.BROWSER, td.GATEWAY).replace('"Order management"', f'"{title}"')
+        return td.Directions.render(td.Directions(), text)
+
+    def test_narrow_box_is_reached_without_widening(self):
+        scene = self.render("Orders")
+        orders, gw = scene.node("orders").rect, scene.node("gw").rect
+        for edge in scene.edges:
+            turn = next(x for (x, y), (x2, y2) in zip(edge.points, edge.points[1:]) if x == x2 and y != y2
+                        and gw.top < max(y, y2))
+            self.assertLessEqual(orders.left + 16, turn)
+            self.assertLessEqual(turn, orders.right - 16)
+            self.assertLess(turn, gw.right - 16)  # moved inward from the outer turn
+        self.assertLess(orders.width, gw.width)  # reached by moving the lane, not by G07 widening
+
+    def test_wide_box_keeps_outer_turns(self):
+        scene = self.render("Order management service")
+        gw = scene.node("gw").rect
+        turns = sorted({x for e in scene.edges for (x, y), (x2, y2) in zip(e.points, e.points[1:])
+                        if x == x2 and gw.left < x < gw.right})
+        self.assertEqual(turns, [gw.right - 16 - 24, gw.right - 16])
