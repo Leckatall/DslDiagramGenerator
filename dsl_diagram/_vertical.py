@@ -171,7 +171,7 @@ class _VerticalPlacer:
                           if elements[t].role is Role.TRANSIT), default=base)
             for t, slot, plan in self._transit_slots(leg):
                 # G10: keep the side's separation and meet an already placed equal slot
-                lowest = max(lowest, self.floors.get((t, slot.name), lowest))
+                lowest = max(lowest, self.floors.get((t, slot.name), lowest), y[t] + slot.low)
                 last = last_on_side.get((t, slot.side))
                 if last is not None:
                     lowest = max(lowest, last + plan.min_separation)
@@ -222,11 +222,12 @@ class _VerticalPlacer:
         return need
 
     def _transit_slots(self, leg):
-        """The west or east transit slots this track leg uses, with plans."""
+        """The west or east slots this track leg uses at either end, with
+        plans: transit entry and exit slots and endpoint END slots."""
         for t in (leg.source, leg.target):
-            if self.topology.elements[t].role is not Role.TRANSIT:
+            plan = self.measured.slot_plans.get(t)
+            if plan is None:
                 continue
-            plan = self.measured.slot_plans[t]
             for slot in plan.slots:
                 if slot.side in (Side.WEST, Side.EAST) and slot_leg(slot, t, (leg,)) is leg:
                     yield t, slot, plan

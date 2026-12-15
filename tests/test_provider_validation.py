@@ -175,7 +175,8 @@ class PublicRenderTests(unittest.TestCase):
         def end_slot(use):
             def fake(self, request):
                 i = request.incidents[0]
-                return SlotPlan((Slot(f"e{i.edge}.end", i.edge, i.entry or i.exit, use, 16, 16),))
+                # G10 honours END ranges, so this valid plan leaves placement free
+                return SlotPlan((Slot(f"e{i.edge}.end", i.edge, i.entry or i.exit, use, 16, 10_000),))
             return fake
 
         self.assertEqual(len(self.draw().geometry.edges), 7)

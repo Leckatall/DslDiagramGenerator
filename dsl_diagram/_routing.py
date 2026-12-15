@@ -62,6 +62,9 @@ class _Router:
         self.sp = strokes.stage_spacing(diagram, measured)
 
     def routes(self, registry: Registry) -> list[Route]:
+        for e in self.diagram.elements:  # G10: actual offsets of every element's slots
+            if e.role is not Role.TRANSIT and self.measured.slot_plans.get(e.id, None) is not None:
+                self._check_offsets(e, self._slot_offsets(e))
         passages = self._passages(registry)
         legs_of: dict[int, list[PlannedLeg]] = {}
         for leg in self.topology.legs:
@@ -124,6 +127,29 @@ class _Router:
             return Rect(x + gap, top, label.width, label.height)
         return Rect(x - gap - label.width, top, label.width, label.height)
 
+    def _slot_offsets(self, e) -> dict[str, int]:
+        """Each slot's actual offset on ``e``: its track's or bypass lead's
+        y below the top, or its lane's x from the left. A missing leg is a
+        provider defect; an offset outside ``low..high`` is choice-dependent."""
+        r = self.rects[e.id]
+        offsets: dict[str, int] = {}
+        for slot in self.measured.slot_plans[e.id].slots:
+            leg = slot_leg(slot, e.id, self.topology.legs)
+            if leg is None:
+                fail(Code.ROUTE, f"e{slot.edge}: slot {slot.name} has no matching leg", e.span)
+            if leg.kind is LegKind.BYPASS:
+                offset = self.measured.attachment_offsets[(leg.message.key, e.id)]
+            elif slot.side in (Side.WEST, Side.EAST):
+                offset = self.vertical.track_y[leg] - r.top
+            else:
+                offset = self.lanes.lane_x[leg] - r.left
+            if not slot.low <= offset <= slot.high:
+                blocked(Code.ROUTE, f"e{slot.edge}: slot {slot.name} offset {offset} outside {slot.low}..{slot.high}",
+                        leg.message.span, [Related(e.span, "declaration")],
+                        "Give the element more room, or change its provider's slot range.", edges=(slot.edge,))
+            offsets[slot.name] = offset
+        return offsets
+
     def _check_offsets(self, t, offsets: dict[str, int]) -> None:
         """G10: actual offsets keep the plan's same-side separation and
         equalities, else a choice-dependent ROUTE naming both slots."""
@@ -156,18 +182,9 @@ class _Router:
             r = self.rects[t.id]
             offsets: dict[str, int] = {}
             pockets: dict[int, Rect] = {}
+            offsets.update(self._slot_offsets(t))
             for slot in self.measured.slot_plans[t.id].slots:
                 leg = slot_leg(slot, t.id, self.topology.legs)
-                if leg is None:
-                    fail(Code.ROUTE, f"e{slot.edge}: slot {slot.name} has no matching leg", t.span)
-                if slot.side in (Side.WEST, Side.EAST):
-                    offset = self.vertical.track_y[leg] - r.top
-                else:
-                    offset = self.lanes.lane_x[leg] - r.left
-                if not slot.low <= offset <= slot.high:
-                    fail(Code.ROUTE, f"e{slot.edge}: slot {slot.name} offset {offset} outside {slot.low}..{slot.high}",
-                         leg.message.span, [Related(t.span, "transit declaration")])
-                offsets[slot.name] = offset
                 if self.labels.places.get(leg) is LabelPlace.POCKET:
                     pockets[slot.edge] = self._label_rect(leg).translate(-r.left, -r.top)
             self._check_offsets(t, offsets)

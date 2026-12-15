@@ -100,3 +100,64 @@ class LaneEqualityTest(unittest.TestCase):
         alone = SlotPlan((north,))
         solver = _LaneSolver(None, SimpleNamespace(slot_plans={"t": alone}), None)
         self.assertEqual(solver._equal_low("t", north), 20)
+
+
+DOWN = '''group "G" down {
+    a = component "Alpha"
+    b = component "Bravo"
+}
+a -> b "go"
+'''
+
+
+def end_slots(low, high):
+    def fake(self, request):
+        return SlotPlan(tuple(Slot(f"e{i.edge}.end", i.edge, i.entry or i.exit, SlotUse.END, low, high)
+                              for i in request.incidents))
+    return fake
+
+
+class EndSlotTest(unittest.TestCase):
+    """G10: END slots of external providers are honoured and validated."""
+
+    def test_free_lane_is_clamped_into_end_slots(self):
+        from unittest import mock
+
+        from dsl_diagram._provider_builtins import BoxProvider
+
+        with mock.patch.object(BoxProvider, "slots", end_slots(20, 30)):
+            scene = test_layout.render(DOWN, test_layout.config(693, False))
+        x = scene.edges[0].points[0][0]
+        for n in scene.nodes:
+            self.assertLessEqual(n.rect.left + 20, x)
+            self.assertLessEqual(x, n.rect.left + 30)
+
+    def test_unreachable_end_slot_is_explicit_route(self):
+        from unittest import mock
+
+        from dsl_diagram._provider_builtins import BoxProvider
+
+        with mock.patch.object(BoxProvider, "slots", end_slots(0, 0)), self.assertRaises(DiagramError) as caught:
+            test_layout.render(DOWN, test_layout.config(693, False))
+        d = caught.exception.diagnostics[0]
+        self.assertIs(d.code, Code.ROUTE)
+
+
+class TransitBorderTest(unittest.TestCase):
+    """G08 rule: a route never runs along its transit's border."""
+
+    def check(self, points):
+        from types import SimpleNamespace
+
+        from dsl_diagram._geometry import Draft
+        from dsl_diagram._scene import Rect
+
+        me = SimpleNamespace(diagram=SimpleNamespace(element=lambda e: SimpleNamespace(span=None)))
+        route = SimpleNamespace(msg=SimpleNamespace(key=1, via="g", span=None), points=points)
+        Draft._check_transit_border(me, route, Rect(100, 100, 50, 80))
+
+    def test_crossing_passes_and_running_along_fails(self):
+        self.check(((0, 120), (125, 120), (125, 300)))
+        with self.assertRaises(DiagramError) as caught:
+            self.check(((0, 120), (150, 120), (150, 140), (300, 140)))
+        self.assertIn("runs along the border of transit 'g'", caught.exception.diagnostics[0].message)

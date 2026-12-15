@@ -23,6 +23,7 @@ from . import _strokes as strokes
 from ._causes import Causes, Reach, bounds, cite, union
 from ._diagram import Role
 from ._measurement import LabelPlan, Measurements
+from ._provider_api import SlotPlan
 from ._topology import ItemKey, LegKind, PlannedLeg, Topology, fail, item_key, slot_leg
 from .model import (
     Code,
@@ -287,6 +288,11 @@ class _LaneSolver:
             shift = max(self._title_clearance(leg, lane_x[leg], placed) for leg in free)
             for leg in free:
                 lane_x[leg] += shift
+                for end in (leg.source, leg.target):  # G10: a free lane meets an END slot within range
+                    for s in self.measured.slot_plans.get(end, SlotPlan(())).slots:
+                        if s.side in (Side.NORTH, Side.SOUTH) and slot_leg(s, end, (leg,)) is leg:
+                            low = placed.x[end] + self._equal_low(end, s)
+                            lane_x[leg] = min(max(lane_x[leg], low), placed.x[end] + s.high)
             for leg in free:
                 if not lo <= lane_x[leg] <= hi:
                     fail(Code.ROUTE, f"e{leg.message.key}: no lane clears the frame titles within the shared span",
