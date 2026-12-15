@@ -89,6 +89,8 @@ def links(file, text):
 
 
 def inventory():
+    BODY.clear()
+    LOCATION.clear()
     paths = [Path("README.md"), *Path("docs").rglob("*.md")]
     assert set(CASES) == {p.as_posix() for p in paths}, "update Markdown inventory"
     for path in paths:
@@ -112,7 +114,34 @@ def inventory():
                 digest = hashlib.sha256(body.encode()).hexdigest()[:16]
                 assert digest == REVIEWED[name], f"{where}: review changed commands ({digest})"
     assert REVIEWED.keys() <= BODY.keys()
-    print(f"{len(BODY)} fences, {len(paths)} Markdown files", flush=True)
+    path = Path("docs/examples/themed/theme.toml")
+    try:
+        tomllib.loads(read(path))
+    except tomllib.TOMLDecodeError as exc:
+        raise AssertionError(f"{path}: {exc}") from exc
+    for name in ("styled", "plain", "lab"):
+        assert BODY[name].split("\n\n", 1)[-1].strip() == read(path.with_name(name + ".diagram")).strip(), LOCATION[name]
+
+
+def check_drift():
+    """Prove the inventory rejects a typo, broken TOML and a stale fence in scratch."""
+    for file, old, new, expected in (
+        ("README.md", "--config", "--confgi", "README.md:"),
+        ("docs/examples/themed/theme.toml", "480", "]", "line "),
+        ("docs/examples/themed/page.md", "River water", "Changed", "page.md:"),
+    ):
+        original = read(file)
+        try:
+            write(file, original.replace(old, new, 1))
+            inventory()
+        except AssertionError as exc:
+            assert expected in str(exc), exc
+        else:
+            raise AssertionError(f"{file}: undetected {old} -> {new}")
+        finally:
+            write(file, original)
+    inventory()
+    print(f"{len(BODY)} fences, {len(CASES)} Markdown files, three drift checks OK", flush=True)
 
 
 def run(args, cwd=".", status=0, stdin=None):
@@ -123,7 +152,9 @@ def run(args, cwd=".", status=0, stdin=None):
     binary = Path(".venv/Scripts" if os.name == "nt" else ".venv/bin").absolute()
     env["PATH"] = str(binary) + os.pathsep + env["PATH"]
     if args[0] in {"dsl-diagram", "sphinx-build"}:
-        args = [shutil.which(args[0], path=str(binary)) or args[0], *args[1:]]
+        executable = shutil.which(args[0], path=str(binary))
+        assert executable, f"Missing {args[0]} under {binary}"
+        args = [executable, *args[1:]]
     result = subprocess.run(args, cwd=cwd, env=env, input=stdin, capture_output=True,
                             encoding="utf-8", errors="replace")
     assert result.returncode == status, (args, result.returncode, result.stdout[-500:], result.stderr[-1500:])
@@ -169,6 +200,10 @@ def figures(path):
 def portable():
     sync, create, cli = commands("starter")
     run(sync)
+    for name, sha in (("Regular", "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251"),
+                      ("Bold", "8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1")):
+        face = Path(f"dsl_diagram/starter_data/fonts/Lato-{name}.ttf")
+        assert hashlib.sha256(face.read_bytes()).hexdigest() == sha and sha in read("docs/examples/README.md")
     output, _ = run(create)
     assert len(list(p for p in Path("demo").rglob("*") if p.is_file())) == 6
     run(create, status=2)
@@ -203,6 +238,13 @@ def portable():
         result = draw()
         assert not result.diagnostics and dimensions(page) == size, LOCATION[name]
         cli = ET.parse(f"demo/{name}.svg").getroot()
+        assert cli.get("data-mode") == ("light" if name == "plain" else "auto")
+        assert "data-theme" in result.svg
+        if name == "lab":
+            dark = render(body, alt=alt, config=theme, mode="dark", scheme_attribute="data-theme")
+            assert "data-theme" not in dark.svg and dark.geometry.geometry_key() == result.geometry.geometry_key()
+        if name == "styled":
+            assert "data-theme" in read("demo/styled.svg")
         assert signature(page) == signature(cli) == signature(ET.fromstring(result.svg)), LOCATION[name]
         scene = result.geometry
         edge = scene.looks[scene.edge(1).look]
@@ -218,6 +260,14 @@ def portable():
         write(theme, config.replace("[kind_styles.job]", "[kind_styles.job]\ntitle_size = 22"))
         assert (draw().geometry.geometry_key() == scene.geometry_key()) == (name == "lab")
     write(theme, config)
+    page = read("demo/page.md")
+    write("demo/page.md", page.replace("@highlight", "@missing", 1))
+    _, err = run(commands("site")[0], status=1)
+    assert "UNKNOWN" in err and "page.md" in err and "dsl-diagram-error" in read("site/page.html")
+    assert len(figures("site/page.html")) == 2
+    write("demo/page.md", page)
+    execute("site")
+    assert len(figures("site/page.html")) == 3
     print("Starter, width advice, theme edits and three hosts OK", flush=True)
 
 
@@ -238,6 +288,14 @@ def diagnostics():
     original = read("demo/diagram.toml").replace("[kinds]", '[kinds]\ngateway = "elbow.transit"\nport = "elbow.transit"\nlayer = "frame"')
     write(config, 'contrast_check = "error"\n' + original)
     opts = dict(config=config, providers=["elbow"])
+    controls = [
+        'a = component "Old title"',
+        'a = component "New title" type "[Job]"',
+        'a = component "New title" "Summary" "Job"',
+        r'a = component "Quote \" and backslash \\"',
+    ]
+    for text in controls:
+        render(text, alt="Fields", **opts)
     for name in ("small", "forward", "cross", "bypass", "turn"):
         result = render(BODY[name], alt=name, **opts)
         assert not result.diagnostics, LOCATION[name]
@@ -276,6 +334,8 @@ def diagnostics():
     write(config, low.replace('"error"', '"warn"'))
     _, err = run(args)
     assert "CONFIG" in err and ET.parse("warning.svg").getroot().get("width") == "108"
+    write(config, low.replace('"error"', '"off"'))
+    assert not render(lab, alt="Lab", config=config).diagnostics
     print("Source and theme diagnostics OK", flush=True)
 
 
@@ -309,8 +369,8 @@ def reference():
     for name in ("opening", "pair"):
         assert BODY[name].split("\n\n", 1)[1].strip() == read(d / (name + ".diagram")).strip()
     assert "692 752" in python("synthetic")
-    assert "16       + 96 + 83  +    128     +     16        = 339 px" in BODY["sum"]
-    assert 'style     = "@" id' in BODY["grammar"]
+    assert list(map(int, re.findall(r"\d+", BODY["sum"]))) == [16, 96, 83, 128, 16, 339]
+    assert hashlib.sha256(BODY["grammar"].encode()).hexdigest().startswith("640337de5de82efc"), LOCATION["grammar"]
     for family, project in (("Consolas", "build"), ("Arial", "chess")):
         try:
             folder = reference_fonts.locate(family)
@@ -326,6 +386,13 @@ def reference():
             other = render(BODY["compile"].replace("artifact", "package"), config=config, alt="Build")
             assert scene.geometry_key() == other.geometry.geometry_key()
             continue
+        lines = opening.splitlines(keepends=True)
+        moved = "".join(lines[8:12] + lines[:8] + lines[12:15] + lines[17:])
+        moved = moved.replace('"Presentation" {', '"Presentation" across {')
+        for variant, size in ((opening, (692, 755)), (opening.replace('"Sessions"', '"UI"'), (692, 755)),
+                              (moved, (650, 832))):
+            result = render(variant, config=config, providers=["elbow"], alt="Lookup")
+            assert dimensions(ET.fromstring(result.svg)) == size and result.svg.count("data-edge=") == 7
         python("api", d)
         svg = read(d / "lookup.svg")
         assert all(line in svg for line in BODY["shapes"].splitlines()), LOCATION["shapes"]
@@ -334,6 +401,7 @@ def reference():
         assert signature(ET.fromstring(svg)) == signature(ET.parse(d / "lookup.svg").getroot())
         execute("rewrap", d)
         assert dimensions(ET.parse(d / "lookup.svg").getroot()) == (683, 775)
+        run(commands("development")[0])
         site = Path("chess")
         site.mkdir()
         write(site / "conf.py", BODY["conf"])
@@ -362,6 +430,7 @@ def historical():
             args = ["-Tsvg", name + ".txt"] if tool == "dot" else ["-i", name + ".txt"]
             run([exe, *args, "-o", name + ".svg"])
             assert ET.parse(name + ".svg").getroot().tag.endswith("svg")
+        print(tool, names, "OK", flush=True)
 
 
 def consumer():
@@ -376,7 +445,10 @@ def consumer():
             (scratch / "vendor").mkdir()
             shutil.copy2(wheel, scratch / "vendor")
             args[0][-1] = args[0][-1].replace("candidate.whl", wheel.name)
-        for line in args[:args.index(["uv", "sync", "--locked"])]:
+        setup, sync = args[:-1], args[-1]
+        if name == "pin":
+            setup, sync = args[:-2], args[-2]
+        for line in setup:
             run(line, scratch)
         project = scratch.with_name(name)
         project.mkdir()
@@ -384,7 +456,7 @@ def consumer():
             shutil.copy2(scratch / filename, project)
         if name == "wheel":
             shutil.copytree(scratch / "vendor", project / "vendor")
-        run(["uv", "sync", "--locked"], project)
+        run(sync, project)
         run(commands("pin")[-1], project)
         run(["uv", "run", "--locked", "dsl-diagram", "demo/starter.diagram",
              "--alt", "Client requests a result", "-o", "demo/result.svg"], project)
@@ -419,6 +491,7 @@ def main():
         os.chdir(work)
         try:
             inventory()
+            check_drift()
             execute("build")
             if args.consumer:
                 consumer()
@@ -427,6 +500,10 @@ def main():
             portable()
             diagnostics()
             providers()
+            execute("focused")
+            assert commands("examples") == commands("reference")
+            execute("examples")
+            run(commands("development")[2])
             reference()
             historical()
         finally:

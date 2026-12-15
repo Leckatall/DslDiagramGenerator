@@ -21,8 +21,8 @@ group "Lookup" across {
 ```
 
 The first line is legal even though neither name has been declared yet.
-[`parse`](../../dsl_diagram/_parser.py) can record the two
-names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py).
+[`parse`](../../dsl_diagram/_parser.py#L411) can record the two
+names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L53).
 Inside the braces, `a` comes before `b`, so it goes on the left.
 Move the message below the closing brace and it still has key 1. Swap
 the declarations and the arrow now points left.

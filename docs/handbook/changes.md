@@ -21,6 +21,11 @@ a network connection. It stages commands in disposable copies. Use
 editable consumer rehearsal with network access. Graphviz `dot` and
 Mermaid `mmdc` are optional historical checks. Review their skips
 separately from the portable diagrams. The checker never invokes itself.
+Run the full suite separately as shown in the README. The checker
+runs the focused test commands, checks each executable fence against a
+reviewed fingerprint, and reports the source line of changed commands.
+When editing a recipe, review the arguments and update `REVIEWED` in
+[the checker](../examples/check_snippets.py) with the new digest.
 
 Read the skip messages. For the reference run, point
 `DSL_DIAGRAM_FONTS` at the directory containing `arial.ttf`, `arialbd.ttf`,
@@ -103,7 +108,7 @@ also stay the same.
 
 For a new statement, write a minimal accepted line and a malformed
 one with the expected error column. Update the [grammar](../spec.md#a-statements),
-[`_statement`](../../dsl_diagram/_parser.py) and the
+[`_statement`](../../dsl_diagram/_parser.py#L370) and the
 [parsed records](../../dsl_diagram/_parser.py). Check whether
 the tokenizer needs new punctuation. Test a change to the
 [identifier rules](../../dsl_diagram/_lexical.py) with both a

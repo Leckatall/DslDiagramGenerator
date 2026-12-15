@@ -106,7 +106,7 @@ Here are the two shapes inside it, before the label.
 ```
 
 Why does the line stop at 537? The last 10 px belong to the arrowhead.
-[`_edge`](../../dsl_diagram/svg.py) writes the shortened
+[`_Writer.edge`](../../dsl_diagram/svg.py) writes the shortened
 `shaft` as a polyline and the `head` as a polygon. Its first vertex is
 the tip at y = 547. The same split on e4 leaves the shaft ending at
 x = 478 and the tip at x = 468. Look for `stroke-dasharray="7 4"` on

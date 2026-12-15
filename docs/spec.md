@@ -303,8 +303,10 @@ Resolve **each property in each mode** from low to high priority.
 
 1. Palette, typography and provider defaults.
 2. `[role_styles.<role>]` then `[kind_styles.<alias>]`.
-3. Each enclosing styled frame from outside in, first
-   `[styles.<name>.descendants]` then its `.<role>` subtable.
+3. Each enclosing frame from outside in. Apply
+   `[kind_styles.<alias>.descendants]` before
+   `[styles.<name>.descendants]`. Within each, apply general
+   defaults before its `.<role>` subtable.
    Include nested containers. A message inherits only from frames
    containing source, destination and any transit together.
 4. The item's `@name` selects `[styles.<name>]`.
@@ -440,7 +442,10 @@ unknown styles (`UNKNOWN`), ineffective references or missing content
 capability (`KIND`), incompatible fields (`ROLE`), unsupported or
 impossible style geometry (`CONFIG` at the winning TOML value) and
 delivery problems (`FONT`). Contrast reports `CONFIG` with the ratio
-at the colour. Under `warn` this enters `RenderResult.diagnostics`,
+at the colour. Both schemes are checked. Text needs 4.5:1, or 3:1
+at 24 px and above (19 px for bold integer sizes). Message lines and
+heads need 3:1 against the canvas surface. Check the actual composition
+visually too, especially over nested fills. Under `warn` this enters `RenderResult.diagnostics`,
 CLI stderr with success and the Sphinx log (fatal under `-W`).
 `error` rejects the render and `off` skips the check.
 
@@ -529,7 +534,8 @@ then light. Forced figures ignore toggles. Set `scheme_attribute` and
 on the CLI, or `diagram_scheme_attribute` and `diagram_scheme_values`
 in Sphinx. See [mode tests](../tests/test_svg_modes.py).
 
-`name` (Python without `font_base` and stdout default) relies on installed or site faces.
+Python without `font_base` and CLI stdout default to `name`, which
+relies on installed or site faces.
 Substitution can break fit. `link` (CLI file and Sphinx default) uses
 relative URLs and private aliases. Supply `font_base` as the output
 directory for Python links (selects link by default). Sphinx copies faces and supplied licences
@@ -539,7 +545,7 @@ keep attribution and distribute required licence files. See
 [delivery checks](../tests/test_font_delivery.py).
 
 The host supplies a page-unique instance key (Sphinx uses document identity
-and fence ordinal, standalone defaults to a single root). The core encodes
+and fence ordinal, standalone defaults to `diagram`, overridden by `instance` or `--instance`). The core encodes
 it injectively into a safe prefix and allocates all IDs and references,
 including clip paths and markers. Embedders must assign distinct keys even
 for identical input. The core XML-escapes text, alt and attributes once,
