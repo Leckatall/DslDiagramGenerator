@@ -283,8 +283,10 @@ class Usage:
 
 def stylesheet(prefix: str, scene: Scene, config: ProjectConfig, *,
                mode: ColourMode, hook: SchemeHook = DEFAULT_HOOK,
-               usage: Usage = Usage(), aliases: Mapping[str, str] | None = None) -> str:
-    """The figure's scoped ``<style>`` text, deterministic for equal input."""
+               usage: Usage = Usage(), aliases: Mapping[str, str] | None = None,
+               size: tuple[int, int] | None = None) -> str:
+    """The figure's scoped ``<style>`` text, deterministic for equal input.
+    ``size`` pins the natural width and height against host sizing rules."""
     aliases = dict(aliases or {})
     root = f"#{prefix}"
     legacy = not scene.looks
@@ -305,7 +307,10 @@ def stylesheet(prefix: str, scene: Scene, config: ProjectConfig, *,
     rules.append(f"@media (forced-colors:active){{{_block(root, _forced(light))}}}")
     synthesis = ";font-synthesis:none" if aliases else ""
     rules += [
-        f"{root}{{{ROOT_RESET}}}",
+        # Inherited properties are reset on the text elements too: a host
+        # rule aimed at ``text`` would beat a reset inherited from the root.
+        f"{root},{root} text,{root} tspan{{{ROOT_RESET}}}",
+        *([f"{root}{{width:{size[0]}px;height:{size[1]}px}}"] if size else []),
         (f"{root} text{{font-family:{_family(config, DEFAULT_FONT, aliases)};"
          "font-kerning:none;font-variant-ligatures:none;"
          f'font-feature-settings:"kern" 0,"liga" 0;fill:var(--ink){synthesis}}}'),
