@@ -17,13 +17,10 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
 
 from ._diagnostics import Span
 from ._diagram import EdgeKey, FrameKey, Role
 from ._readonly import freeze_mapping_fields
-
-EMPTY: Mapping[Any, Any] = MappingProxyType({})
 
 
 class TextRole(StrEnum):
@@ -139,7 +136,7 @@ class ShapeStyle:
     dash: tuple[int, ...]
     content_wrap_px: int | None  # None for containers
     texts: tuple[tuple[TextRole, TextStyle], ...]
-    sources: Mapping[str, Span] = field(default=EMPTY, compare=False, hash=False)
+    sources: Mapping[str, Span] = field(default_factory=dict, compare=False, hash=False)
 
     def __post_init__(self) -> None:
         _freeze_sources(self)
@@ -164,7 +161,7 @@ class EdgeStyle:
     head_style: HeadStyle
     label_padding: int
     label: TextStyle
-    sources: Mapping[str, Span] = field(default=EMPTY, compare=False, hash=False)
+    sources: Mapping[str, Span] = field(default_factory=dict, compare=False, hash=False)
 
     def __post_init__(self) -> None:
         _freeze_sources(self)
@@ -177,7 +174,7 @@ class CanvasStyle:
 
     background: ModeColour
     surface: ModeColour
-    sources: Mapping[str, Span] = field(default=EMPTY, compare=False, hash=False)
+    sources: Mapping[str, Span] = field(default_factory=dict, compare=False, hash=False)
 
     def __post_init__(self) -> None:
         _freeze_sources(self)
@@ -393,9 +390,9 @@ class StyleBlock:
     ``table`` is its dotted TOML name, used to locate spans."""
 
     table: str
-    values: Mapping[str, object] = EMPTY
-    light: Mapping[str, object] = EMPTY
-    dark: Mapping[str, object] = EMPTY
+    values: Mapping[str, object] = field(default_factory=dict)
+    light: Mapping[str, object] = field(default_factory=dict)
+    dark: Mapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         freeze_mapping_fields(self, "values", "light", "dark")
@@ -414,7 +411,7 @@ class StyleRule:
 
     own: StyleBlock
     descendants: StyleBlock | None = None
-    by_role: Mapping[Role, StyleBlock] = EMPTY
+    by_role: Mapping[Role, StyleBlock] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         freeze_mapping_fields(self, "by_role")
@@ -429,9 +426,9 @@ class Theme:
     """The validated optional style tables of a project."""
 
     canvas: StyleBlock | None = None
-    roles: Mapping[Role, StyleBlock] = EMPTY
-    kinds: Mapping[str, StyleRule] = EMPTY
-    styles: Mapping[str, StyleRule] = EMPTY
+    roles: Mapping[Role, StyleBlock] = field(default_factory=dict)
+    kinds: Mapping[str, StyleRule] = field(default_factory=dict)
+    styles: Mapping[str, StyleRule] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         freeze_mapping_fields(self, "roles", "kinds", "styles")
