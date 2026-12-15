@@ -186,8 +186,8 @@ class DirectiveTest(SphinxCase):
         self.assertEqual(call["instance"], "guide/page#1")
         deps = {Path(str(d)).name for d in app.env.dependencies["guide/page"]}
         self.assertTrue({"project.toml", "r.ttf", "b.ttf"} <= deps, deps)
-        stamp = dict(getattr(app.env, ext.ENV_STAMPS)["guide/page"])
-        self.assertEqual(stamp["elbow"], "missing")
+        stamp = {name: rest for name, *rest in getattr(app.env, ext.ENV_STAMPS)["guide/page"]}
+        self.assertEqual(stamp["elbow"], ["missing", ""])
         self.assertIn("dsl-diagram", stamp)
 
     def test_missing_alt_points_at_the_directive(self):
