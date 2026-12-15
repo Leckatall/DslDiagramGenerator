@@ -376,9 +376,26 @@ class Draft:
                       e.kind, e.style.name if e.style else None, look(self.shape_style(e.id)))
             for e in d.elements
         )
+        for node in nodes:
+            self._check_transit_lines(node, dx, dy)
         edges = tuple(self._edge(r, dx, dy, providers, look) for r in self.routes)
         canvas = self.styles.canvas if self.styles is not None else None
         return Scene(width, height, frames, nodes, edges, tuple(looks), canvas)
+
+    def _check_transit_lines(self, node: SceneNode, dx: int, dy: int) -> None:
+        """G06 rule 7: a line a transit paints stays clear of the ink of
+        every passage through it, so paint never masks a route."""
+        outline = strokes.outline(self.shape_style(node.id))
+        for line in (c for c in node.commands if isinstance(c, DrawLine)):
+            w = outline if line.width is None else line.width
+            ink = [strokes.segment_ink(p, q, w) for p, q in itertools.pairwise(line.points)]
+            for route in self.routes:
+                if route.msg.via != node.id:
+                    continue
+                if any(a.overlaps(b.translate(dx, dy)) for a in ink for b in route.painted):
+                    raise DiagramError(checked.plugin_error(
+                        node.provider, "paint", node.span, f"line crosses passage e{route.msg.key}",
+                        element=node.id))
 
     def _edge(self, route: Route, dx: int, dy: int, providers: Registry, look) -> SceneEdge:
         m = route.msg

@@ -133,13 +133,15 @@ class Render(TempDir):
             os.chdir(cwd)
         self.assertEqual((status, out, err), (0, "", ""))
         svg = out_file.read_text(encoding="utf-8")
-        self.assertIn('font-family:"Lato",sans-serif', svg)
+        self.assertIn('"Lato",sans-serif', svg)  # after the G05 alias under -o
         self.assertIn('font-weight="700"', svg)
         self.assertIn('font-weight="400"', svg)
         texts = " ".join(re.findall(r">([^<>]+)</t(?:ext|span)>", svg))
         for word in ("Starter", "Service", "Client", "Server", "request", "result"):
             self.assertIn(word, texts)
-        for embedded in ("@font-face", "base64", "data:"):
+        # CLI -o links the faces relative to the output (G13 host default).
+        self.assertIn('src:url("fonts/Lato-Regular.ttf")', svg)
+        for embedded in ("base64", "data:"):
             self.assertNotIn(embedded, svg)
 
     def test_missing_copied_font_is_still_a_font_error(self):
@@ -169,7 +171,7 @@ class Subprocess(TempDir):
         rendered = run("dsl_diagram.cli", str(target / starter.SOURCE),
                        "--alt", starter.ALT, "-o", str(output))
         self.assertEqual((rendered.returncode, rendered.stdout, rendered.stderr), (0, "", ""))
-        self.assertIn('font-family:"Lato"', output.read_text(encoding="utf-8"))
+        self.assertIn('"Lato",sans-serif', output.read_text(encoding="utf-8"))
         self.assertEqual(run("dsl_diagram.starter", str(target)).returncode, 2)
 
 

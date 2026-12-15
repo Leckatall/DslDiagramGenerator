@@ -9,9 +9,12 @@ place puts it.
 
 from __future__ import annotations
 
+import itertools
+
 from . import _provider_calls as checked
 from . import _strokes as strokes
 from ._geometry import Route, Run, merge
+from ._geometry import fail as blocked
 from ._horizontal import HorizontalPlacement, Lanes
 from ._measurement import LabelPlace, LabelPlan, Measurements
 from ._provider_api import provider_capabilities
@@ -115,6 +118,29 @@ class _Router:
             return Rect(x + gap, top, label.width, label.height)
         return Rect(x - gap - label.width, top, label.width, label.height)
 
+    def _check_offsets(self, t, offsets: dict[str, int]) -> None:
+        """G10: actual offsets keep the plan's same-side separation and
+        equalities, else a choice-dependent ROUTE naming both slots."""
+        plan = self.measured.slot_plans[t.id]
+        by_name = {s.name: s for s in plan.slots}
+        spans = {m.key: m.span for m in self.diagram.messages}
+        for side in Side:
+            used = sorted((offsets[s.name], s.name) for s in plan.slots if s.side is side and s.name in offsets)
+            for (o1, n1), (o2, n2) in itertools.pairwise(used):
+                if o2 - o1 < plan.min_separation:
+                    a, b = by_name[n1], by_name[n2]
+                    blocked(Code.ROUTE, f"e{b.edge}: slot {n2} at {o2} is {o2 - o1} px from {n1}; "
+                            f"{t.id!r} requires {plan.min_separation}", spans[b.edge],
+                            [Related(t.span, "transit declaration")],
+                            "Move the messages apart, or give the transit more room.", edges=(a.edge, b.edge))
+        for n1, n2 in plan.equalities:
+            if n1 in offsets and n2 in offsets and offsets[n1] != offsets[n2]:
+                a, b = by_name[n1], by_name[n2]
+                blocked(Code.ROUTE, f"e{b.edge}: slot {n2} at {offsets[n2]} must equal {n1} at {offsets[n1]} "
+                        f"for {t.id!r}", spans[b.edge], [Related(t.span, "transit declaration")],
+                        "Align the rows on both sides of the transit, or use a provider without the equality.",
+                        edges=(a.edge, b.edge))
+
     def _passages(self, registry: Registry) -> dict[int, tuple[Point, ...]]:
         """Each used transit's chosen passages, by message ordinal, in
         diagram coordinates. Raises ``ROUTE`` when a slot's leg is missing
@@ -138,6 +164,7 @@ class _Router:
                 offsets[slot.name] = offset
                 if self.labels.places.get(leg) is LabelPlace.POCKET:
                     pockets[slot.edge] = self._label_rect(leg).translate(-r.left, -r.top)
+            self._check_offsets(t, offsets)
             local = Rect(0, 0, r.width, r.height)
             spacings = getattr(self.measured, "spacings", None) or {}
             styled = "styles" in provider_capabilities(registry.get(t.provider))
@@ -151,7 +178,9 @@ class _Router:
             spans = {leg.message.key: leg.message.span for leg in self.topology.legs
                      if t.id in (leg.source, leg.target)}
             result = checked.transit_passages(registry, t.provider, request, self.measured.slot_plans[t.id],
-                                              span=first.span, spans=spans)
+                                              span=first.span, spans=spans,
+                                              widths={k: strokes.edge_line(strokes.message_style(self.diagram, k)).width
+                                                      for k in spans})
             if isinstance(result, RouteConflict):
                 m = next(m for m in self.diagram.messages if m.key == result.edges[0])
                 side = f" on the {result.side.value} side" if result.side else ""
