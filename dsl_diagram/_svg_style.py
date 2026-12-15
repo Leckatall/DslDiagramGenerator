@@ -16,12 +16,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from ._diagnostics import Code, Diagnostic, DiagramError, Span, Stage
 from ._project import ProjectConfig
 from ._scene import Scene
-from ._strokes import head_inner
 from ._style import (
     DEFAULT_FONT,
     MODES,
@@ -30,7 +29,6 @@ from ._style import (
     EdgeStyle,
     HeadStyle,
     ModeColour,
-    ResolvedStyles,
     ShapeStyle,
     TextRole,
 )
@@ -212,40 +210,6 @@ def slots(scene: Scene, config: ProjectConfig) -> tuple[Slot, ...]:
             raise TypeError(f"Scene.looks[{index}] is a {type(look).__name__}, "
                             "not a ShapeStyle or EdgeStyle")
     return tuple(out)
-
-
-def attach_looks(scene: Scene, styles: ResolvedStyles | None) -> Scene:
-    """Fill ``Scene.looks``/``canvas`` and each item's ``look`` from the
-    resolved styles, deduplicated in first-use paint order (C4). Paint only:
-    geometry is unchanged. A hollow head gets its ``head_inner`` ring (C3)
-    when one fits, and an edge with a label backing colour gets ``backing``.
-    A scene whose layout already set looks, or an item without a resolved
-    style, leaves the scene as it is (legacy ``k0``)."""
-    if scene.looks or styles is None:
-        return scene
-    looks: list[ShapeStyle | EdgeStyle] = []
-    index: dict[ShapeStyle | EdgeStyle, int] = {}
-
-    def slot(look: ShapeStyle | EdgeStyle) -> int:
-        if look not in index:
-            index[look] = len(looks)
-            looks.append(look)
-        return index[look]
-
-    try:
-        frames = tuple(replace(f, look=slot(styles.frames[f.key])) for f in scene.frames)
-        nodes = tuple(replace(n, look=slot(styles.elements[n.id])) for n in scene.nodes)
-        edges = []
-        for edge in scene.edges:
-            look = styles.messages[edge.key]
-            inner = (head_inner(edge.head, edge.width)
-                     if look.head_style is HeadStyle.HOLLOW else None)
-            backing = bool(edge.label) and look.label_backing != ModeColour(_NONE, _NONE)
-            edges.append(replace(edge, look=slot(look), head_inner=inner, backing=backing))
-    except KeyError:
-        return scene
-    return replace(scene, frames=frames, nodes=nodes, edges=tuple(edges),
-                   looks=tuple(looks), canvas=styles.canvas)
 
 
 def canvas(scene: Scene, config: ProjectConfig) -> CanvasStyle:
@@ -510,6 +474,6 @@ def _palette_looks(config: ProjectConfig) -> list[ShapeStyle | EdgeStyle]:
     return [shape, edge]
 
 
-__all__ = ["DEFAULT_HOOK", "attach_looks", "SchemeHook", "Slot", "Usage", "canvas", "colour",
+__all__ = ["DEFAULT_HOOK", "SchemeHook", "Slot", "Usage", "canvas", "colour",
            "contrast", "css_string", "hook_problems", "ratio", "slots", "stylesheet",
            "text_minimum"]

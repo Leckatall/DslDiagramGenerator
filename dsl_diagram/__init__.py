@@ -324,8 +324,7 @@ def _render_project(text, source, project, names, instance, alt, options, hook, 
     name = ANONYMOUS if source is None else source
     diagram = language.resolve(language.parse(text, name), project, registry)
 
-    scene = _svg_style.attach_looks(layout.layout(diagram, project, measured, registry),
-                                    getattr(diagram, "styles", None))
+    scene = layout.layout(diagram, project, measured, registry)
     findings: tuple[Diagnostic, ...] = ()
     if project.contrast_check is not ContrastCheck.OFF:
         findings = _svg_style.contrast(scene, project)
