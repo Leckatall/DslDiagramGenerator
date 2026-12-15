@@ -68,9 +68,10 @@ outside strings delimits tokens. No comments, interpolation, includes or code.
 ```text
 body      = statement+
 statement = element | open | "}" | message | placement
-element   = id "=" kind string
-open      = kind string [ "across" | "down" ] "{"
-message   = id "->" id string [ kind ] [ "via" id ]
+element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
+open      = kind string [ "across" | "down" ] [ style ] "{"
+message   = id "->" id string [ kind ] [ "via" id ] [ style ]
+style     = "@" id
 placement = id "under" id
 kind      = id
 id        = [A-Za-z_][A-Za-z0-9_]*
@@ -85,6 +86,13 @@ invalid escapes and multiline strings. Collapse runs of ASCII spaces and trim
 them for display. Preserve the decoded original and source span.
 
 ### B. Meaning and order
+
+For nodes the strings mean title, optional description and optional type.
+Use `type "Job"` to skip a description or explicitly introduce the last
+field. Type text is literal, including any brackets. A transit takes
+title and optional subtitle only. A frame has one heading. `type` remains
+a legal ID. Use at most one named style in the position shown.
+See [field tests](../tests/test_content_fields.py).
 
 Use one element namespace across the diagram. Resolve all references after
 collecting declarations. Repeated titles are fine. A second declaration of an
@@ -134,6 +142,11 @@ row two. Presentation centres on ExplorePosition, Data on OpeningExplorer.
 Within App the middle slot contains two rows. ExplorePosition serves both,
 the port only the lower one. No independent alignment statement is needed.
 
+An endpoint can widen to reach a lane through a transit. Choose the lane
+inside the slot range while respecting attachment clearances. A forced
+offset can still fail. See [lane reach](../tests/test_lane_reach.py),
+[slot legs](../tests/test_slot_legs.py) and the [alignment rewrites](authoring.md#move-an-existing-site).
+
 ### D. Measurement
 
 Use CSS px at 1:1. Resolve both exact font files relative to the project file,
@@ -145,7 +158,11 @@ silently substitute metrics. Disable kerning and ligatures in measurement and SV
 Sum unhinted horizontal advances in font units, multiply by size, divide by units
 per em and round the **line** up once. Reserve ink overhang if present.
 
-Keep titles on one line. Greedily take the longest label prefix fitting
+Load all registered pairs. Keep titles and frame headings on one line.
+Wrap descriptions, types and subtitles to `content_wrap_px` (default 150).
+An unbreakable token can widen the item. Keep every measured line and
+protect the entire block including its ink. See [fitting tests](../tests/test_text_fitting.py).
+Greedily take the longest label prefix fitting
 `wrap_px`, breaking at a space (discard it) or immediately before `(` after
 a letter (preserve it). Bind the number to the first fragment. An indivisible
 fragment wider than the target sets its own minimum. Line height is at least
@@ -186,12 +203,13 @@ lower box. This avoids crossing the nearer turn. Reserve extra height for a
 source label above its lead. [BoardSharedPosition](examples/shared.diagram)
 exercises both directions.
 
-If placed geometry blocks either side, retry from scratch with the first
-implicated group in message order that has yet to flip. Swap the whole
-group at most once per layout trial. This can miss a fit requiring
-backtracking. If routing stays blocked, report the first obstruction.
-Reject unsupported arrangements, including a nonadjacent horizontal skip with
-no routing rule, instead of producing an obstructed picture.
+Try greedy bypass flips first, then enumerate remaining choices in
+canonical order, including ordered transit alternatives. Allow 64 layouts,
+or 16 per wrap advice trial. A proved contradiction (such as an odd cycle),
+running out of alternatives for fixed breaks and stopping at the search
+budget have different remedies. For the last two try regrouping or
+rewrapping. Neither proves a global minimum. Horizontal skips with no
+routing rule remain unsupported. See [search tests](../tests/test_search.py).
 
 ### F. Fit and failure
 
@@ -206,7 +224,7 @@ The entire label projects onto the first straight segment before its first
 turn, with clear space on the chosen side. Include stroke, heads and dividers
 in collision checks. Paint cannot mask a violation.
 
-For the reference profile the following minima are part of the layout inputs.
+For the original unstyled reference profile the following minima are part of the layout inputs.
 All lengths include strokes. Use integer coordinates for box edges and lanes.
 
 | Space | Minimum in px |
@@ -218,9 +236,13 @@ All lengths include strokes. Use integer coordinates for box edges and lanes.
 | Lane | Offset text 8 from centreline, keep 8 at ends of label pockets, 16 between horizontal lines and 24 between parallel vertical lines. Increase for labels. |
 | Attachment | At least 16 from corners. Use a 2 px stroke and a terminal triangle 10 px long and 10 px wide. |
 
-Compute the smallest integer bounding width for the supported placements,
-wrapped lines, chosen lane rules and provider minima, including overhangs of
-anchored rows. **Width is a cap.** If valid geometry exceeds it,
+Styled built-ins increase padding and minima for heavy strokes. Count
+odd widths outwards for clearance, inset paint by half the stroke and
+reserve space at rounded corners. One wide shaft or large head can
+increase spacing diagram-wide. Include label padding in the reservation.
+See [stroke tests](../tests/test_strokes.py) and [geometry](../tests/test_style_geometry.py).
+
+**Width is a cap.** If the measured arrangement exceeds it,
 report the requested cap, measured width, shortfall and contributing
 source locations. Claim a minimum only when proved. A `WIDTH` diagnostic
 may suggest a smaller `wrap_px` for this diagram. Try at most eight
@@ -230,13 +252,9 @@ override, resulting size and change in line count. Leave the project and
 requested output untouched. If removing the cap cannot help, report
 conflicting statements or an unsupported route. Do not emit partial SVG.
 
-**Preferences.** Among feasible choices minimise bends, then total Manhattan
-length, then excess width and height, then imbalance between equivalent gaps.
-Break ties by candidate order above, then lexicographic top/left/bottom/right
-in declaration order and route points in traversal order after normalising the
-origin. Use no spelling, map iteration order, randomness or solver-specific
-tie break. The [worked width bound](examples/README.md#opening-explorer)
-is for one profile. A solver and a search strategy are implementation choices.
+Use deterministic declaration and candidate order. A successful result
+need not minimise bends, length or area. The [worked bound](examples/README.md#opening-explorer)
+concerns a single profile.
 
 ## 4. Extend a project
 
@@ -263,6 +281,66 @@ strings. Each palette supplies exactly `paper`, `fill`, `ink`, `line` as
 for strokes and heads. The core supplies `box` (node), `frame` (container),
 `solid` and `dashed` (message). Only mapped aliases are legal in the DSL.
 
+#### Theme settings
+
+Required top-level fields are `width`, `numbered`, `font`, `regular`,
+`bold`, `title_px`, `label_px` and `wrap_px`. The following additions
+are optional. See [schema tests](../tests/test_theme_schema.py) and
+[a complete project](examples/themed/theme.toml).
+
+* `mode` is `auto` (default), `light` or `dark`. `font_delivery` is
+  `name`, `link` or `embed` (host default below). `contrast_check`
+  is `warn` (default), `error` or `off`.
+* `font_license` is the licence path for the `default` family.
+  Register another key under `[fonts.<key>]` with `family`, `regular`,
+  `bold` and optional `license`. Resolve all paths beside the TOML.
+* `[canvas]` takes `background` (default `paper`) and opaque `surface`
+  (defaults to the resolved background, required for transparency).
+  Style colours take `#RRGGBB`, `#RRGGBBAA`, `none`, a palette token
+  or `canvas` (the surface). Canvas settings themselves omit that last token.
+
+Resolve **each property in each mode** from low to high priority.
+
+1. Palette, typography and provider defaults.
+2. `[role_styles.<role>]` then `[kind_styles.<alias>]`.
+3. Each enclosing styled frame from outside in, first
+   `[styles.<name>.descendants]` then its `.<role>` subtable.
+   Include nested containers. A message inherits only from frames
+   containing source, destination and any transit together.
+4. The item's `@name` selects `[styles.<name>]`.
+
+Within a layer, `.light` and `.dark` override shared colours only.
+Omissions inherit. Zero is a real setting where allowed. A mixed
+named style applies its relevant properties. A frame can supply just
+descendant defaults. See [resolution tests](../tests/test_style_resolution.py)
+and [the Build contract](../tests/test_theming_contract.py).
+
+| Role | Text prefixes | Other keys |
+| --- | --- | --- |
+| `node` | `title`, `description`, `type` | shape keys and `content_wrap_px` |
+| `transit` | `title`, `subtitle` | shape keys and `content_wrap_px` |
+| `container` | `heading` | shape keys |
+| `message` | `label` | `head`, `head_size`, `head_style`, `label_backing`, `label_padding` |
+
+Use integer CSS px. All roles accept `stroke` (line), `stroke_width`
+(default 2, 0–8 for shapes, 1–8 for messages) and `dash` (`solid`,
+`dashed` or 2–8 integers each 1–64). Frames default to [4, 4],
+other shapes solid and messages to provider dashes. Shape keys are
+`fill` (paper on frames, fill otherwise), `header_fill` (none),
+`divider` (line) and `radius` (0–32, default 8). Header and divider
+paint requires a provider drawing those parts. `content_wrap_px` is 40–1000.
+
+Append `_colour` (ink), `_font` (registered key, default `default`),
+`_size` (8–72) or `_weight` (400 or 700) to a text prefix.
+Title and heading default to `title_px` and 700, others to `label_px`
+and 400. For instance `description_size` changes measurement.
+
+Heads default to line colour, size 10 (even 6–24, length equals width),
+style `filled` or optionally `hollow`. A hollow ring needs room inside
+the triangle. Try size 18 for a 4 px shaft. Label backing defaults to
+none and padding to 0 (0–8). Colours, dash and head style affect paint
+alone. Other style keys affect geometry and must work in both modes.
+
 ### H. Installed providers
 
 The host explicitly allowlists installed Python entry points in group
@@ -285,22 +363,20 @@ Each operation receives the source ID and span. Results must be deterministic.
 | `route` | Given allocated local bounds, resolved slots, label reservations and forbidden rectangles, return ordered candidate orthogonal point lists and label rectangles for the owned passage, or a conflict with edge IDs and needed space. A node can constrain its outgoing lead. The core joins exterior segments and validates the full route. |
 | `paint` | Given final local geometry and palette tokens, return bounded rectangle, line, path and measured text commands. The core checks containment, transforms them, draws messages over fills and serialises safe SVG. No raw markup, new metrics, external resources or extra arrowheads. |
 
-Ordinary boxes can use the core perimeter slots and straight leads. Frames
-supply padding and protected title space. Message providers may constrain
-lanes in the same measurement and route phases or inherit core routing.
-Only measurement, slot and routing constraints can change geometry. Paint,
-palette selection and dash patterns cannot. Reject out-of-bounds or invalid
-provider results as `PLUGIN` with the provider, operation, reason and
-affected span. Preserve exception causes. Check [nested values](handbook/providers.md#where-to-check-your-own-results)
-before use. Require one passage per transit edge, each with at least one
-candidate. A valid `RouteConflict` names affected edges through this transit
-and gives a reason. Report it as `ROUTE` and cite the transit declaration.
+API 1 supports optional `content` and `styles` capabilities and declared
+direction pairs in `passages`. Legacy providers retain title and token
+paint. The core routes ordinary leads and reads message dashes. See
+[provider migration and validation](handbook/providers.md#try-a-small-extension),
+[slots](../tests/test_slots.py) and [candidate tests](../tests/test_search.py).
 
 ### I. A turning passthrough
 
 In [chess.toml](examples/chess.toml), the author chose `port` for the
 `elbow.transit` provider. Here is the API 1 recipe for a west/south elbow.
-It refers to the directions of travel and ordered incidents alone.
+This worked calculation uses default spacing. The provider also supports
+east/south and straight west/east, each in either direction. For a north
+side or vertical passage [rewrite the group](authoring.md#move-an-existing-site).
+See [direction tests](../tests/test_transit_directions.py).
 
 1. **Measure.** Protect the title band and its bottom divider. Reserve at
    least the normal title width and padding. Below it request one horizontal
@@ -325,6 +401,7 @@ It refers to the directions of travel and ordered incidents alone.
 
 ### J. Trace one edge
 
+**Worked study.** These coordinates belong to the independent sketch.
 IDs below are model keys. Element IDs survive declaration moves. Frame keys
 are tree index paths and edge keys are relationship ordinals, stable through
 all phases of one render. Preserve 1-based spans of statements and tokens,
@@ -357,6 +434,15 @@ option. Order errors by stage, source position and code. Suppress dependent
 errors after a failed stage. [Negative cases](examples/errors.md) specify
 locations and remedies. A host may change the presentation of an error and
 map its span, never its underlying cause.
+
+[Diagnostic categories](../tests/test_diagnostic_categories.py) distinguish
+unknown styles (`UNKNOWN`), ineffective references or missing content
+capability (`KIND`), incompatible fields (`ROLE`), unsupported or
+impossible style geometry (`CONFIG` at the winning TOML value) and
+delivery problems (`FONT`). Contrast reports `CONFIG` with the ratio
+at the colour. Under `warn` this enters `RenderResult.diagnostics`,
+CLI stderr with success and the Sphinx log (fatal under `-W`).
+`error` rejects the render and `off` skips the check.
 
 ## 6. Render the same input
 
@@ -403,6 +489,8 @@ Apply overrides to this render only, after validating the project.
 
 | Setting | Python | CLI | Sphinx / MyST |
 | --- | --- | --- | --- |
+| Scheme | `mode="dark"` | `--mode dark` | `:mode: dark` |
+| Fonts | `fonts="embed"` | `--fonts embed` | `:fonts: embed` |
 | Drawing cap | `width=691` | `--width 691` | `:width: 691` |
 | Message label target | `wrap_px=105` | `--wrap-px 105` | `:wrap-px: 105` |
 | Numbering | `numbered=True` or `False` | `--numbered` or `--unnumbered` | `:numbered:` or `:unnumbered:` |
@@ -418,23 +506,37 @@ Providers are a host setting only.
   atomically replace the requested file on success. Diagnostics go to stderr.
   Exit 0 on success, 1 on diagram or provider failure, 2 on usage, I/O or
   configuration failure. Leave existing output untouched on failure.
-* The optional MyST directive embeds the SVG in HTML, recording dependencies
-  on config, fonts and provider versions. Fail the build on render errors or
-  unsupported builders. Map each body line and removed indentation back to
-  its original page location. Core and CLI require only Python dependencies,
-  fonts and enabled providers. They never invoke Sphinx or a browser.
+* MyST embeds inline HTML figures and maps diagnostics to original page
+  coordinates. With `diagram_on_error = "log"` (default) a failed fence
+  becomes a visible placeholder with alt text and the build continues.
+  Strict `-W` fails. `"raise"` aborts. Non-HTML builders get alt text
+  and one warning except for analysis builders. See [host tests](../tests/test_host_theming.py)
+  and [incremental builds](handbook/output.md#what-sphinx-adds).
 
 ### M. SVG and accessibility
 
-Emit a self-contained SVG with natural width, height, matching viewBox,
-`role="img"` and `aria-labelledby` pointing to a unique `title` holding
-the host alt text. Keep text selectable and message groups in ordinal DOM
-order. Include the light palette and a `prefers-color-scheme: dark` override
-inside the SVG. Scope every selector and local reference to its instance.
-Use the configured family and weights. Viewing requires the same installed
-or site-supplied faces. Standalone output includes styles, without copying
-licensed font files. Hosts with narrower displays can provide horizontal
-scrolling at natural size.
+Keep natural size, matching viewBox, selectable text, messages in order,
+`role="img"` and `aria-labelledby` referencing a unique title with the
+host alt. Provide keyboard scrolling and non-colour cues. Scope rules
+to each instance and support forced colours. Inline style elements need
+a compatible CSP. See [SVG checks](../tests/test_svg_style.py).
+
+A render override wins over project mode. In auto, use the host attribute
+(`data-dsl-color-scheme` with `light` or `dark`), then OS preference,
+then light. Forced figures ignore toggles. Set `scheme_attribute` and
+`scheme_values={"light": ["day"], "dark": ["night"]}` in Python,
+`--scheme-attribute`, repeatable `--scheme-light` and `--scheme-dark`
+on the CLI, or `diagram_scheme_attribute` and `diagram_scheme_values`
+in Sphinx. See [mode tests](../tests/test_svg_modes.py).
+
+`name` (Python and stdout default) relies on installed or site faces.
+Substitution can break fit. `link` (CLI file and Sphinx default) uses
+relative URLs and private aliases. Supply `font_base` as the output
+directory for Python links. Sphinx copies faces and supplied licences
+under `_static/dsl-diagram/fonts/<sha12>/`. `embed` includes full
+face data, increasing size but supporting isolated images. Check rights,
+keep attribution and distribute required licence files. See
+[delivery checks](../tests/test_font_delivery.py).
 
 The host supplies a page-unique instance key (Sphinx uses document identity
 and fence ordinal, standalone defaults to a single root). The core encodes
@@ -442,7 +544,6 @@ it injectively into a safe prefix and allocates all IDs and references,
 including clip paths and markers. Embedders must assign distinct keys even
 for identical input. The core XML-escapes text, alt and attributes once,
 quotes CSS strings, validates colour values and accepts no script, event
-attributes or raw SVG from authors. Geometry and diagnostic codes are
-independent of instance, alt text, host and palette.
+attributes or raw SVG from authors. Changing only valid instance keys, alt text or paint preserves geometry.
 
 Use the [review matrix](examples/README.md#acceptance-matrix) for sign-off.
