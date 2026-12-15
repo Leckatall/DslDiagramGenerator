@@ -5,7 +5,9 @@ from __future__ import annotations
 import dataclasses
 import os
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from .model import (
     Code,
@@ -34,7 +36,23 @@ LIBRARY_OPTIONS: Mapping[str, str] = {
     "wrap_px": "wrap_px",
     "numbered": "numbered",
     "instance": "instance",
+    "mode": "mode",
+    "scheme_attribute": "scheme_attribute",
+    "scheme_light": "scheme_values",
+    "scheme_dark": "scheme_values",
+    "fonts": "fonts",
 }
+
+_MODES = ("auto", "light", "dark")
+_DELIVERIES = ("name", "link", "embed")
+
+
+@dataclass(frozen=True)
+class _HostResult(RenderResult):
+    """A RenderResult plus the font delivery plan, for hosts that insert
+    ``@font-face`` later (Sphinx) or print its notes (CLI)."""
+
+    delivery: Any = None
 
 
 def render(
@@ -48,16 +66,28 @@ def render(
     width: int | None = None,
     numbered: bool | None = None,
     wrap_px: int | None = None,
+    mode: str | None = None,
+    scheme_attribute: str | None = None,
+    scheme_values: Mapping[str, Sequence[str]] | None = None,
+    fonts: str | None = None,
+    font_base: str | os.PathLike[str] | None = None,
 ) -> RenderResult:
     """Render one diagram body.
 
     ``source`` names the input for diagnostics and, when it names a file,
     locates ``diagram.toml`` beside it. An explicit ``config`` path is
     resolved from the working directory. ``width``, ``numbered`` and
-    ``wrap_px`` override the project for this call only. Raises DiagramError
+    ``wrap_px`` override the project for this call only. ``mode`` (auto,
+    light or dark) overrides the project's colour mode. ``scheme_attribute``
+    and ``scheme_values`` (``{"light": [...], "dark": [...]}``) name the host
+    attribute that forces a scheme on ``auto`` figures. ``fonts`` (name,
+    link or embed) overrides the project's ``font_delivery``; ``link`` needs
+    ``font_base``, the directory the SVG will be served from, and is the
+    default when it is given. Nonfatal findings (contrast under
+    ``contrast_check = "warn"``) are in ``diagnostics``. Raises DiagramError
     with diagnostics and no result.
     """
-    return _pipeline(
+    result = _pipeline(
         text,
         source=source,
         config=config,
@@ -68,7 +98,14 @@ def render(
         numbered=numbered,
         wrap_px=wrap_px,
         options=LIBRARY_OPTIONS,
+        mode=mode,
+        scheme_attribute=scheme_attribute,
+        scheme_values=scheme_values,
+        fonts=fonts,
+        font_base=font_base,
+        font_default="link" if font_base is not None else "name",
     )
+    return RenderResult(result.svg, result.geometry, result.diagnostics, result.dependencies)
 
 
 def _host_error(code: Code, message: str, option: str, fix: str = "") -> Diagnostic:
@@ -121,6 +158,47 @@ def _check_host(
         )
     if problems:
         raise DiagramError(problems)
+
+
+def _check_theme_options(
+    *,
+    mode: object,
+    scheme_attribute: object,
+    scheme_values: object,
+    fonts: object,
+    options: Mapping[str, str],
+):
+    """Validate the C5/C6 host options and build the scheme hook (OPTIONS)."""
+    from ._svg_style import DEFAULT_HOOK, SchemeHook, hook_problems
+
+    problems = []
+    if mode is not None and mode not in _MODES:
+        problems.append(_host_error(Code.OPTIONS, f"Mode must be auto, light or dark, got {mode!r}.",
+                                    options["mode"], "Use auto, light or dark."))
+    if fonts is not None and fonts not in _DELIVERIES:
+        problems.append(_host_error(
+            Code.OPTIONS, f"Font delivery must be name, link or embed, got {fonts!r}.",
+            options["fonts"], "Use name, link or embed."))
+    hook = DEFAULT_HOOK
+    values = scheme_values if scheme_values is not None else {}
+    if not isinstance(values, Mapping) or set(values) - {"light", "dark"}:
+        problems.append(_host_error(
+            Code.OPTIONS, "Scheme values must map light and dark to lists of values.",
+            options["scheme_light"]))
+    else:
+        def words(key: str) -> tuple:
+            found = values.get(key, getattr(DEFAULT_HOOK, key))
+            return (found,) if isinstance(found, str) else tuple(found)
+
+        hook = SchemeHook(scheme_attribute if scheme_attribute is not None
+                          else DEFAULT_HOOK.attribute, words("light"), words("dark"))
+        option_for = {"attribute": options["scheme_attribute"],
+                      "light": options["scheme_light"], "dark": options["scheme_dark"]}
+        for field_name, message in hook_problems(hook):
+            problems.append(_host_error(Code.OPTIONS, message, option_for[field_name]))
+    if problems:
+        raise DiagramError(problems)
+    return hook
 
 
 def _positive(value: object) -> bool:
@@ -197,26 +275,76 @@ def _pipeline(
     numbered: bool | None,
     options: Mapping[str, str],
     wrap_px: int | None = None,
-) -> RenderResult:
+    mode: str | None = None,
+    scheme_attribute: str | None = None,
+    scheme_values: Mapping[str, Sequence[str]] | None = None,
+    fonts: str | None = None,
+    font_base: str | os.PathLike[str] | None = None,
+    font_default: str = "name",
+    defer_faces: bool = False,
+) -> _HostResult:
+    """The shared render for every host. ``font_default`` is the host's
+    delivery when neither the option nor the project sets one; with
+    ``defer_faces`` the SVG carries no ``@font-face`` block and the host
+    inserts ``face_css(result.delivery, page_uri=...)`` itself (Sphinx)."""
+    options = {**LIBRARY_OPTIONS, **options}
     _check_host(
         alt=alt, width=width, numbered=numbered, instance=instance, options=options,
         wrap_px=wrap_px,
     )
+    hook = _check_theme_options(mode=mode, scheme_attribute=scheme_attribute,
+                                scheme_values=scheme_values, fonts=fonts, options=options)
     names = (providers,) if isinstance(providers, str) else tuple(providers)
     path = _find_config(config, source, options["config"])
-    project = _apply_overrides(
-        _load_project(path, options["config"]), width, numbered, options, wrap_px
-    )
+    try:
+        project = _apply_overrides(
+            _load_project(path, options["config"]), width, numbered, options, wrap_px
+        )
+    except DiagramError as error:
+        error.dependencies = (path,)
+        raise
+    try:
+        return _render_project(text, source, project, names, instance, alt, options, hook,
+                               mode, fonts, font_base, font_default, defer_faces)
+    except DiagramError as error:
+        error.dependencies = project.files
+        raise
 
-    from . import language, layout, metrics, svg
+
+def _render_project(text, source, project, names, instance, alt, options, hook, mode,
+                    fonts, font_base, font_default, defer_faces) -> _HostResult:
+    from . import _font_delivery as delivery
+    from . import _svg_style, language, layout, metrics, svg
     from . import providers as registries
+    from ._style import ContrastCheck, FontDelivery
 
-    fonts = metrics.load_fonts(project)
+    measured = metrics.load_fonts(project)
     registry = registries.load_registry(names, project, option=options["providers"])
 
     name = ANONYMOUS if source is None else source
     diagram = language.resolve(language.parse(text, name), project, registry)
 
-    scene = layout.layout(diagram, project, fonts, registry)
-    markup = svg.render_svg(scene, project, alt=alt, instance=instance)
-    return RenderResult(svg=markup, geometry=scene)
+    scene = _svg_style.attach_looks(layout.layout(diagram, project, measured, registry),
+                                    getattr(diagram, "styles", None))
+    findings: tuple[Diagnostic, ...] = ()
+    if project.contrast_check is not ContrastCheck.OFF:
+        findings = _svg_style.contrast(scene, project)
+        if findings and project.contrast_check is ContrastCheck.ERROR:
+            raise DiagramError(findings)
+
+    how = FontDelivery(fonts or project.font_delivery or font_default)
+    faces = ()
+    if how is not FontDelivery.NAME:
+        faces = delivery.select_faces(project, measured,
+                                      delivery.used_font_keys(scene.looks))
+        delivery.check_faces(faces, how)
+    base = None if font_base is None else Path(font_base).resolve()
+    if how is FontDelivery.LINK and base is None and not defer_faces:
+        how, faces = FontDelivery.NAME, ()
+    plan = delivery.plan(faces, how, base=base)
+    markup = svg.render_svg(scene, project, alt=alt, instance=instance,
+                            mode=mode, hook=hook, aliases=plan.aliases)
+    if not defer_faces:
+        markup = svg.with_faces(markup, delivery.face_css(plan))
+    return _HostResult(svg=markup, geometry=scene, diagnostics=findings,
+                       dependencies=project.files, delivery=plan)
