@@ -137,5 +137,38 @@ class Exports(unittest.TestCase):
             self.assertIn(name, providers.__all__)
 
 
+
+class Discovery(unittest.TestCase):
+    """Malformed C7 declarations fail at load; unknown names do not (G12)."""
+
+    def problem(self, role="node", **attributes):
+        from dsl_diagram._provider_discovery import descriptor_problem
+        from dsl_diagram.model import ProviderDescriptor, Role
+
+        provider = Legacy()
+        provider.role = Role(role)
+        for name, value in attributes.items():
+            setattr(provider, name, value)
+        return descriptor_problem(ProviderDescriptor(1, {"gateway": provider}))
+
+    def test_valid_declarations(self):
+        self.assertIsNone(self.problem())
+        self.assertIsNone(self.problem(capabilities=frozenset({"content", "from-a-newer-host"})))
+        self.assertIsNone(self.problem("transit", capabilities=("styles",),
+                                       passages=frozenset({(Side.WEST, Side.SOUTH)})))
+
+    def test_malformed_capabilities(self):
+        for value in ("content", 3, {"content": True}, frozenset({1})):
+            with self.subTest(value=value):
+                self.assertIn("capabilities", self.problem(capabilities=value))
+
+    def test_malformed_passages(self):
+        self.assertIn("not a transit", self.problem(passages=frozenset({(Side.WEST, Side.SOUTH)})))
+        for value in ("ws", frozenset({(Side.WEST, Side.WEST)}), frozenset({("west", "south")}),
+                      frozenset({(Side.WEST,)})):
+            with self.subTest(value=value):
+                self.assertIn("passages", self.problem("transit", passages=value))
+
+
 if __name__ == "__main__":
     unittest.main()

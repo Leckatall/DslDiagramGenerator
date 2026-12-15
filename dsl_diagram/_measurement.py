@@ -122,7 +122,8 @@ def measure_items(diagram: ResolvedDiagram, topology: Topology, config: ProjectC
         measure = checked.measure(registry, e.provider, MeasureRequest(
             e.id, e.span, title, spacing, incidents, content=content, style=style))
         slot_plans[e.id] = checked.slots(registry, e.provider,
-                                         SlotRequest(e.id, e.span, measure, incidents, style=style))
+                                         SlotRequest(e.id, e.span, measure, incidents, style=style,
+                                                     spacing=spacing))
         measures[e.id] = measure
     for f in diagram.frames():
         if f.is_root:
