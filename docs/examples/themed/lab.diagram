@@ -1,0 +1,3 @@
+lab = station "Water lab"
+vial = sample "River water"
+lab -> vial "tests"

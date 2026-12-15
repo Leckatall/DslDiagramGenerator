@@ -1,0 +1,5 @@
+stage "Build" across @internal {
+    compile = job "Compile" "Build the distributable" "CI job"
+    output = artifact "Release" @highlight
+}
+compile -> output "publishes" @highlight
