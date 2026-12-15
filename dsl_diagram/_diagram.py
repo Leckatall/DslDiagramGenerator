@@ -5,9 +5,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TypeAlias
+from typing import TYPE_CHECKING, TypeAlias
 
 from ._diagnostics import Span
+
+if TYPE_CHECKING:
+    from ._style import ResolvedStyles
 
 FrameKey: TypeAlias = tuple[int, ...]
 EdgeKey: TypeAlias = int
@@ -40,8 +43,20 @@ class Text:
 
 
 @dataclass(frozen=True)
+class StyleRef:
+    """An ``@name`` reference to a project style; ``span`` covers ``@name``."""
+
+    name: str
+    span: Span
+
+
+@dataclass(frozen=True)
 class Element:
-    """A leaf: an ordinary node or a transit."""
+    """A leaf: an ordinary node or a transit.
+
+    Content by role (C2): a node may carry ``description`` and ``type``, a
+    transit ``subtitle``; the others stay None. ``style`` is the item's
+    ``@name``."""
 
     id: str
     kind: str
@@ -52,6 +67,10 @@ class Element:
     span: Span
     id_span: Span
     kind_span: Span
+    description: Text | None = None
+    type: Text | None = None
+    subtitle: Text | None = None
+    style: StyleRef | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +86,7 @@ class Frame:
     title: Text | None = None
     span: Span | None = None
     kind_span: Span | None = None
+    style: StyleRef | None = None
 
     @property
     def is_root(self) -> bool:
@@ -90,6 +110,7 @@ class Message:
     kind_span: Span | None = None
     via: str | None = None
     via_span: Span | None = None
+    style: StyleRef | None = None
 
 
 @dataclass(frozen=True)
@@ -105,11 +126,16 @@ class Placement:
 
 @dataclass(frozen=True)
 class ResolvedDiagram:
+    """``styles`` is filled by ``language.resolve`` and serves the whole
+    render; it is None only in hand-built diagrams, whose consumers call
+    ``fallback_styles(diagram, config)``."""
+
     source: str
     root: Frame
     elements: tuple[Element, ...]  # declaration order
     messages: tuple[Message, ...]  # ordinal order
     placements: tuple[Placement, ...]  # statement order
+    styles: ResolvedStyles | None = None
 
     def element(self, id: str) -> Element:
         for element in self.elements:
