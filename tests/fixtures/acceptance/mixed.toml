@@ -1,0 +1,43 @@
+# G18 F-mixed: opposing paths with thick (4) and thin (1) strokes, a hollow
+# head, a dashed shaft and radius 12, on the pair and flat bodies.
+width = 693
+numbered = false
+font = "Lato"
+regular = "../../../dsl_diagram/starter_data/fonts/Lato-Regular.ttf"
+bold = "../../../dsl_diagram/starter_data/fonts/Lato-Bold.ttf"
+title_px = 16
+label_px = 15
+wrap_px = 120
+contrast_check = "error"
+
+[kinds]
+group = "frame"
+component = "box"
+call = "solid"
+notification = "dashed"
+
+[light]
+paper = "#ffffff"
+fill = "#eef2f7"
+ink = "#1b2430"
+line = "#4a5a70"
+
+[dark]
+paper = "#11151b"
+fill = "#1e2631"
+ink = "#e8edf4"
+line = "#9fb3cc"
+
+[role_styles.node]
+radius = 12
+stroke_width = 1
+
+[role_styles.message]
+stroke_width = 4
+head_style = "hollow"
+head_size = 18
+
+[kind_styles.notification]
+stroke_width = 1
+head_style = "filled"
+head_size = 10
