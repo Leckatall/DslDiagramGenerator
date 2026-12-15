@@ -110,7 +110,7 @@ def measure_items(diagram: ResolvedDiagram, topology: Topology, config: ProjectC
     styles = diagram.styles or fallback_styles(diagram, config, registry)
     scope = _diagram_scope(styles)
     spacings: dict[ItemKey, Spacing] = {(): effective_spacing(scope)}
-    label_texts = {m.key: _measure_label(m, styles.messages[m.key], config, fonts) for m in diagram.messages}
+    label_texts = {m.key: measure_message_label(m, styles.messages[m.key], config, fonts) for m in diagram.messages}
     labels = {k: _padded(block, styles.messages[k].label_padding) for k, block in label_texts.items()}
     titles: dict[ItemKey, TextBlock] = {}
     contents: dict[ItemKey, Content] = {}
@@ -120,7 +120,7 @@ def measure_items(diagram: ResolvedDiagram, topology: Topology, config: ProjectC
         shape = styles.elements[e.id]
         able = provider_capabilities(registry[e.provider]) if e.provider in registry else frozenset()
         spacing = spacings[e.id] = _shape_spacing(scope, shape)
-        title = titles[e.id] = _measure_title(e.title, shape, TextRole.TITLE, config, fonts)
+        title = titles[e.id] = measure_item_title(e.title, shape, TextRole.TITLE, config, fonts)
         content = NO_CONTENT
         if "content" in able:
             content = _measure_content(e, shape, fonts)
@@ -141,7 +141,7 @@ def measure_items(diagram: ResolvedDiagram, topology: Topology, config: ProjectC
         shape = styles.frames[f.key]
         able = provider_capabilities(registry[f.provider]) if f.provider in registry else frozenset()
         spacing = spacings[f.key] = _shape_spacing(scope, shape)
-        title = titles[f.key] = _measure_title(f.title, shape, TextRole.HEADING, config, fonts)
+        title = titles[f.key] = measure_item_title(f.title, shape, TextRole.HEADING, config, fonts)
         measures[f.key] = checked.measure_frame(registry, f.provider, MeasureRequest(
             f.title.display, f.span, title, spacing, (), style=shape if "styles" in able else None))
     min_heights, offsets = _bypass_attachments(diagram, topology, labels, measures, spacings)
@@ -172,7 +172,7 @@ def _with_role(block: TextBlock, role: TextRole) -> TextBlock:
     return block if block.role is role else replace(block, role=role)
 
 
-def _measure_title(text: Text, shape: ShapeStyle, role: TextRole, config: ProjectConfig,
+def measure_item_title(text: Text, shape: ShapeStyle, role: TextRole, config: ProjectConfig,
                    fonts: Fonts) -> TextBlock:
     """A title or heading: one line, never wrapped (spec D). Unstyled text
     goes through the API 1 wrapper, so its result is today's."""
@@ -182,7 +182,7 @@ def _measure_title(text: Text, shape: ShapeStyle, role: TextRole, config: Projec
     return metrics.measure_text(text, style, fonts, role=role, chosen=_chosen(shape.sources, role))
 
 
-def _measure_label(message, edge: EdgeStyle, config: ProjectConfig, fonts: Fonts) -> TextBlock:
+def measure_message_label(message, edge: EdgeStyle, config: ProjectConfig, fonts: Fonts) -> TextBlock:
     """A label wrapped at the project or host ``wrap_px``, numbered when
     configured, in the edge's label face."""
     if _is_default(edge.label, config, TextRole.LABEL):
