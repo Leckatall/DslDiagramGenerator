@@ -354,7 +354,7 @@ class HostFailureTests(unittest.TestCase):
 
         src = self.root / "src"
         src.mkdir()
-        (src / "conf.py").write_text('extensions = ["dsl_diagram.sphinx"]\ndiagram_providers = ["elbow"]\n',
+        (src / "conf.py").write_text('extensions = ["dsl_diagram.sphinx"]\ndiagram_providers = ["elbow"]\ndiagram_on_error = "raise"\n',
                                      encoding="utf-8")
         shutil.copy(self.config, src / "diagram.toml")
         (src / "index.rst").write_text(
