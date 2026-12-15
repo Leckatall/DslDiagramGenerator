@@ -300,6 +300,14 @@ class _LaneSolver:
         return next((s for s in self.measured.slot_plans[transit].slots
                      if s.side is side and slot_leg(s, transit, (leg,)) is leg), None)
 
+    def _equal_low(self, transit: str, slot) -> int:
+        """A lane's offset: its slot's low, or the largest low of the
+        north-south slots it must equal (G10)."""
+        plan = self.measured.slot_plans[transit]
+        lows = {s.name: s.low for s in plan.slots}
+        partners = [b if a == slot.name else a for a, b in plan.equalities if slot.name in (a, b)]
+        return max([slot.low, *(lows[n] for n in partners if n in lows)])
+
     def lane_reach(self, diagram, placed: HorizontalPlacement) -> dict[str, int]:
         """Boxes a transit lane misses: element id -> the least width, of the
         box's parity, that keeps its centre and meets the lane clear of
@@ -313,7 +321,7 @@ class _LaneSolver:
             other = leg.target if leg.source == transit else leg.source
             if self.topology.elements[other].role is Role.TRANSIT:
                 continue
-            x = placed.x[transit] + slot.low
+            x = placed.x[transit] + self._equal_low(transit, slot)
             left, right = placed.x_span(other)
             if left + self.sp.corner <= x <= right - self.sp.corner:
                 continue
@@ -335,7 +343,7 @@ class _LaneSolver:
         if slot is None:
             fail(Code.ROUTE, f"e{edge}: transit {transit!r} offers no {side.value} slot",
                  leg.message.span, [Related(self.topology.elements[transit].span, "transit declaration")])
-        x = lane_x[leg] = placed.x[transit] + slot.low
+        x = lane_x[leg] = placed.x[transit] + self._equal_low(transit, slot)
         external = next((e for e in self.measured.measures[transit].external_labels if e.edge == edge), None)
         if leg in sides and external is not None:
             sides[leg] = Side.EAST if external.side is Side.EAST else Side.WEST

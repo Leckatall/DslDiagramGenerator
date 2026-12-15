@@ -83,3 +83,20 @@ class HonourTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaneEqualityTest(unittest.TestCase):
+    """G10 task 4: a north-south equal pair shares the larger low."""
+
+    def test_equal_low(self):
+        from types import SimpleNamespace
+
+        from dsl_diagram._horizontal import _LaneSolver
+
+        north, south = slot("n", Side.NORTH, 20, 90), slot("s", S, 36, 90, SlotUse.EXIT)
+        plan = SlotPlan((north, south), 16, (("n", "s"),))
+        solver = _LaneSolver(None, SimpleNamespace(slot_plans={"t": plan}), None)
+        self.assertEqual((solver._equal_low("t", north), solver._equal_low("t", south)), (36, 36))
+        alone = SlotPlan((north,))
+        solver = _LaneSolver(None, SimpleNamespace(slot_plans={"t": alone}), None)
+        self.assertEqual(solver._equal_low("t", north), 20)
