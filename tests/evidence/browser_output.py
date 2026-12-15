@@ -77,7 +77,7 @@ def chrome() -> str | None:
 def figures(directory: Path) -> tuple[str, str, dict]:
     starter.create(directory)
     body = (directory / starter.SOURCE).read_text(encoding="utf-8")
-    common = dict(source=str(directory / starter.SOURCE), alt=starter.ALT, fonts="embed")
+    common = {"source": str(directory / starter.SOURCE), "alt": starter.ALT, "fonts": "embed"}
     auto = render(body, instance="a", **common)
     dark = render(body, instance="b", mode="dark", **common)
     return auto.svg, dark.svg, {"looks": len(auto.geometry.looks)}
@@ -86,10 +86,10 @@ def figures(directory: Path) -> tuple[str, str, dict]:
 def page(svgs: list[str], host: str | None, hostile: bool) -> str:
     attribute = f' data-dsl-color-scheme="{host}"' if host else ""
     style = f"<style>{HOSTILE}</style>" if hostile else ""
+    titles = [re.search(r'aria-labelledby="([^"]+)"', svg).group(1) for svg in svgs]
     wraps = "".join(
-        f'<div class="dsl-diagram" role="region" tabindex="0" '
-        f'aria-labelledby="{re.search(r"aria-labelledby=\"([^\"]+)\"", svg).group(1)}" '
-        f'style="overflow-x:auto">{svg}</div>' for svg in svgs)
+        f'<div class="dsl-diagram" role="region" tabindex="0" aria-labelledby="{title}" '
+        f'style="overflow-x:auto">{svg}</div>' for svg, title in zip(svgs, titles))
     return (f"<!DOCTYPE html><html{attribute}><head><meta charset='utf-8'>{style}</head>"
             f"<body>{wraps}<pre id='out'></pre>{PROBE}</body></html>")
 
@@ -98,8 +98,8 @@ def run(browser: str, file: Path, *flags: str) -> list[dict]:
     done = subprocess.run(
         [browser, "--headless=new", "--disable-gpu", "--no-first-run",
          "--virtual-time-budget=4000", "--allow-file-access-from-files", *flags,
-         "--dump-dom", file.as_uri()], capture_output=True, text=True, timeout=120)
-    found = re.search(r"<pre id=\"out\">(.*?)</pre>", done.stdout, re.S)
+         "--dump-dom", file.as_uri()], capture_output=True, text=True, timeout=120, check=False)
+    found = re.search(r"<pre id=\"out\">(.*?)</pre>", done.stdout, re.DOTALL)
     if not found or not found.group(1).strip():
         raise RuntimeError(f"no probe output: {done.stderr[-400:]}")
     return json.loads(html.unescape(found.group(1)))

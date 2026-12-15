@@ -4,8 +4,8 @@ mode and scheme-hook options, font delivery, contrast policy, dependencies."""
 from __future__ import annotations
 
 import re
-import sys
 import shutil
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
