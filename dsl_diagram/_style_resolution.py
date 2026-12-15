@@ -430,4 +430,3 @@ def check_styles(diagram: ResolvedDiagram, styles: ResolvedStyles,
                 "Set it on kinds that use built-in or style-aware providers.",
                 (Related(item.span, f"{item.kind} used here"),)))
     return errors
-
