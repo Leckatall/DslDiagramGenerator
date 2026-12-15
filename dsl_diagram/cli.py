@@ -149,7 +149,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return exc.code if isinstance(exc.code, int) else 2
     try:
         return _run(args)
-    except Exception as exc:  # a bug, not a diagram problem (D2: exit 1)
+    except Exception as exc:  # noqa: BLE001 - a bug, not a diagram problem (D2: exit 1)
         if os.environ.get(TRACEBACK) == "1":
             traceback.print_exc(file=sys.stderr)
         message = " ".join(str(exc).split())

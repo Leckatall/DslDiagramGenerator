@@ -14,7 +14,7 @@ class EscapeTest(unittest.TestCase):
         self.assertEqual(escape("&amp;"), "&amp;amp;")
 
     def test_keeps_bidi_and_astral_characters_literally(self):
-        self.assertEqual(escape("‮\U0001F600]]>"), "‮\U0001F600]]&gt;")
+        self.assertEqual(escape("\u202e\U0001F600]]>"), "\u202e\U0001F600]]&gt;")
 
     def test_rejects_characters_xml_cannot_hold(self):
         with self.assertRaisesRegex(ValueError, "U\\+0000"):

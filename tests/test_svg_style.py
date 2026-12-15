@@ -52,7 +52,10 @@ def edge(stroke: ModeColour = INK, **changes) -> EdgeStyle:
     return replace(base, **changes)
 
 
-def scene(*looks, canvas: CanvasStyle | None = CanvasStyle(WHITE, WHITE)) -> Scene:
+PLAIN_CANVAS = CanvasStyle(WHITE, WHITE)
+
+
+def scene(*looks, canvas: CanvasStyle | None = PLAIN_CANVAS) -> Scene:
     return Scene(10, 10, (), (), (), looks=looks, canvas=canvas)
 
 

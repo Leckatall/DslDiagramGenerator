@@ -251,8 +251,8 @@ class _Writer:
             attributes.append(f'data-via="{_escape(edge.via, "edge via")}"')
         w = self.width(edge.width, look)
         parts = [
-            f'<polyline class="shaft stroke-line fill-none w{w}"'
-            f' points="{_points(edge.shaft, "shaft", 2)}"{_dash(edge.dash, "shaft")}/>'
+            (f'<polyline class="shaft stroke-line fill-none w{w}"'
+             f' points="{_points(edge.shaft, "shaft", 2)}"{_dash(edge.dash, "shaft")}/>')
         ]
         if edge.head_inner is not None:
             parts.append(f'<path class="head hollow fill-line"'

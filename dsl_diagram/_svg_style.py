@@ -77,14 +77,14 @@ def hook_problems(hook: SchemeHook) -> list[tuple[str, str]]:
     ``attribute``, ``light`` or ``dark``."""
     problems = []
     if not isinstance(hook.attribute, str) or not _ATTRIBUTE.match(hook.attribute):
-        problems.append(("attribute", "The scheme attribute must match [a-z][a-z0-9-]*, "
-                         f"got {hook.attribute!r}."))
+        problems.append(("attribute", ("The scheme attribute must match [a-z][a-z0-9-]*, "
+                                       f"got {hook.attribute!r}.")))
     for name in ("light", "dark"):
         values = getattr(hook, name)
         if (not isinstance(values, tuple) or not values
                 or not all(isinstance(v, str) and _VALUE.match(v) for v in values)):
-            problems.append((name, f"The {name} scheme values must be one or more words "
-                             f"of [A-Za-z0-9_-], got {values!r}."))
+            problems.append((name, (f"The {name} scheme values must be one or more words "
+                                    f"of [A-Za-z0-9_-], got {values!r}.")))
     if not problems and set(hook.light) & set(hook.dark):
         problems.append(("dark", "A scheme value cannot mean both light and dark."))
     return problems
