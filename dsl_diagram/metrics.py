@@ -1,8 +1,10 @@
 """Exact font measurement and label wrapping (spec D).
 
-Faces are read with fontTools from the two configured files. Advances are
-unhinted, summed in font units, scaled and rounded up once per line. Kerning,
-ligatures and complex shaping are never applied. No metrics are substituted.
+Faces are read with fontTools from every registered family's two files.
+Advances are unhinted, summed in font units, scaled and rounded up once per
+line. Kerning, ligatures and complex shaping are never applied. No metrics
+are substituted. ``measure_text`` measures any text role with the face,
+size and weight its resolved ``TextStyle`` names (G04).
 """
 
 from __future__ import annotations
@@ -12,6 +14,8 @@ import hashlib
 import unicodedata
 from pathlib import Path
 
+from ._style import DEFAULT_FONT, TextRole, TextStyle
+from ._text_metrics import BOLD_WEIGHT, REGULAR_WEIGHT
 from .model import (
     Code,
     Diagnostic,
@@ -30,6 +34,11 @@ from .model import (
 
 MIN_LINE_HEIGHT = 20
 LINE_EXTRA = 2
+
+# API 1 baselines below the top of a 20 px line, centred in taller lines.
+STRONG_BASELINE = 16  # titles and headings
+TEXT_BASELINE = 15  # every other role
+_STRONG = frozenset({TextRole.TITLE, TextRole.HEADING})
 
 # Code points whose ink sets the face's line height: Basic Latin, Latin-1,
 # Latin Extended-A, General Punctuation through Arrows. Stacked diacritics in
@@ -68,9 +77,36 @@ def load_fonts(config: ProjectConfig) -> Fonts:
                     option=None if config.key_spans.get(key) else key,
                 )
             )
+    loaded: dict[tuple[str, int], FontMetrics] = {}
+    for key, family in config.fonts.items():
+        if key == DEFAULT_FONT:
+            continue
+        for kind, bold in (("regular", False), ("bold", True)):
+            path, dotted = getattr(family, kind), f"fonts.{key}.{kind}"
+            span = config.value_spans.get(dotted) or config.key_spans.get(dotted)
+            try:
+                loaded[(key, BOLD_WEIGHT if bold else REGULAR_WEIGHT)] = load_face(
+                    path, family=family.family, bold=bold)
+            except _FaceError as exc:
+                cause = cause or exc.__cause__
+                errors.append(
+                    Diagnostic(
+                        Code.FONT,
+                        f"{kind} face of font {key!r} {path}: {exc}",
+                        Stage.CONFIG,
+                        span=span,
+                        related=_related(config, f"fonts.{key}.family", "family declared here"),
+                        fix=f"Provision the {kind} face of {family.family!r} at {path}"
+                        " or correct the path.",
+                        option=None if span else dotted,
+                    )
+                )
     if errors:
         raise DiagramError(errors) from cause
-    return Fonts(regular=faces["regular"], bold=faces["bold"])
+    if "regular" in faces and "bold" in faces:
+        loaded[(DEFAULT_FONT, REGULAR_WEIGHT)] = faces["regular"]
+        loaded[(DEFAULT_FONT, BOLD_WEIGHT)] = faces["bold"]
+    return Fonts(regular=faces["regular"], bold=faces["bold"], faces=loaded)
 
 
 class _FaceError(Exception):
@@ -86,7 +122,7 @@ def load_face(path: Path, *, family: str, bold: bool) -> FontMetrics:
     return _parse_face(data, str(path), family, bold)
 
 
-@functools.lru_cache(maxsize=8)
+@functools.lru_cache(maxsize=32)
 def _parse_face(data: bytes, path: str, family: str, bold: bool) -> FontMetrics:
     """Parse and check a face. Keyed by the file's bytes, so a replaced file
     is parsed again; failures raise and are never cached."""
@@ -185,37 +221,82 @@ def line_width(face: FontMetrics, text: str, size_px: int) -> int:
     return -(-units * size_px // face.units_per_em)
 
 
+def default_text_style(config: ProjectConfig, role: TextRole) -> TextStyle:
+    """The fallback style of ``role``: the default family, ``title_px`` bold
+    for titles and headings, ``label_px`` regular otherwise. Colour is not
+    used by measurement."""
+    from ._style import ModeColour
+
+    strong = role in _STRONG
+    return TextStyle(DEFAULT_FONT, config.title_px if strong else config.label_px,
+                     BOLD_WEIGHT if strong else REGULAR_WEIGHT, ModeColour("none", "none"))
+
+
 def measure_title(text: Text, config: ProjectConfig, fonts: Fonts) -> TextBlock:
     """One bold line at ``title_px``. Raises GLYPH."""
-    face, size = fonts.bold, config.title_px
-    _check_text(text, face)
-    line = text.display
-    width = line_width(face, line, size)
-    height = line_height(face, size)
-    return TextBlock((line,), (width,), width, height, height, size, True)
+    return measure_text(text, default_text_style(config, TextRole.TITLE), fonts, role=TextRole.TITLE)
 
 
 def measure_label(message: Message, config: ProjectConfig, fonts: Fonts) -> TextBlock:
     """Wrap a message label at ``wrap_px``, numbered when configured."""
-    face, size = fonts.regular, config.label_px
-    _check_text(message.label, face)
-    prefix = f"{message.key}. " if config.numbered else ""
+    return measure_text(message.label, default_text_style(config, TextRole.LABEL), fonts,
+                        role=TextRole.LABEL, prefix=label_prefix(message, config),
+                        wrap=config.wrap_px)
+
+
+def label_prefix(message: Message, config: ProjectConfig) -> str:
+    return f"{message.key}. " if config.numbered else ""
+
+
+def measure_text(text: Text, style: TextStyle, fonts: Fonts, *, role: TextRole,
+                 prefix: str = "", wrap: int | None = None,
+                 chosen: Span | None = None) -> TextBlock:
+    """Measure ``prefix`` + ``text`` with the face, size and weight of
+    ``style``: one line, or wrapped greedily at ``wrap``. Each line's ink,
+    from the glyphs it uses, lies inside its line box. ``chosen`` is the
+    style setting that picked the face, cited by GLYPH. Raises GLYPH."""
+    face, size = fonts.face(style.font, style.weight), style.size_px
+    _check_text(text, face, role, chosen)
     missing = face.missing(prefix)
     if missing is not None:
         raise DiagramError(
             Diagnostic(
                 Code.GLYPH,
                 f"U+{ord(missing):04X} in the number prefix {prefix.strip()!r} has no glyph"
-                f" in {face.family} ({face.path.name})",
+                f" in {_face_name(face)} ({face.path.name}), used for the {role.value} text",
                 Stage.MEASURE,
-                span=message.label.span,
+                span=text.span,
+                related=_chosen(chosen),
                 fix="Use a face that covers digits, '.' and space, or disable numbering.",
             )
         )
-    lines = wrap(prefix, message.label.display, config.wrap_px, lambda s: line_width(face, s, size))
-    widths = tuple(line_width(face, line, size) for line in lines)
-    height = line_height(face, size)
-    return TextBlock(lines, widths, max(widths), height * len(lines), height, size, False)
+    measure = functools.partial(line_width, face, size_px=size)
+    if wrap is None:
+        lines = (prefix + text.display,)
+    else:
+        lines = _greedy(prefix, text.display, wrap, measure)
+    widths = tuple(measure(line) for line in lines)
+    height, baseline = line_box(face, size, lines, role)
+    return TextBlock(lines, widths, max(widths, default=0), height * len(lines), height, size,
+                     style.weight >= BOLD_WEIGHT, role=role, family=face.family,
+                     weight=style.weight, baseline=baseline)
+
+
+def line_box(face: FontMetrics, size_px: int, lines: tuple[str, ...], role: TextRole) -> tuple[int, int]:
+    """``(line_height, baseline)`` for lines of ``role`` set in ``face``.
+    The baseline keeps the API 1 offset (16 for titles and headings, 15
+    otherwise, centred in taller lines) unless a glyph's ink rises above
+    the line top; the line grows when a glyph's ink would fall below it."""
+    base_height = line_height(face, size_px)
+    legacy = (STRONG_BASELINE if role in _STRONG else TEXT_BASELINE)
+    legacy += (base_height - MIN_LINE_HEIGHT) // 2
+    glyphs = [face.glyphs[ord(c)] for line in lines for c in line]
+    top = max((g.y_max for g in glyphs), default=0)
+    bottom = min((g.y_min for g in glyphs), default=0)
+    ascent = -(-top * size_px // face.units_per_em)
+    descent = -(-(-bottom) * size_px // face.units_per_em)
+    baseline = max(legacy, ascent)
+    return max(base_height, baseline + descent), baseline
 
 
 def wrap(prefix: str, text: str, target: int, measure) -> tuple[str, ...]:
@@ -239,6 +320,9 @@ def wrap(prefix: str, text: str, target: int, measure) -> tuple[str, ...]:
     return tuple(lines)
 
 
+_greedy = wrap  # ``measure_text`` names its target ``wrap``
+
+
 def _fragments(full: str, start: int):
     """Yield ``(begin, end)`` of each unbreakable fragment, in order. A space
     break is dropped; a ``(`` break after a letter opens the next fragment.
@@ -254,7 +338,16 @@ def _fragments(full: str, start: int):
         yield begin, len(full)
 
 
-def _check_text(text: Text, face: FontMetrics) -> None:
+def _face_name(face: FontMetrics) -> str:
+    return f"{face.family}{' Bold' if face.bold else ''}"
+
+
+def _chosen(span: Span | None) -> tuple[Related, ...]:
+    return (Related(span, "face chosen here"),) if span is not None else ()
+
+
+def _check_text(text: Text, face: FontMetrics, role: TextRole = TextRole.TITLE,
+                chosen: Span | None = None) -> None:
     for index, char in enumerate(text.raw):
         problem = _unsupported(char) or (
             "has no glyph" if ord(char) not in face.glyphs else None
@@ -266,10 +359,11 @@ def _check_text(text: Text, face: FontMetrics) -> None:
             Diagnostic(
                 Code.GLYPH,
                 f"U+{ord(char):04X} {unicodedata.name(char, '')} {problem} in "
-                f"{face.family}{' Bold' if face.bold else ''} ({face.path.name})".replace("  ", " "),
+                f"{_face_name(face)} ({face.path.name}), used for the {role.value} text"
+                .replace("  ", " "),
                 Stage.MEASURE,
                 span=span,
-                related=(Related(text.span, "in this string"),),
+                related=(Related(text.span, "in this string"),) + _chosen(chosen),
                 fix="Use a face that covers the character or remove it.",
             )
         )
