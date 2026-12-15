@@ -58,6 +58,12 @@ class Resources(unittest.TestCase):
         data = project["tool"]["setuptools"]["package-data"]["dsl_diagram"]
         self.assertEqual(sorted(data), sorted(f"starter_data/{n}" for n in starter.FILES))
 
+    def test_version_matches_project_metadata(self):
+        with open(ROOT / "pyproject.toml", "rb") as handle:
+            version = tomllib.load(handle)["project"]["version"]
+        self.assertEqual(dsl_diagram.__version__, version)
+        self.assertTrue(version.startswith("1.1.0"))
+
     def test_provenance_checksums_match_fonts(self):
         recorded = {}
         for line in packaged("fonts/SOURCE.txt").decode("utf-8").splitlines():
@@ -143,6 +149,28 @@ class Render(TempDir):
         self.assertIn('src:url("fonts/Lato-Regular.ttf")', svg)
         for embedded in ("base64", "data:"):
             self.assertNotIn(embedded, svg)
+
+    def test_theme_sample_highlights_one_twin_and_passes_strict_contrast(self):
+        from dsl_diagram.language import load_config, parse, resolve
+        from dsl_diagram.providers import load_registry
+
+        config_path = self.project / starter.CONFIG
+        text = config_path.read_text(encoding="utf-8")
+        config_path.write_text(text.replace('font_license =', 'contrast_check = "error"\nfont_license =', 1),
+                               encoding="utf-8")
+        config = load_config(config_path)
+        self.assertEqual(config.contrast_check.value, "error")
+        self.assertTrue(config.fonts["default"].license.is_file())
+        self.assertIn(config.fonts["default"].license, config.files)
+        body = self.source.read_text(encoding="utf-8")
+        styles = resolve(parse(body, starter.SOURCE), config, load_registry([], config)).styles
+        client, server = styles.elements["client"], styles.elements["server"]
+        self.assertEqual((server.stroke.light, server.stroke.dark, server.stroke_width),
+                         ("#c0392b", "#ff8a7a", 3))
+        self.assertNotEqual((client.stroke, client.stroke_width), (server.stroke, server.stroke_width))
+        self.assertEqual((client.radius, server.radius), (8, 8))
+        result = dsl_diagram.render(body, source=str(self.source), alt=starter.ALT)
+        self.assertEqual(result.diagnostics, ())
 
     def test_missing_copied_font_is_still_a_font_error(self):
         (self.project / "fonts" / "Lato-Bold.ttf").unlink()

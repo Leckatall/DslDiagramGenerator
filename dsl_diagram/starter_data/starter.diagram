@@ -1,7 +1,7 @@
 group "Starter" across {
     client = component "Client"
     group "Service" {
-        server = component "Server"
+        server = component "Server" @highlight
     }
 }
 client -> server "Sends request"
