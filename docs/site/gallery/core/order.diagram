@@ -1,0 +1,6 @@
+checkout = component "Checkout" "Customer's basket"
+orders = component "Orders" "Stores each purchase" type "Service"
+mailer = component "Mailer"
+checkout -> orders "Submits order"
+orders -> mailer "Requests receipt"
+orders -> checkout "Order confirmed" notification

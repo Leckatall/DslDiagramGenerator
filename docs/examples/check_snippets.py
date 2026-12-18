@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
@@ -14,12 +13,15 @@ import sys
 import tempfile
 import tomllib
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import NamedTuple
 
 from dsl_diagram import DiagramError, render
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import reference_fonts
+import site_coverage
 
 # In reading order. Only reviewed shell and Python bodies can be executed.
 # Truncated SHA-256 over UTF-8 with LF and a final newline. Review the diff
@@ -54,8 +56,49 @@ REVIEWED = {
     "rewrap": "7b95804879072787", "reference": "e5c6de391499f2d5",
     "api": "f3ee7055b8fcbeed", "cli": "7b9fe02f6b96eae5", "conf": "5091927b7e7c352b",
 }
-FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.M | re.S)
+FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
 BODY, LOCATION = {}, {}
+
+# The Sphinx site is consumed as data: check_snippets.py runs no site fence.
+# Links, downloads, configs and commands are verified on the built site.
+# Pages outside the gallery, their figures, features and expected
+# observations are listed in site_inventory.toml (see site_coverage.py).
+SITE = site_coverage.SITE
+# Each detail page <slug>.md shows <slug>.diagram first, then only that source
+# or its comparison variant, and has exactly one sh block.
+GALLERY = {
+    "core": "starter cache order import approval job library",
+    "theme": "build package lab",
+    "warehouse": "pickup returns",
+}
+VARIANTS = {"cache": "cache-flat", "library": "library-alt"}
+# Gallery sources that reuse an original unchanged.
+ORIGINS = {
+    "gallery/core/starter.diagram": "dsl_diagram/starter_data/starter.diagram",
+    "gallery/theme/build.diagram": "docs/examples/themed/styled.diagram",
+    "gallery/theme/package.diagram": "docs/examples/themed/plain.diagram",
+    "gallery/theme/lab.diagram": "docs/examples/themed/lab.diagram",
+}
+# Accepted MyST blocks: allowed directive options, or None for a language fence.
+BLOCKS = {
+    "{diagram}": {"alt", "numbered", "unnumbered", "width", "wrap-px", "mode", "fonts"},
+    "{toctree}": {"hidden", "maxdepth", "caption", "titlesonly", "name"},
+    "{literalinclude}": {"language", "caption", "name", "lines", "emphasize-lines",
+                         "linenos", "lineno-start", "start-after", "end-before"},
+    "{include}": {"start-after", "end-before", "heading-offset"},
+    "{container}": set(),  # Colon fence only; its content is parsed as Markdown.
+    "sh": None, "python": None, "text": None, "toml": None, "markdown": None,
+}
+OPENING = re.compile(r"^[ \t]*(`{3,}|~{3,}|:{3,})(.*)$")
+
+
+class Block(NamedTuple):
+    line: int
+    name: str
+    arg: str
+    options: dict
+    body: str
+    end: int = 0  # line count through the closing fence
 
 
 def read(path):
@@ -91,7 +134,8 @@ def links(file, text):
 def inventory():
     BODY.clear()
     LOCATION.clear()
-    paths = [Path("README.md"), *Path("docs").rglob("*.md")]
+    # The Sphinx site has its own inventory below.
+    paths = [Path("README.md"), *(p for p in Path("docs").rglob("*.md") if not p.is_relative_to(SITE))]
     assert set(CASES) == {p.as_posix() for p in paths}, "update Markdown inventory"
     for path in paths:
         text = read(path)
@@ -144,6 +188,242 @@ def check_drift():
     print(f"{len(BODY)} fences, {len(CASES)} Markdown files, three drift checks OK", flush=True)
 
 
+def parse(path):
+    """Split a MyST page into its fenced blocks. Code fence bodies stay opaque."""
+    lines = read(path).splitlines()
+    blocks, open_colons, i = [], [], 0
+    while i < len(lines):
+        match = OPENING.match(lines[i])
+        i += 1
+        if not match:
+            continue
+        marker, info = match[1], match[2].strip()
+        name, _, arg = info.partition(" ")
+        where = f"{path}:{i}"
+        if marker[0] == ":":
+            if not info:
+                assert open_colons and len(marker) >= open_colons[-1], f"{where}: unmatched colon fence"
+                open_colons.pop()
+            else:
+                assert name == "{container}", f"{where}: unclassified colon fence {name}"
+                open_colons.append(len(marker))
+                blocks.append(Block(i, name, arg.strip(), {}, ""))
+            continue
+        assert name != "{container}", f"{where}: use a colon fence for containers"
+        close = re.compile(rf"^[ \t]*{re.escape(marker[0])}{{{len(marker)},}}[ \t]*$")
+        start = i
+        while i < len(lines) and not close.match(lines[i]):
+            i += 1
+        assert i < len(lines), f"{where}: unclosed fence"
+        body = lines[start:i]
+        i += 1
+        options = {}
+        if name.startswith("{"):
+            assert not body or body[0].strip() != "---", f"{where}: write options as :key: lines"
+            while body and (option := re.match(r"^:([\w-]+):(.*)$", body[0])):
+                assert option[1] not in options, f"{where}: repeated :{option[1]}:"
+                options[option[1]] = option[2].strip()
+                body = body[1:]
+            if options and body and not body[0].strip():
+                body = body[1:]
+        blocks.append(Block(start, name, arg.strip(), options, "\n".join(body), i))
+    assert not open_colons, f"{path}: unclosed colon fence"
+    return blocks
+
+
+def target(page, ref, where):
+    """Resolve a page-relative or site-absolute reference to an existing file."""
+    path = (SITE / ref.lstrip("/") if ref.startswith("/") else page.parent / ref).resolve()
+    assert ref and path.is_file() and path.is_relative_to(Path.cwd().resolve()), f"{where}: missing {ref}"
+    return path
+
+
+def check_block(page, block):
+    """Classify one block and check what can be checked without running it."""
+    where = f"{page}:{block.line}"
+    assert block.name in BLOCKS, f"{where}: unclassified block {block.name or 'without a language'}"
+    allowed = BLOCKS[block.name]
+    if allowed is None:
+        assert not block.arg, f"{where}: unexpected text after {block.name}"
+    else:
+        unknown = block.options.keys() - allowed
+        assert not unknown, f"{where}: unsupported options {sorted(unknown)}"
+    if block.name == "{diagram}":
+        assert block.options.get("alt") and not block.arg and block.body.strip(), f"{where}: needs :alt: and a body"
+    elif block.name == "{include}":
+        text = read(target(page, block.arg, where))
+        marks = [block.options.get(k) for k in ("start-after", "end-before")]
+        assert all(marks) and all(text.count(m) == 1 for m in marks), f"{where}: give two unique markers"
+        assert "```{diagram}" in text.split(marks[0])[1].split(marks[1])[0], f"{where}: no diagram between markers"
+    elif block.name == "{literalinclude}":
+        target(page, block.arg, where)
+    elif block.name == "python":
+        try:
+            compile(block.body, where, "exec")
+        except SyntaxError as exc:
+            raise AssertionError(f"{where}: {exc}") from None
+    elif block.name == "toml":
+        try:
+            tomllib.loads(block.body)
+        except tomllib.TOMLDecodeError as exc:
+            raise AssertionError(f"{where}: {exc}") from None
+
+
+def toctrees(inv):
+    """The root page shows one visible toctree per [toc] caption, in order."""
+    page = SITE / "index.md"
+    trees = [b for b in parse(page) if b.name == "{toctree}"]
+    for block in trees:
+        assert block.options == {"caption": block.options.get("caption"), "maxdepth": "1"}, \
+            f"{page}:{block.line}: give a visible toctree :caption: and :maxdepth: 1 only"
+    found = [(b.options["caption"], b.body.split()) for b in trees]
+    assert found == list(inv["toc"].items()), f"{page}: toctrees differ from [toc] in {site_coverage.INVENTORY}"
+
+
+def site():
+    """Inventory the site pages and tie every displayed diagram to its canonical source."""
+    inv = site_coverage.load()
+    keys = site_coverage.features(inv)
+    examples = inv.get("examples", {})
+    details = {f"gallery/{group}/{slug}.md" for group, slugs in GALLERY.items() for slug in slugs.split()}
+    toc = site_coverage.toc_pages(inv)
+    assert len(toc) == len(set(toc)), f"{site_coverage.INVENTORY}: a page appears twice in [toc]"
+    pages = {p.relative_to(SITE).as_posix() for p in SITE.rglob("*.md")}
+    expected = {"index.md"} | {name + ".md" for name in toc} | details
+    assert pages == expected, f"{SITE}: update site inventory {sorted(pages ^ expected)}"
+    assert inv["figures"].keys() <= {"index", *toc}, f"{site_coverage.INVENTORY}: [figures] names an unknown page"
+    toctrees(inv)
+    previews, shown, live = [], set(), set()
+    for name in sorted(pages):
+        page = SITE / name
+        blocks = parse(page)
+        for block in blocks:
+            check_block(page, block)
+        figures = [block for block in blocks if block.name == "{diagram}"]
+        if name in details:
+            gallery(page, blocks, figures)
+            continue
+        if name == "gallery/index.md":
+            previews = [target(page, b.arg, page) for b in blocks if b.name == "{include}"]
+        sources = site_coverage.figure_sources(name.removesuffix(".md"), blocks, inv)
+        if figures:
+            assert (page.parent / "diagram.toml").is_file(), f"{page}:1: add diagram.toml beside the page"
+            live.add(page.parent)
+        for source, block in zip(sources, figures, strict=True):
+            where = f"{page}:{block.line}"
+            if source is None:
+                continue
+            assert block.body.strip() == read(source).strip(), f"{where}: differs from {source.name}"
+            if "gallery" in source.relative_to(SITE.resolve()).parts:
+                continue
+            key = site_coverage.example_id(source)
+            assert key in examples, f"{where}: add examples.{key} to {site_coverage.INVENTORY}"
+            assert "error" not in examples[key], f"{where}: {key} is a failing example, show it as text"
+            shown.add(key)
+        included = {target(page, b.arg, page) for b in blocks if b.name == "{literalinclude}"}
+        for block in blocks:
+            if block.name == "text" and (failing := site_coverage.negative(page, block)):
+                key = site_coverage.example_id(failing)
+                where = f"{page}:{block.line}"
+                assert failing in included, f"{where}: literalinclude {failing.name} on the page"
+                assert examples.get(key, {}).get("error"), f"{where}: add examples.{key} with its error"
+                shown.add(key)
+    for key, expect in examples.items():
+        site_coverage.observe(key, expect)
+    for folder in sorted(live):
+        site_coverage.parity(folder)
+    gaps = site_coverage.coverage(inv, keys, shown, examples)
+    assert not gaps, f"{site_coverage.INVENTORY}: unmapped {', '.join(gaps)}"
+    wanted = sorted((SITE / name).resolve() for name in details)
+    assert sorted(previews) == wanted, f"{SITE}/gallery/index.md: include each example once"
+    for group, slugs in GALLERY.items():
+        names = slugs.split() + [VARIANTS[s] for s in slugs.split() if s in VARIANTS]
+        found = [p.stem for p in (SITE / "gallery" / group).glob("*.diagram")]
+        assert sorted(found) == sorted(names), f"{SITE}/gallery/{group}: update gallery sources"
+    for copy, original in ORIGINS.items():
+        assert read(SITE / copy).strip() == read(original).strip(), f"{SITE / copy}: differs from {original}"
+    print(f"{len(pages)} site pages, {len(details)} gallery examples, {len(examples)} observed examples, "
+          f"{len(keys)} features mapped OK", flush=True)
+
+
+def gallery(page, blocks, figures):
+    """A detail page shows its source first, then only it or its variant, with one sh block."""
+    slug = page.stem
+    allowed = {read(page.with_name(name + ".diagram")).strip()
+               for name in (slug, VARIANTS.get(slug)) if name}
+    first = read(page.with_suffix(".diagram")).strip()
+    assert figures and figures[0].body.strip() == first, f"{page}:1: show {slug}.diagram first"
+    for block in figures:
+        assert block.body.strip() in allowed, f"{page}:{block.line}: differs from {slug}.diagram"
+    if slug in VARIANTS:
+        variant = read(page.with_name(VARIANTS[slug] + ".diagram")).strip()
+        assert any(b.body.strip() == variant for b in figures), f"{page}:1: show {VARIANTS[slug]}.diagram"
+    assert [b.name for b in blocks].count("sh") == 1, f"{page}:1: expected one sh block"
+    included = {target(page, b.arg, page) for b in blocks if b.name == "{literalinclude}"}
+    assert page.with_suffix(".diagram").resolve() in included, f"{page}:1: literalinclude {slug}.diagram"
+
+
+def swap(old, new):
+    def change(text):
+        assert text.count(old) == 1, f"drift fixture {old!r} must occur once"
+        return text.replace(old, new)
+    return change
+
+
+def check_site_drift():
+    """Prove the site checks reject each kind of drift they exist to catch."""
+    inventory = site_coverage.INVENTORY
+    under = SITE / "layout/under.md"
+    cases = (
+        (SITE / "extra.md", lambda t: "# Extra\n", "extra.md"),
+        (SITE / "gallery/core/starter.diagram", lambda t: t.replace("Server", "Changed", 1), ".md:"),
+        (SITE / "index.md", lambda t: t + "\n```js\nx\n```\n", "index.md:"),
+        (SITE / "gallery/warehouse/pickup.md", lambda t: t + "\n```sh\necho\n```\n", "pickup.md:"),
+        # A stale example: the canonical file changed, the live fence did not.
+        (SITE / "layout/under-api.diagram", swap('"API"', '"Gateway"'), "under.md:"),
+        # A heading that a mapped feature names as its anchor disappears.
+        (under, swap("## Invalid child", "## Invalid"), "map.layout.first_leaf"),
+        # An incorrect expectation about the rendered geometry.
+        (inventory, swap('same_x = [["cache", "db", "api"]]', 'same_x = [["cache", "db", "ui"]]'),
+         "examples.layout/under-api"),
+        # A shown figure without an inventory entry.
+        (inventory, swap('[examples."layout/under-ui"]', '[examples."layout/other"]'), "add examples.layout/under-ui"),
+        # An option the directive does not accept.
+        (under, swap(":alt: Cache and Database both", ":scale: 2\n:alt: Cache and Database both"), "unsupported"),
+        # A stale negative example: the quoted diagnostic no longer matches.
+        (under, swap("under-invalid.diagram:9:1:", "under-invalid.diagram:8:1:"), "stale diagnostic"),
+        (SITE / "layout/under-invalid.diagram", swap("db under api", "cache under api"), "now renders"),
+        # Prose between a figure and the source it is inferred from.
+        (under, swap("```\n\n```{diagram}\n:alt: Cache and Database both", "```\n\nText.\n\n```{diagram}\n:alt: Cache and Database both"),
+         "only blank lines"),
+        # The feature list no longer matches the code.
+        (inventory, swap('"OPTIONS", "IO"]', '"OPTIONS"]'), "features.diagnostics add ['IO']"),
+        # A root toctree that differs from the inventory.
+        (SITE / "index.md", swap("layout/under\n", "layout/under\nquickstart\n"), "toctrees differ"),
+        # A feature whose mapping was deleted, and an example file nobody listed.
+        (inventory, lambda t: re.sub(r'^"routing\.limits" = .*\n', "", t, flags=re.M), "feature routing.limits"),
+        # Evidence that names a unit test which does not exist.
+        (inventory, swap("OutcomeTest.test_exhausted_budget", "OutcomeTest.test_missing"), "no test"),
+        (SITE / "layout/extra.diagram", lambda t: 'a = component "A"\n', "example layout/extra"),
+    )
+    for file, change, expected in cases:
+        original = read(file) if file.exists() else None
+        try:
+            write(file, change(original))
+            site()
+        except AssertionError as exc:
+            assert expected in str(exc), exc
+        else:
+            raise AssertionError(f"{file}: undetected drift ({expected})")
+        finally:
+            if original is None:
+                file.unlink()
+            else:
+                write(file, original)
+    site()
+    print(f"{len(cases)} site drift checks OK", flush=True)
+
+
 def run(args, cwd=".", status=0, stdin=None):
     env = os.environ.copy()
     for key in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "UV_PROJECT", "PYTHONPATH"):
@@ -155,7 +435,7 @@ def run(args, cwd=".", status=0, stdin=None):
         executable = shutil.which(args[0], path=str(binary))
         assert executable, f"Missing {args[0]} under {binary}"
         args = [executable, *args[1:]]
-    result = subprocess.run(args, cwd=cwd, env=env, input=stdin, capture_output=True,
+    result = subprocess.run(args, check=False, cwd=cwd, env=env, input=stdin, capture_output=True,
                             encoding="utf-8", errors="replace")
     assert result.returncode == status, (args, result.returncode, result.stdout[-500:], result.stderr[-1500:])
     return result.stdout, result.stderr
@@ -184,14 +464,14 @@ def signature(svg):
     # Ignore host IDs, delivery CSS and other instance-specific attributes.
     return (dimensions(svg), svg[0].text,
             [(node.tag, node.text, tuple((key, node.get(key)) for key in
-              ("data-edge", "points", "x", "y", "width", "height", "rx", "class")))
+              ("data-edge", "points", "d", "x", "y", "width", "height", "rx", "class")))
              for node in svg.iter() if node.tag.split("}")[-1] in
              {"rect", "polyline", "polygon", "tspan", "g", "path"}])
 
 
 def figures(path):
     page = read(path)
-    roots = [ET.fromstring(s) for s in re.findall(r"<svg .*?</svg>", page, re.S)]
+    roots = [ET.fromstring(s) for s in re.findall(r"<svg .*?</svg>", page, re.DOTALL)]
     assert len({r.get("aria-labelledby") for r in roots}) == len(roots) > 0
     assert page.count('role="region" tabindex="0"') >= len(roots)
     return roots
@@ -205,7 +485,7 @@ def portable():
         face = Path(f"dsl_diagram/starter_data/fonts/Lato-{name}.ttf")
         assert hashlib.sha256(face.read_bytes()).hexdigest() == sha and sha in read("docs/examples/README.md")
     output, _ = run(create)
-    assert len(list(p for p in Path("demo").rglob("*") if p.is_file())) == 6
+    assert sum(p.is_file() for p in Path("demo").rglob("*")) == 6
     run(create, status=2)
     printed = shlex.split(output.split("Render: ")[1].strip())
     run(printed)
@@ -231,7 +511,7 @@ def portable():
         assert body.strip() == read(f"demo/{name}.diagram").strip(), LOCATION[name]
         alt = header.removeprefix(":alt: ")
 
-        def draw():
+        def draw(body=body, alt=alt):
             return render(body, alt=alt, config=theme, scheme_attribute="data-theme")
 
         write(theme, config)
@@ -287,7 +567,7 @@ def diagnostics():
     config = Path("demo/check.toml")
     original = read("demo/diagram.toml").replace("[kinds]", '[kinds]\ngateway = "elbow.transit"\nport = "elbow.transit"\nlayer = "frame"')
     write(config, 'contrast_check = "error"\n' + original)
-    opts = dict(config=config, providers=["elbow"])
+    opts = {"config": config, "providers": ["elbow"]}
     controls = [
         'a = component "Old title"',
         'a = component "New title" type "[Job]"',
@@ -305,7 +585,7 @@ def diagnostics():
     failure(BODY["blocked"], code="ROUTE", **opts)
     failure(BODY["turn"].replace('"Public"', '"Public" type "Bad"'), code="ROLE", **opts)
     rows = re.findall(r"^\| (Replace line (\d+) with|Append) `(.+?)` \| `(\w+) (\d+):(\d+)`",
-                      read("docs/examples/errors.md"), re.M)
+                      read("docs/examples/errors.md"), re.MULTILINE)
     assert len(rows) == 12
     for _, line, edit, code, row, col in rows:
         lines = BODY["small"].splitlines()
@@ -497,6 +777,7 @@ def consumer():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--consumer", action="store_true")
+    parser.add_argument("--static", action="store_true", help="only the inventory and drift checks")
     args = parser.parse_args()
     if not __debug__:
         parser.error("run without -O")
@@ -512,6 +793,10 @@ def main():
         try:
             inventory()
             check_drift()
+            check_site_drift()
+            print(site_coverage.evidence(site_coverage.load(), work), "OK", flush=True)
+            if args.static:
+                return
             execute("build")
             if args.consumer:
                 consumer()

@@ -1,0 +1,26 @@
+# Contrast checking
+
+`contrast_check` controls what happens when a measured colour pair falls below its required ratio. The renderer checks both schemes. It checks message shafts and heads against the canvas surface. Review nested fills visually too.
+
+| Content | Minimum ratio |
+| --- | --- |
+| Ordinary text | 4.5 to 1 |
+| Text at least 24 px, or bold text at least 19 px | 3 to 1 |
+| Message lines and heads | 3 to 1 |
+
+## Low contrast example
+
+Add this table to the starter configuration. Render a message in light mode. White text on the white label backing has a ratio of 1 to 1.
+
+```toml
+[role_styles.message.light]
+label_colour = "#ffffff"
+```
+
+| Top-level value | Result |
+| --- | --- |
+| `"warn"` (default) | `CONFIG` warning. The CLI writes the SVG and exits 0. Python includes it in `result.diagnostics`. Sphinx logs it and `-W` fails the build. |
+| `"error"` | The render fails with `CONFIG`. The CLI exits 2. |
+| `"off"` | The contrast check is skipped. |
+
+Set `label_colour = "ink"` to restore the light palette's text colour. Use arrowheads, explicit labels or dash patterns as additional cues when colour conveys meaning.

@@ -1,0 +1,7 @@
+group "App" across {
+    a = component "Client"
+    dock = gate "Port"
+}
+b = component "API"
+b under dock
+a -> b "Read" via dock

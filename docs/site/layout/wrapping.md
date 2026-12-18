@@ -1,0 +1,53 @@
+# Text wrapping
+
+`wrap_px` controls message labels. `content_wrap_px` controls descriptions, types and transit subtitles. Both are targets. An unbreakable word can exceed the target. Node titles, transit titles and frame headings stay on one line.
+
+## Message labels
+
+At `wrap_px = 120` the first line ends after “customer”.
+
+:::{container} comparison
+
+```{literalinclude} wrap.diagram
+:language: text
+```
+
+```{diagram}
+:alt: The two label lines read 1. Load customer and profile.
+:wrap-px: 120
+
+group "App" across {
+    a = component "Client"
+    b = component "API"
+}
+a -> b "Load customer profile"
+```
+
+:::
+
+At `wrap_px = 65` each word occupies a separate line. The step number stays with the first word.
+
+:::{container} comparison
+
+```{literalinclude} wrap.diagram
+:language: text
+```
+
+```{diagram}
+:alt: The label wraps to 1. Load, customer and profile.
+:wrap-px: 65
+
+group "App" across {
+    a = component "Client"
+    b = component "API"
+}
+a -> b "Load customer profile"
+```
+
+:::
+
+The renderer takes the longest fitting prefix. It can break at a space or before an opening parenthesis after a letter. The parenthesis remains visible. Changing line breaks affects both [width](width.md) and height.
+
+## Node and transit content
+
+The default content target is 150 px. Set `content_wrap_px` from 40 to 1000 on a node or transit style. Each field wraps separately. Compare [the same description at two sizes](../styling/typography.md).

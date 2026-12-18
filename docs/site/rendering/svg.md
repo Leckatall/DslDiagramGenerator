@@ -1,0 +1,23 @@
+# SVG output and colour modes
+
+The SVG keeps its measured width, height and viewBox. Text stays selectable. The root has `role="img"` and an accessible name supplied by the host's alternative text. Describe what changes hands and in which direction. Use labels and line styles when readers need to distinguish steps without colour.
+
+## Inline instances
+
+Each inline figure needs its own instance key so its IDs and style rules remain distinct. For example, render the same input twice with `instance="before"` and `instance="after"` or with the corresponding `--instance` values. The default key is `diagram`. Sphinx assigns keys automatically.
+
+Preserve the inline style elements when embedding SVG. The host's content security policy must permit them. For wide figures, provide a focusable scroll region. In the Sphinx HTML output, press Tab to focus it and use the arrow keys to scroll.
+
+## Mode selection
+
+A render override takes precedence over project `mode`. Forced `light` and `dark` modes ignore page toggles. In `auto`, inline SVG uses a matching ancestor attribute, then the operating system scheme, then light. An external image cannot inspect attributes on its surrounding page.
+
+## Host attributes
+
+The default attribute is `data-dsl-color-scheme` with values `light` and `dark`. For a site that sets `data-theme="night"` on its root element, generate an inline figure with these options.
+
+```sh
+dsl-diagram demo/starter.diagram --alt "Client requests a result from Server" --mode auto --scheme-attribute data-theme --scheme-light day --scheme-dark night --scheme-dark dim --instance request -o demo/request.svg
+```
+
+With the SVG inserted inline, `day` forces light, while `night` and `dim` force dark. The attribute must match `[a-z][a-z0-9-]*`. Use one or more values per scheme matching `[A-Za-z0-9_-]+`. Values match exactly and cannot belong to both sets. See [equivalent interface options](../reference.md#cli-python-and-myst).

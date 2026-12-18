@@ -1,0 +1,7 @@
+group "App" across {
+    a = component "Client"
+    group "Service" {
+        b = component "API"
+        c = component "Cache"
+    }
+}

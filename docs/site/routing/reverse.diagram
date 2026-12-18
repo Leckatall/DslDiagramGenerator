@@ -1,0 +1,6 @@
+group "App" across {
+    a = component "Client"
+    b = component "API"
+}
+a -> b "Read"
+b -> a "Result" notification

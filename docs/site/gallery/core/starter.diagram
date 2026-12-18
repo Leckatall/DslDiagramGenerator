@@ -1,0 +1,8 @@
+group "Starter" across {
+    client = component "Client"
+    group "Service" {
+        server = component "Server" @highlight
+    }
+}
+client -> server "Sends request"
+server -> client "Returns result" notification

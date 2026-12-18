@@ -1,0 +1,9 @@
+group "App" across {
+    ui = component "UI"
+    api = component "API"
+}
+group "Data" {
+    cache = component "Cache"
+    db = component "Database"
+}
+cache under ui

@@ -1,0 +1,10 @@
+group "Publishing" across {
+    writer = component "Writer"
+    cms = component "Editorial system" type "CMS"
+}
+editor = component "Editor"
+editor under cms
+writer -> cms "Submits article"
+cms -> editor "Requests approval"
+editor -> cms "Approves" notification
+cms -> writer "Article scheduled" notification

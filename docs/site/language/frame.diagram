@@ -1,0 +1,4 @@
+group "App" {
+    a = component "Client"
+    b = component "API"
+}

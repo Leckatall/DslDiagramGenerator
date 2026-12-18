@@ -1,0 +1,41 @@
+width = 480
+numbered = true
+font = "Lato"
+regular = "fonts/Lato-Regular.ttf"
+bold = "fonts/Lato-Bold.ttf"
+title_px = 16
+label_px = 15
+wrap_px = 120
+font_license = "fonts/OFL.txt"
+
+[kinds]
+group = "frame"
+component = "box"
+call = "solid"
+notification = "dashed"
+gate = "elbow.transit"
+
+[light]
+paper = "#ffffff"
+fill = "#e8f0fb"
+ink = "#16263d"
+line = "#2f5d8a"
+
+[dark]
+paper = "#121821"
+fill = "#1d2e45"
+ink = "#e6efff"
+line = "#9cc4ff"
+
+[role_styles.message]
+label_backing = "canvas"
+
+[kind_styles.component]
+radius = 8
+
+[styles.highlight]
+stroke = "#c0392b"
+stroke_width = 3
+
+[styles.highlight.dark]
+stroke = "#ff8a7a"

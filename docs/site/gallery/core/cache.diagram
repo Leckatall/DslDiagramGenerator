@@ -1,0 +1,8 @@
+group "Storefront" across {
+    page = component "Product page"
+    group "Cache service" {
+        cache = component "Price cache"
+    }
+}
+page -> cache "Looks up price"
+cache -> page "Cached price" notification

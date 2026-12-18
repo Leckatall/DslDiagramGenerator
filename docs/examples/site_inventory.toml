@@ -1,0 +1,494 @@
+# Coverage inventory for the Sphinx site in docs/site, read by
+# check_snippets.py (static) and check_site.py (built HTML).
+#
+# [features] enumerates the public surface independently of the pages.
+# Discovered surfaces must equal what the code exposes; reviewed surfaces
+# name evidence as path#Lnn. [map] gives each feature its canonical page,
+# optional anchor and what demonstrates it. Deleting a page or a [map] row
+# leaves a feature unmapped, and an unmapped feature fails verification, as
+# does a .diagram file outside the gallery with no entry under [examples].
+# Pages are docs/site-relative without .md. Examples are docs/site-relative
+# .diagram files without the suffix.
+
+# Captions and entries of the root toctrees, in order.
+[toc]
+Introduction = ["quickstart", "reference"]
+"Language reference" = ["language/syntax", "language/nodes", "language/frames", "language/messages",
+                        "language/numbering", "language/styles"]
+Layout = ["layout/order", "layout/across", "layout/down", "layout/nesting", "layout/under",
+          "layout/width", "layout/wrapping"]
+"Message routing" = ["routing/direct", "routing/bypass", "routing/via", "routing/limits"]
+Configuration = ["configuration/discovery", "configuration/settings", "configuration/kinds"]
+Styling = ["styling/palette", "styling/contrast", "styling/typography", "styling/shapes",
+           "styling/messages", "styling/arrowheads", "styling/precedence"]
+Rendering = ["tutorials", "rendering/cli", "rendering/python", "rendering/sphinx", "rendering/svg",
+             "rendering/fonts"]
+Extensions = ["extensions/providers", "extensions/custom"]
+Diagnostics = ["diagnostics/index"]
+"Worked examples" = ["gallery/index"]
+
+# Figures that are not directly preceded by a literalinclude of their
+# source, in page order: a docs/site-relative .diagram file or "-" for a
+# figure that only the page shows. Every other figure takes its source from
+# the {literalinclude} block directly before it.
+[figures]
+quickstart = ["gallery/core/starter.diagram"]
+
+# Fragments linked before the reference rewrite, from other pages, the
+# README or readers. Each must still resolve in the built site.
+[preserve]
+fragments = [
+    "index#choose-a-starting-point",
+    "index#read-the-two-arrows",
+    "index#inside-the-project",
+    "quickstart#try-a-gallery-example",
+    "quickstart#make-the-exchange-yours",
+    "reference#statements",
+    "reference#placement-and-routes",
+    "reference#project-file",
+    "reference#style-order",
+    "reference#cli-python-and-myst",
+    "reference#colours-and-fonts",
+    "reference#diagnostics",
+    "tutorials#give-a-message-a-direction",
+    "tutorials#draw-the-service-boundary",
+    "tutorials#use-the-same-input-from-python",
+    "tutorials#put-the-exchange-in-myst",
+    "tutorials#give-several-diagrams-a-common-style",
+]
+
+# Expected observations of each example rendered with the diagram.toml
+# beside it, in relative geometry where possible:
+#   same_x / same_y   groups of IDs whose centres coincide
+#   between_x         [id, left, right]: id centred midway between the two
+#   left_of / above   [a, b]: a ends before b starts on that axis
+#   text              strings that must appear in the SVG text
+#   look              {target = {attribute = value}}: a node ID or edge
+#                     number; colours compare the light value unless the
+#                     path ends in .dark; text roles by name (title.weight)
+#   error             "CODE line:column" for an input that must fail
+
+[examples."language/escape"]
+text = ['Open "C:\data"', "Log"]
+
+[examples."language/node"]
+text = ["API"]
+
+[examples."language/content"]
+text = ["Handles requests", "Service"]
+
+[examples."language/type"]
+text = ["API", "Service"]
+
+[examples."language/frame"]
+text = ["App"]
+above = [["a", "b"]]
+same_x = [["a", "b"]]
+
+[examples."language/message"]
+text = ["Read"]
+left_of = [["a", "b"]]
+
+[examples."language/reply"]
+text = ["Read", "Result"]
+left_of = [["a", "b"]]
+look = { "1" = { dash = [] }, "2" = { dash = [7, 4] } }
+
+[examples."language/plain"]
+above = [["a", "b"]]
+look = { b = { stroke = "#2f5d8a", stroke_width = 2 } }
+
+[examples."language/highlight"]
+above = [["a", "b"]]
+look = { a = { stroke = "#2f5d8a", stroke_width = 2 }, b = { stroke = "#c0392b", "stroke.dark" = "#ff8a7a", stroke_width = 3 } }
+
+[examples."layout/order"]
+left_of = [["a", "b"]]
+same_y = [["a", "b"]]
+
+[examples."layout/swap"]
+left_of = [["b", "a"]]
+same_y = [["a", "b"]]
+
+[examples."layout/default"]
+above = [["a", "b"]]
+same_x = [["a", "b"]]
+
+[examples."layout/down"]
+above = [["a", "b"]]
+same_x = [["a", "b"]]
+
+[examples."layout/across"]
+left_of = [["a", "b"]]
+same_y = [["a", "b"]]
+
+[examples."layout/nested"]
+left_of = [["a", "b"], ["a", "c"]]
+above = [["b", "c"]]
+same_x = [["b", "c"]]
+text = ["Service"]
+
+[examples."layout/under-default"]
+same_x = [["cache", "db"]]
+between_x = [["cache", "ui", "api"]]
+above = [["ui", "cache"], ["cache", "db"]]
+
+[examples."layout/under-api"]
+same_x = [["cache", "db", "api"]]
+above = [["api", "cache"], ["cache", "db"]]
+
+[examples."layout/under-ui"]
+same_x = [["cache", "db", "ui"]]
+above = [["ui", "cache"], ["cache", "db"]]
+
+[examples."layout/under-invalid"]
+error = "PLACEMENT 9:1"
+
+[examples."layout/wrap"]
+text = ["Load customer profile"]
+left_of = [["a", "b"]]
+
+[examples."routing/direct"]
+text = ["Read"]
+left_of = [["a", "b"]]
+
+[examples."routing/reverse"]
+text = ["Read", "Result"]
+left_of = [["a", "b"]]
+look = { "2" = { dash = [7, 4] } }
+
+[examples."routing/beside"]
+above = [["a", "b"], ["b", "c"]]
+same_x = [["a", "b", "c"]]
+
+[examples."routing/bypass"]
+above = [["a", "c"], ["c", "b"]]
+same_x = [["a", "c", "b"]]
+
+[examples."routing/via"]
+text = ["Port", "Read"]
+left_of = [["a", "dock"]]
+above = [["dock", "b"]]
+same_x = [["dock", "b"]]
+
+[examples."routing/ports"]
+text = ["Port", "Read", "Result"]
+left_of = [["a", "dock"]]
+above = [["dock", "b"]]
+same_x = [["dock", "b"]]
+
+[examples."styling/plain"]
+look = { a = { fill = "#e8f0fb", "fill.dark" = "#1d2e45", stroke = "#2f5d8a" }, "1" = { head = "#2f5d8a", head_size = 10, head_style = "filled", label_padding = 0, label_backing = "#ffffff", dash = [] } }
+
+[examples."styling/large"]
+look = { "1" = { head_size = 18, head_style = "filled" } }
+
+[examples."styling/hollow"]
+look = { "1" = { head_size = 18, head_style = "hollow" } }
+
+[examples."styling/label"]
+look = { "1" = { label_padding = 4, label_backing = "#e8f0fb", "label.weight" = 700, dash = [6, 3] } }
+
+[examples."styling/turns"]
+look = { "1" = { turn_radius = 6 } }
+
+[examples."styling/sharp"]
+look = { "1" = { turn_radius = 0 } }
+
+[examples."styling/content"]
+text = ["API", "Service"]
+look = { b = { content_wrap_px = 150, "title.weight" = 700, "description.size_px" = 15 } }
+
+[examples."styling/text"]
+look = { b = { content_wrap_px = 90, "title.weight" = 400, "description.size_px" = 18 } }
+
+[examples."styling/square"]
+look = { b = { radius = 0, stroke_width = 4, dash = [6, 3] } }
+
+[examples."styling/node"]
+look = { b = { stroke = "#2f5d8a", radius = 8, stroke_width = 2, header_fill = "none" } }
+
+[examples."styling/role"]
+look = { b = { stroke = "#2f5d8a", radius = 8 } }
+
+[examples."styling/kind"]
+look = { b = { stroke = "#26734d", radius = 0 } }
+
+[examples."styling/named"]
+look = { b = { stroke = "#c0392b", stroke_width = 3, radius = 0 } }
+
+[examples."styling/frame"]
+look = { b = { stroke = "#8054a3", stroke_width = 4, radius = 0 } }
+
+[examples."styling/override"]
+look = { b = { stroke = "#c0392b", stroke_width = 3, radius = 0 } }
+
+[features]
+# Discovered: compared with dsl_diagram.Code.
+diagnostics = ["SYNTAX", "ESCAPE", "DUPLICATE", "KIND", "ROLE", "UNKNOWN", "ENDPOINT",
+               "TRANSIT", "PLACEMENT", "WIDTH", "ROUTE", "PLUGIN", "GLYPH", "CONFIG",
+               "PROVIDER", "FONT", "ALT", "OPTIONS", "IO"]
+# Discovered: compared with the dsl-diagram argument parser (longest spelling).
+cli = ["source", "--config", "--provider", "--alt", "--output", "--width", "--wrap-px",
+       "--numbered", "--unnumbered", "--instance", "--mode", "--scheme-attribute",
+       "--scheme-light", "--scheme-dark", "--fonts", "--version"]
+# Discovered: compared with the render() signature and dsl_diagram.__all__.
+python = ["text", "source", "config", "providers", "instance", "alt", "width", "numbered",
+          "wrap_px", "mode", "scheme_attribute", "scheme_values", "fonts", "font_base"]
+api = ["Diagnostic", "DiagramError", "RenderResult", "Scene", "render"]
+# Discovered: compared with the directive options and Sphinx config values.
+directive = ["alt", "numbered", "unnumbered", "width", "wrap-px", "mode", "fonts"]
+sphinx = ["diagram_config", "diagram_providers", "diagram_scheme_attribute",
+          "diagram_scheme_values", "diagram_on_error"]
+# Discovered: compared with the project file reader and the style table.
+settings = ["width", "numbered", "font", "regular", "bold", "title_px", "label_px", "wrap_px",
+            "kinds", "light", "dark", "mode", "font_delivery", "font_license",
+            "contrast_check", "canvas", "fonts", "role_styles", "kind_styles", "styles"]
+palette = ["paper", "fill", "ink", "line"]
+font_table = ["family", "regular", "bold", "license"]
+styles = ["fill", "stroke", "stroke_width", "radius", "dash", "header_fill", "divider",
+          "content_wrap_px", "head", "head_size", "head_style", "label_padding",
+          "label_backing", "turn_radius",
+          "title_colour", "title_font", "title_size", "title_weight",
+          "heading_colour", "heading_font", "heading_size", "heading_weight",
+          "description_colour", "description_font", "description_size", "description_weight",
+          "type_colour", "type_font", "type_size", "type_weight",
+          "subtitle_colour", "subtitle_font", "subtitle_size", "subtitle_weight",
+          "label_colour", "label_font", "label_size", "label_weight",
+          "canvas.background", "canvas.surface"]
+
+# Reviewed: no reliable enumeration. Each names its evidence.
+[features.grammar]
+statement = "docs/spec.md#L69"
+element = "docs/spec.md#L71"
+description = "docs/spec.md#L71"
+type = "docs/spec.md#L71"
+frame = "docs/spec.md#L72"
+across = "docs/spec.md#L72"
+down = "docs/spec.md#L72"
+message = "docs/spec.md#L73"
+message_kind = "docs/spec.md#L102"
+via = "docs/spec.md#L73"
+style = "docs/spec.md#L74"
+under = "docs/spec.md#L75"
+identifier = "docs/spec.md#L77"
+escape = "docs/spec.md#L84"
+kind_alias = "docs/spec.md#L99"
+numbering = "docs/spec.md#L106"
+
+[features.layout]
+declaration_order = "docs/spec.md#L110"
+default_down = "docs/spec.md#L121"
+nesting = "docs/spec.md#L124"
+first_leaf = "dsl_diagram/_placement.py#L18"
+frame_restrictions = "dsl_diagram/_resolution.py#L279"
+row_order = "docs/spec.md#L129"
+width_cap = "docs/spec.md#L162"
+label_wrap = "docs/spec.md#L165"
+content_wrap = "docs/spec.md#L162"
+
+[features.routing]
+direct = "docs/spec.md#L181"
+reverse = "docs/spec.md#L106"
+bypass = "docs/spec.md#L186"
+transit = "docs/spec.md#L183"
+shared_transit = "docs/spec.md#L105"
+limits = "docs/spec.md#L207"
+
+[features.providers]
+entry_points = "docs/spec.md#L351"
+elbow = "dsl_diagram/elbow.py#L174"
+custom = "docs/spec.md#L360"
+
+# Contract mismatches found by verification: "key.role" -> evidence and the
+# page that explains it. The probe requires each one to still occur, so a
+# fix in the renderer fails here until the entry and the page are updated.
+[discrepancies]
+"dash.message" = "styling/messages#dash-pattern-limitation: resolved by dsl_diagram/_style_resolution.py#L301 but the shaft keeps the provider dash in dsl_diagram/svg.py#L298"
+
+# Feature key (surface.name) -> canonical destination and its evidence, one or more of
+#   examples   example IDs above, observed and shown on some page
+#   tests      unit tests in tests/ (run by the suite), as path::Class.test_method
+#   probe      true: site_coverage.probe() changes the key on every applicable role
+#   check      a site_coverage.CHECKS function run by check_snippets.py
+#   behaviour  true: docs/examples/check_behaviour.py prints "OK <feature key>"
+[map]
+"grammar.statement" = { page = "language/syntax", anchor = "statements", examples = ["language/plain"] }
+"grammar.identifier" = { page = "language/syntax", anchor = "identifiers", examples = ["language/escape"] }
+"grammar.escape" = { page = "language/syntax", anchor = "quoting-and-escaping", examples = ["language/escape"] }
+"grammar.element" = { page = "language/nodes", examples = ["language/node"] }
+"grammar.description" = { page = "language/nodes", anchor = "description-and-type", examples = ["language/content"] }
+"grammar.type" = { page = "language/nodes", anchor = "type-without-a-description", examples = ["language/type"] }
+"grammar.frame" = { page = "language/frames", examples = ["language/frame"] }
+"grammar.message" = { page = "language/messages", anchor = "default-kind", examples = ["language/message"] }
+"grammar.message_kind" = { page = "language/messages", anchor = "explicit-kind-and-reply", examples = ["language/reply"] }
+"grammar.numbering" = { page = "language/numbering", examples = ["language/reply"] }
+"grammar.style" = { page = "language/styles", anchor = "with-an-annotation", examples = ["language/plain", "language/highlight"] }
+"grammar.kind_alias" = { page = "configuration/kinds", anchor = "add-an-alias", examples = ["styling/kind"] }
+"grammar.across" = { page = "layout/across", examples = ["layout/across"] }
+"grammar.down" = { page = "layout/down", anchor = "explicit-direction", examples = ["layout/down"] }
+"grammar.under" = { page = "layout/under", examples = ["layout/under-default", "layout/under-api", "layout/under-ui", "layout/under-invalid"] }
+"grammar.via" = { page = "routing/via", examples = ["routing/via"] }
+
+"layout.declaration_order" = { page = "layout/order", examples = ["layout/order", "layout/swap"] }
+"layout.default_down" = { page = "layout/down", anchor = "omitted-direction", examples = ["layout/default"] }
+"layout.nesting" = { page = "layout/nesting", examples = ["layout/nested"] }
+"layout.first_leaf" = { page = "layout/under", anchor = "invalid-child", examples = ["layout/under-invalid"] }
+"layout.row_order" = { page = "layout/under", anchor = "row-order-and-competing-anchors", examples = ["layout/under-api"] }
+"layout.frame_restrictions" = { page = "layout/under", anchor = "row-order-and-competing-anchors", examples = ["layout/under-ui"] }
+"layout.width_cap" = { page = "layout/width", examples = ["layout/wrap"], tests = ["tests/test_cli.py::CliTests.test_overrides_reach_layout_and_record_their_option"] }
+"layout.label_wrap" = { page = "layout/wrapping", anchor = "message-labels", examples = ["layout/wrap"] }
+"layout.content_wrap" = { page = "layout/wrapping", anchor = "node-and-transit-content", examples = ["styling/text"] }
+
+"routing.direct" = { page = "routing/direct", anchor = "one-direction", examples = ["routing/direct"] }
+"routing.reverse" = { page = "routing/direct", anchor = "reverse-direction", examples = ["routing/reverse"] }
+"routing.bypass" = { page = "routing/bypass", examples = ["routing/beside", "routing/bypass"] }
+"routing.transit" = { page = "routing/via", anchor = "one-turn", examples = ["routing/via"] }
+"routing.shared_transit" = { page = "routing/via", anchor = "reuse-a-transit", examples = ["routing/ports"] }
+"routing.limits" = { page = "routing/limits", tests = ["tests/test_search.py::OutcomeTest.test_proved_infeasible", "tests/test_search.py::OutcomeTest.test_exhausted_budget"] }
+
+"providers.entry_points" = { page = "extensions/providers", anchor = "registration-and-trust", behaviour = true, tests = ["tests/test_providers.py::RegistryTests.test_builtins_and_elbow"] }
+"providers.elbow" = { page = "extensions/providers", anchor = "enable-a-transit", examples = ["routing/via", "routing/ports"] }
+"providers.custom" = { page = "extensions/custom", behaviour = true }
+
+"settings.width" = { page = "layout/width", examples = ["layout/wrap"] }
+"settings.numbered" = { page = "language/numbering", examples = ["language/reply"] }
+"settings.font" = { page = "styling/typography", examples = ["styling/content"] }
+"settings.regular" = { page = "styling/typography", examples = ["styling/content"] }
+"settings.bold" = { page = "styling/typography", examples = ["styling/content"] }
+"settings.title_px" = { page = "styling/typography", anchor = "text-fields", examples = ["styling/content"] }
+"settings.label_px" = { page = "styling/typography", anchor = "text-fields", examples = ["styling/content"] }
+"settings.wrap_px" = { page = "layout/wrapping", anchor = "message-labels", examples = ["layout/wrap"] }
+"settings.kinds" = { page = "configuration/kinds", examples = ["styling/kind", "styling/role"] }
+"settings.light" = { page = "styling/palette", anchor = "light-mode", examples = ["styling/plain"] }
+"settings.dark" = { page = "styling/palette", anchor = "dark-mode", examples = ["styling/plain"] }
+"settings.mode" = { page = "rendering/svg", anchor = "mode-selection", tests = ["tests/test_theme_schema.py::Accepted.test_top_level_choices_and_fonts", "tests/test_host_theming.py::HostThemingTest.test_mode_and_hook_options"] }
+"settings.font_delivery" = { page = "rendering/fonts", tests = ["tests/test_font_delivery.py::CssTest.test_embed_inlines_the_measured_bytes", "tests/test_font_delivery.py::CssTest.test_name_mode_emits_nothing"] }
+"settings.font_license" = { page = "rendering/fonts", tests = ["tests/test_font_delivery.py::CheckTest.test_unreadable_licence_is_reported_at_its_key"] }
+"settings.contrast_check" = { page = "styling/contrast", tests = ["tests/test_acceptance.py::Contrast.test_low_contrast_warns_by_default_and_fails_under_error"] }
+"settings.canvas" = { page = "styling/palette", anchor = "canvas", tests = ["tests/test_theming_contract.py::Contract.test_styled"] }
+"settings.fonts" = { page = "styling/typography", anchor = "register-another-family", tests = ["tests/test_text_fitting.py::StyledMeasurement.test_registered_families_load_by_key"] }
+"settings.role_styles" = { page = "styling/precedence", anchor = "role-and-kind", examples = ["styling/role"] }
+"settings.kind_styles" = { page = "styling/precedence", anchor = "role-and-kind", examples = ["styling/kind"] }
+"settings.styles" = { page = "styling/precedence", anchor = "named-style-on-the-item", examples = ["styling/named", "styling/frame", "styling/override"] }
+
+"palette.paper" = { page = "styling/palette", examples = ["styling/plain"] }
+"palette.fill" = { page = "styling/palette", examples = ["styling/plain"] }
+"palette.ink" = { page = "styling/palette", examples = ["styling/plain"] }
+"palette.line" = { page = "styling/palette", examples = ["styling/plain"] }
+
+"font_table.family" = { page = "styling/typography", anchor = "register-another-family", tests = ["tests/test_text_fitting.py::StyledMeasurement.test_registered_families_load_by_key"] }
+"font_table.regular" = { page = "styling/typography", anchor = "register-another-family", tests = ["tests/test_text_fitting.py::StyledMeasurement.test_registered_families_load_by_key"] }
+"font_table.bold" = { page = "styling/typography", anchor = "register-another-family", tests = ["tests/test_text_fitting.py::StyledMeasurement.test_registered_families_load_by_key"] }
+"font_table.license" = { page = "styling/typography", anchor = "register-another-family", tests = ["tests/test_font_delivery.py::SelectionTest.test_select_faces_order_spans_licence_and_measured_digests"] }
+
+"styles.fill" = { page = "styling/shapes", examples = ["styling/plain"], probe = true }
+"styles.stroke" = { page = "styling/shapes", examples = ["styling/kind", "styling/square"], probe = true }
+"styles.stroke_width" = { page = "styling/shapes", anchor = "square-corners-and-a-dashed-outline", examples = ["styling/square"], probe = true }
+"styles.radius" = { page = "styling/shapes", anchor = "square-corners-and-a-dashed-outline", examples = ["styling/square"], probe = true }
+"styles.dash" = { page = "styling/shapes", anchor = "square-corners-and-a-dashed-outline", examples = ["styling/square"], probe = true }
+"styles.header_fill" = { page = "styling/shapes", anchor = "transit-header-and-divider", probe = true }
+"styles.divider" = { page = "styling/shapes", anchor = "transit-header-and-divider", probe = true }
+"styles.content_wrap_px" = { page = "styling/typography", anchor = "description-wrapping", examples = ["styling/text"], probe = true }
+"styles.head" = { page = "styling/arrowheads", examples = ["styling/plain"], probe = true }
+"styles.head_size" = { page = "styling/arrowheads", anchor = "head-size", examples = ["styling/plain", "styling/large"], probe = true }
+"styles.head_style" = { page = "styling/arrowheads", anchor = "head-style", examples = ["styling/hollow"], probe = true }
+"styles.label_padding" = { page = "styling/messages", anchor = "padded-label", examples = ["styling/label"], probe = true }
+"styles.label_backing" = { page = "styling/messages", anchor = "padded-label", examples = ["styling/label"], probe = true }
+"styles.turn_radius" = { page = "styling/messages", anchor = "square-turns", examples = ["styling/turns", "styling/sharp"], probe = true }
+"styles.title_colour" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.title_font" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.title_size" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.title_weight" = { page = "styling/typography", anchor = "description-wrapping", examples = ["styling/text"], probe = true }
+"styles.heading_colour" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.heading_font" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.heading_size" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.heading_weight" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.description_colour" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.description_font" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.description_size" = { page = "styling/typography", anchor = "description-wrapping", examples = ["styling/text"], probe = true }
+"styles.description_weight" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.type_colour" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.type_font" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.type_size" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.type_weight" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.subtitle_colour" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.subtitle_font" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.subtitle_size" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.subtitle_weight" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.label_colour" = { page = "styling/messages", probe = true }
+"styles.label_font" = { page = "styling/messages", probe = true }
+"styles.label_size" = { page = "styling/messages", probe = true }
+"styles.label_weight" = { page = "styling/messages", anchor = "padded-label", examples = ["styling/label"], probe = true }
+"styles.canvas.background" = { page = "styling/palette", anchor = "canvas", probe = true }
+"styles.canvas.surface" = { page = "styling/palette", anchor = "canvas", probe = true }
+
+"cli.source" = { page = "rendering/cli", anchor = "input-and-output", tests = ["tests/test_cli.py::CliTests.test_stdin_reads_utf8_and_uses_working_directory_config"] }
+"cli.--config" = { page = "rendering/cli", anchor = "input-and-output", tests = ["tests/test_cli.py::CliTests.test_explicit_config_resolves_from_working_directory"] }
+"cli.--provider" = { page = "rendering/cli", anchor = "input-and-output", tests = ["tests/test_cli.py::CliTests.test_providers_and_instance_are_host_settings"] }
+"cli.--alt" = { page = "rendering/cli", anchor = "input-and-output", tests = ["tests/test_cli.py::CliTests.test_file_to_stdout"] }
+"cli.--output" = { page = "rendering/cli", anchor = "input-and-output", tests = ["tests/test_cli.py::CliTests.test_output_file_is_replaced_on_success"] }
+"cli.--width" = { page = "rendering/cli", anchor = "per-render-overrides", tests = ["tests/test_cli.py::CliTests.test_overrides_reach_layout_and_record_their_option"] }
+"cli.--wrap-px" = { page = "rendering/cli", anchor = "per-render-overrides", tests = ["tests/test_cli.py::CliTests.test_wrap_px_override_reaches_layout_and_records_its_option"] }
+"cli.--numbered" = { page = "rendering/cli", anchor = "per-render-overrides", check = "host_options" }
+"cli.--unnumbered" = { page = "rendering/cli", anchor = "per-render-overrides", check = "host_options" }
+"cli.--instance" = { page = "rendering/cli", anchor = "per-render-overrides", tests = ["tests/test_cli.py::CliTests.test_providers_and_instance_are_host_settings"] }
+"cli.--mode" = { page = "rendering/cli", anchor = "per-render-overrides", tests = ["tests/test_host_theming.py::CliThemingTest.test_mode_hook_and_link_fonts_to_output"] }
+"cli.--scheme-attribute" = { page = "rendering/cli", anchor = "per-render-overrides", tests = ["tests/test_host_theming.py::CliThemingTest.test_mode_hook_and_link_fonts_to_output"] }
+"cli.--scheme-light" = { page = "rendering/cli", anchor = "per-render-overrides", check = "host_options" }
+"cli.--scheme-dark" = { page = "rendering/cli", anchor = "per-render-overrides", tests = ["tests/test_host_theming.py::CliThemingTest.test_mode_hook_and_link_fonts_to_output"] }
+"cli.--fonts" = { page = "rendering/cli", anchor = "per-render-overrides", check = "host_options" }
+"cli.--version" = { page = "rendering/cli", anchor = "input-and-output", check = "host_options" }
+
+"python.text" = { page = "rendering/python", anchor = "parameters", tests = ["tests/test_acceptance.py::Figure.test_cli_matches_python"] }
+"python.source" = { page = "rendering/python", anchor = "parameters", tests = ["tests/test_acceptance.py::Figure.test_cli_matches_python"] }
+"python.config" = { page = "rendering/python", anchor = "parameters", tests = ["tests/test_acceptance.py::Figure.test_cli_matches_python"] }
+"python.providers" = { page = "rendering/python", anchor = "parameters", tests = ["tests/test_acceptance.py::Figure.test_cli_matches_python"] }
+"python.alt" = { page = "rendering/python", anchor = "parameters", tests = ["tests/test_acceptance.py::Figure.test_cli_matches_python"] }
+"python.instance" = { page = "rendering/python", anchor = "parameters", check = "host_options" }
+"python.width" = { page = "rendering/python", anchor = "parameters", check = "host_options" }
+"python.numbered" = { page = "rendering/python", anchor = "parameters", check = "host_options" }
+"python.wrap_px" = { page = "rendering/python", anchor = "parameters", check = "host_options" }
+"python.mode" = { page = "rendering/python", anchor = "parameters", check = "host_options", tests = ["tests/test_host_theming.py::HostThemingTest.test_mode_and_hook_options"] }
+"python.scheme_attribute" = { page = "rendering/python", anchor = "parameters", check = "host_options", tests = ["tests/test_host_theming.py::HostThemingTest.test_mode_and_hook_options"] }
+"python.scheme_values" = { page = "rendering/python", anchor = "parameters", check = "host_options", tests = ["tests/test_host_theming.py::HostThemingTest.test_mode_and_hook_options"] }
+"python.fonts" = { page = "rendering/python", anchor = "parameters", tests = ["tests/test_acceptance.py::FontDelivery.test_link_and_name_differ_only_by_faces_and_alias"] }
+"python.font_base" = { page = "rendering/python", anchor = "parameters", tests = ["tests/test_acceptance.py::FontDelivery.test_link_and_name_differ_only_by_faces_and_alias"] }
+"api.render" = { page = "rendering/python", tests = ["tests/test_acceptance.py::Figure.test_cli_matches_python"] }
+"api.RenderResult" = { page = "rendering/python", anchor = "renderresult-and-scene", tests = ["tests/test_scene_identity.py::DefaultsTest.test_render_result_defaults"] }
+"api.Scene" = { page = "rendering/python", anchor = "renderresult-and-scene", tests = ["tests/test_scene_identity.py::DefaultsTest.test_scene_record_defaults"] }
+"api.Diagnostic" = { page = "diagnostics/index", anchor = "failure-handling", tests = ["tests/test_acceptance.py::Figure.test_renders_clean_and_complete"] }
+"api.DiagramError" = { page = "diagnostics/index", anchor = "failure-handling", tests = ["tests/test_acceptance.py::Contrast.test_low_contrast_warns_by_default_and_fails_under_error"] }
+
+"directive.alt" = { page = "rendering/sphinx", anchor = "directive-options", tests = ["tests/test_sphinx.py::DirectiveTest.test_missing_alt_points_at_the_directive"] }
+"directive.numbered" = { page = "rendering/sphinx", anchor = "directive-options", tests = ["tests/test_sphinx.py::DirectiveTest.test_renders_each_fence_with_its_own_instance"] }
+"directive.unnumbered" = { page = "rendering/sphinx", anchor = "directive-options", tests = ["tests/test_sphinx.py::DirectiveTest.test_renders_each_fence_with_its_own_instance"] }
+"directive.width" = { page = "rendering/sphinx", anchor = "directive-options", tests = ["tests/test_sphinx.py::DirectiveTest.test_renders_each_fence_with_its_own_instance"] }
+"directive.wrap-px" = { page = "rendering/sphinx", anchor = "directive-options", tests = ["tests/test_sphinx.py::DirectiveTest.test_wrap_px_applies_to_its_own_fence_only"] }
+"directive.mode" = { page = "rendering/sphinx", anchor = "directive-options", tests = ["tests/test_sphinx.py::ThemeHostTest.test_mode_option_and_scheme_config_reach_the_pipeline"] }
+"directive.fonts" = { page = "rendering/sphinx", anchor = "directive-options", tests = ["tests/test_sphinx.py::ThemeHostTest.test_mode_option_and_scheme_config_reach_the_pipeline"] }
+"sphinx.diagram_config" = { page = "rendering/sphinx", anchor = "build-settings", tests = ["tests/test_sphinx.py::DirectiveTest.test_explicit_config_and_providers_from_conf"] }
+"sphinx.diagram_providers" = { page = "rendering/sphinx", anchor = "build-settings", tests = ["tests/test_sphinx.py::DirectiveTest.test_explicit_config_and_providers_from_conf"] }
+"sphinx.diagram_scheme_attribute" = { page = "rendering/sphinx", anchor = "build-settings", tests = ["tests/test_sphinx.py::ThemeHostTest.test_mode_option_and_scheme_config_reach_the_pipeline"] }
+"sphinx.diagram_scheme_values" = { page = "rendering/sphinx", anchor = "build-settings", tests = ["tests/test_sphinx.py::ThemeHostTest.test_mode_option_and_scheme_config_reach_the_pipeline"] }
+"sphinx.diagram_on_error" = { page = "rendering/sphinx", anchor = "build-and-error-handling", tests = ["tests/test_sphinx.py::DirectiveTest.test_log_mode_keeps_errors_local_to_the_page"] }
+
+"diagnostics.SYNTAX" = { page = "diagnostics/index", anchor = "syntax", behaviour = true }
+"diagnostics.ESCAPE" = { page = "diagnostics/index", anchor = "escape", behaviour = true }
+"diagnostics.DUPLICATE" = { page = "diagnostics/index", anchor = "duplicate", behaviour = true }
+"diagnostics.KIND" = { page = "diagnostics/index", anchor = "kind", behaviour = true }
+"diagnostics.ROLE" = { page = "diagnostics/index", anchor = "role", behaviour = true }
+"diagnostics.UNKNOWN" = { page = "diagnostics/index", anchor = "unknown", behaviour = true }
+"diagnostics.ENDPOINT" = { page = "diagnostics/index", anchor = "endpoint", behaviour = true }
+"diagnostics.TRANSIT" = { page = "diagnostics/index", anchor = "transit", behaviour = true }
+"diagnostics.PLACEMENT" = { page = "diagnostics/index", anchor = "placement", examples = ["layout/under-invalid"], behaviour = true }
+"diagnostics.WIDTH" = { page = "diagnostics/index", anchor = "width", behaviour = true }
+"diagnostics.ROUTE" = { page = "diagnostics/index", anchor = "route", behaviour = true }
+"diagnostics.PLUGIN" = { page = "diagnostics/index", anchor = "plugin", behaviour = true }
+"diagnostics.GLYPH" = { page = "diagnostics/index", anchor = "glyph", behaviour = true }
+"diagnostics.CONFIG" = { page = "diagnostics/index", anchor = "config", behaviour = true }
+"diagnostics.PROVIDER" = { page = "diagnostics/index", anchor = "provider", behaviour = true }
+"diagnostics.FONT" = { page = "diagnostics/index", anchor = "font", behaviour = true }
+"diagnostics.ALT" = { page = "diagnostics/index", anchor = "alt", behaviour = true }
+"diagnostics.OPTIONS" = { page = "diagnostics/index", anchor = "options", behaviour = true }
+"diagnostics.IO" = { page = "diagnostics/index", anchor = "io", behaviour = true }

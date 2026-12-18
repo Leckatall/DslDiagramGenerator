@@ -1,0 +1,7 @@
+group "Shop server" {
+    scheduler = component "Scheduler" type "Cron"
+    api = component "Orders API" "Serves customers"
+    cleanup = component "Cleanup job" "Deletes expired baskets"
+}
+scheduler -> cleanup "Starts at 02:00"
+cleanup -> scheduler "Rows removed" notification

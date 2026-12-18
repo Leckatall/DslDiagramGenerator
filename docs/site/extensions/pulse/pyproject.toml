@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pulse"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["dsl-diagram"]
+
+[project.entry-points."dsl_diagram.providers"]
+pulse = "pulse:register"
+
+[tool.setuptools]
+py-modules = ["pulse"]

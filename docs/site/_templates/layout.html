@@ -1,0 +1,126 @@
+{#- Site layout on top of Sphinx's built-in "basic" theme. Local assets only. -#}
+{%- extends "!layout.html" %}
+{%- set is_home = pagename == root_doc %}
+
+{%- block htmltitle %}
+    <title>{% if is_home %}{{ docstitle|e }}{% else %}{{ title|striptags|e }}{{ titlesuffix }}{% endif %}</title>
+    <meta name="color-scheme" content="light dark" />
+{%- endblock %}
+
+{%- block body_tag %}<body class="{{ 'page-home' if is_home else 'page-doc' }}">
+<a class="skip-link" href="#main-content">Skip to content</a>
+{%- endblock %}
+
+{%- macro search_form(id) %}
+      <form class="site-search" action="{{ pathto('search') }}" method="get" role="search">
+        <label class="visually-hidden" for="{{ id }}">Search the documentation</label>
+        <svg class="icon site-search__icon" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="{{ id }}" class="site-search__input" type="search" name="q" placeholder="Search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+        <kbd class="site-search__key" aria-hidden="true">/</kbd>
+      </form>
+{%- endmacro %}
+
+{%- block header %}
+<header class="site-header">
+  <div class="site-header__inner">
+    <button class="icon-button nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <a class="brand" href="{{ pathto(root_doc)|e }}"{% if is_home %} aria-current="page"{% endif %}>
+      <svg class="brand__mark" aria-hidden="true" viewBox="0 0 32 32" width="28" height="28"><rect class="brand__box" x="3" y="5" width="11" height="9" rx="2"/><rect class="brand__box brand__box--accent" x="18" y="18" width="11" height="9" rx="2"/><path class="brand__route" d="M8.5 14v8.5H15"/><path class="brand__head" d="m14 19.5 3 3-3 3"/></svg>
+      <span class="brand__name">DslDiagram<wbr />Generator</span>
+    </a>
+    <div class="site-header__tools">
+      {{ search_form("site-search-header") }}
+      <button class="icon-button theme-toggle" type="button" data-theme-toggle>
+        <svg class="icon theme-toggle__auto" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8"/><path class="icon-fill" d="M12 4a8 8 0 0 1 0 16z"/></svg>
+        <svg class="icon theme-toggle__light" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+        <svg class="icon theme-toggle__dark" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>
+        <span class="visually-hidden" data-theme-label>Colour scheme: automatic</span>
+      </button>
+    </div>
+  </div>
+</header>
+{%- endblock %}
+
+{%- block relbar1 %}{% endblock %}
+{%- block relbar2 %}{% endblock %}
+
+{%- block content %}
+<div class="site-shell{% if display_toc and pagename != root_doc and pagename != 'search' %} has-page-toc{% endif %}">
+  {#- Every caption of the root toctree is a group. All levels are rendered so
+      site.js can fold the branches that do not hold the current page. #}
+  <nav id="site-nav" class="site-sidebar" aria-label="Documentation">
+    <div class="site-sidebar__inner">
+      <div class="site-sidebar__search">{{ search_form("site-search-nav") }}</div>
+      <p class="site-sidebar__home"><a href="{{ pathto(root_doc)|e }}"{% if is_home %} aria-current="page"{% endif %}>{{ shorttitle|e }}</a></p>
+      {{ toctree(maxdepth=3, collapse=False, includehidden=True, titles_only=True) }}
+    </div>
+  </nav>
+  <div class="nav-backdrop" data-nav-close hidden></div>
+  {%- set page_toc = display_toc and pagename != root_doc and pagename != 'search' %}
+
+  {#- The article carries role="main": Sphinx search reads result summaries
+      from [role=main], so breadcrumbs, contents and pager stay outside it. #}
+  <div class="site-main">
+    {%- if not is_home and pagename != 'search' %}
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="{{ pathto(root_doc)|e }}">{{ shorttitle|e }}</a></li>
+        {%- if site_section %}
+        <li><span class="breadcrumbs__section">{{ site_section|e }}</span></li>
+        {%- endif %}
+        {%- for parent in parents %}
+        <li><a href="{{ parent.link|e }}">{{ parent.title }}</a></li>
+        {%- endfor %}
+        <li><span aria-current="page">{{ title }}</span></li>
+      </ol>
+    </nav>
+    {%- endif %}
+    {%- if page_toc %}
+    <details class="page-toc page-toc--inline" data-page-toc-inline>
+      <summary>On this page</summary>
+      {{ toc }}
+    </details>
+    {%- endif %}
+    <article id="main-content" class="body" role="main" tabindex="-1">
+      {% block body %} {% endblock %}
+    </article>
+    {%- if (prev or next) and not is_home and pagename != 'search' %}
+    <nav class="pager" aria-label="Previous and next pages">
+      {%- if prev %}
+      <a class="pager__link pager__link--prev" href="{{ prev.link|e }}" rel="prev">
+        <span class="pager__label">Previous</span>
+        <span class="pager__title">{{ prev.title }}</span>
+      </a>
+      {%- endif %}
+      {%- if next %}
+      <a class="pager__link pager__link--next" href="{{ next.link|e }}" rel="next">
+        <span class="pager__label">Next</span>
+        <span class="pager__title">{{ next.title }}</span>
+      </a>
+      {%- endif %}
+    </nav>
+    {%- endif %}
+  </div>
+  {%- if page_toc %}
+  <aside class="page-toc page-toc--rail" aria-labelledby="page-toc-heading">
+    <p id="page-toc-heading" class="page-toc__heading">On this page</p>
+    {{ toc }}
+  </aside>
+  {%- endif %}
+</div>
+{%- endblock %}
+
+{%- block footer %}
+<footer class="site-footer" role="contentinfo">
+  <div class="site-footer__inner">
+    <a class="site-footer__brand" href="{{ pathto(root_doc)|e }}">{{ shorttitle|e }}</a>
+    {%- if last_updated %}
+    <span>Last updated {{ last_updated|e }}</span>
+    {%- endif %}
+    <a href="#main-content" class="site-footer__top">Back to top</a>
+  </div>
+</footer>
+{%- endblock %}

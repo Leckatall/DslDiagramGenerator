@@ -1,0 +1,13 @@
+group "Receive" {
+    upload = component "Upload form" "Accepts a CSV file"
+}
+group "Validate" {
+    checker = component "Row checker" "Rejects malformed rows"
+}
+group "Store" {
+    loader = component "Loader" "Writes rows in batches"
+}
+upload -> checker "Sends rows"
+checker -> loader "Passes valid rows"
+loader -> checker "Row count" notification
+checker -> upload "Shows summary" notification

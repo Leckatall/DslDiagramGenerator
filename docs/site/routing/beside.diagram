@@ -1,0 +1,4 @@
+a = component "Client"
+b = component "API"
+c = component "Cache"
+a -> b "Read"

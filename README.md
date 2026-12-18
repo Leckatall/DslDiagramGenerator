@@ -4,7 +4,23 @@ Describe a flow in text and render it to a standalone SVG or embed it in a
 Sphinx page. The project configuration defines the vocabulary, fonts, width
 limit and light and dark palettes.
 
-The [maintainer handbook](docs/handbook/README.md) follows a diagram from source to SVG.
+![Client sends a request to Server, which returns the result.](docs/examples/starter.svg)
+
+The [technical reference](docs/site/index.md) covers the language, layout,
+routing, configuration and rendering interfaces. Start with
+[installation and a first render](docs/site/quickstart.md), look up a
+[statement or option](docs/site/reference.md), or find a
+[diagnostic and correction](docs/site/diagnostics/index.md). The
+[maintainer handbook](docs/handbook/README.md) follows a diagram from source to SVG.
+
+## Browse the documentation
+
+From a checkout with [uv](https://docs.astral.sh/uv/getting-started/installation/),
+run `uv run --locked --extra sphinx sphinx-build -E -W --keep-going -b html docs/site build/docs/html`.
+Open `build/docs/html/index.html` for illustrated feature comparisons
+and twelve [worked examples](docs/site/gallery/index.md) with downloadable inputs.
+Run `uv run --locked --extra sphinx python docs/examples/check_site.py build/docs/html`
+to verify the built pages and reproduce the examples.
 
 ## Render your first diagram
 

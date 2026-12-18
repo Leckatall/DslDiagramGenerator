@@ -1,0 +1,5 @@
+group "App" across {
+    b = component "API"
+    a = component "Client"
+}
+a -> b "Read"

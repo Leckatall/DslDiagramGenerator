@@ -1,0 +1,84 @@
+contrast_check = "error"
+font_license = "../../../../dsl_diagram/starter_data/fonts/OFL.txt"
+width = 480
+numbered = false
+font = "Lato"
+regular = "../../../../dsl_diagram/starter_data/fonts/Lato-Regular.ttf"
+bold = "../../../../dsl_diagram/starter_data/fonts/Lato-Bold.ttf"
+title_px = 16
+label_px = 14
+wrap_px = 140
+
+[kinds]
+stage = "frame"
+station = "box"
+sample = "box"
+job = "box"
+artifact = "box"
+call = "solid"
+
+[light]
+paper = "#ffffff"
+fill = "#eef2f7"
+ink = "#1b2430"
+line = "#4a5a70"
+
+[dark]
+paper = "#11151b"
+fill = "#1e2631"
+ink = "#e8edf4"
+line = "#9fb3cc"
+
+[role_styles.message]
+label_backing = "canvas"
+
+[kind_styles.job]
+fill = "#e3effc"
+stroke = "#2f6db5"
+
+[kind_styles.job.dark]
+fill = "#17304d"
+stroke = "#7fb0ec"
+
+[kind_styles.artifact]
+fill = "#fdf0dc"
+stroke = "#a86a1c"
+radius = 0
+
+[kind_styles.artifact.dark]
+fill = "#3a2a14"
+stroke = "#e0a75a"
+
+[styles.internal]
+stroke = "#7a63b3"
+dash = [6, 3]
+heading_colour = "#4b3a80"
+
+[styles.internal.dark]
+stroke = "#a28cd8"
+heading_colour = "#d9ccff"
+
+[styles.internal.descendants]
+description_colour = "#4b3a80"
+
+[styles.internal.descendants.dark]
+description_colour = "#c9bdf0"
+
+[styles.internal.descendants.node]
+stroke_width = 1
+
+[styles.internal.descendants.message]
+label_colour = "#4b3a80"
+
+[styles.internal.descendants.message.dark]
+label_colour = "#c9bdf0"
+
+[styles.highlight]
+stroke = "#c0392b"
+stroke_width = 3
+head = "#c0392b"
+head_size = 12
+
+[styles.highlight.dark]
+stroke = "#ff8a7a"
+head = "#ff8a7a"

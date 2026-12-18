@@ -1,0 +1,10 @@
+group "Library" across {
+    member = component "Member" type "Card holder"
+    desk = component "Loans desk"
+}
+catalogue = component "Catalogue" type "Database"
+catalogue under desk
+member -> desk "Reserves a book"
+desk -> catalogue "Places hold"
+catalogue -> desk "Hold placed" notification
+desk -> member "Ready to collect" notification
