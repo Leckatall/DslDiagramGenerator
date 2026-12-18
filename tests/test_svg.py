@@ -271,6 +271,70 @@ class MessageTest(unittest.TestCase):
         self.assertEqual(parse(render(scene)).find("g").get("data-via"), "port")
 
 
+class RoundedShaftTest(unittest.TestCase):
+    """A shaft with a rounded turn is a path of lines and circular arcs; any
+    other shaft is the polyline it has always been."""
+
+    L = ((0, 0), (20, 0), (20, 30))  # east, then south at (20, 0)
+
+    def shaft(self, shaft, radii=(), dash=()) -> ET.Element:
+        x, y = shaft[-1]
+        bent = replace(build_scene().edges[0], points=shaft, shaft=shaft,
+                       head=((x, y + 10), (x - 5, y), (x + 5, y)), radii=radii, dash=dash)
+        group, = parse(render(replace(build_scene(), edges=(bent,)))).findall("g")
+        return group[0]
+
+    def svg(self, shaft, radii=(), dash=()) -> str:
+        x, y = shaft[-1]
+        bent = replace(build_scene().edges[0], points=shaft, shaft=shaft,
+                       head=((x, y + 10), (x - 5, y), (x + 5, y)), radii=radii, dash=dash)
+        return render(replace(build_scene(), edges=(bent,)))
+
+    def test_one_rounded_turn(self):
+        self.assertIn('<path class="shaft stroke-line fill-none w2" d="M0 0L14 0A6 6 0 0 1 20 6L20 30"/>',
+                      self.svg(self.L, (6,)))
+
+    def test_mirrored_turn_sweeps_the_other_way(self):
+        shaft = self.shaft(((0, 40), (20, 40), (20, 10)), (6,))
+        self.assertEqual(shaft.get("d"), "M0 40L14 40A6 6 0 0 0 20 34L20 10")
+
+    def test_arcs_that_meet_write_no_empty_line(self):
+        u = ((0, 0), (20, 0), (20, 12), (0, 12))
+        self.assertEqual(self.shaft(u, (6, 6)).get("d"), "M0 0L14 0A6 6 0 0 1 20 6A6 6 0 0 1 14 12L0 12")
+        self.assertEqual(self.shaft(((0, 0), (6, 0), (6, 30)), (6,)).get("d"), "M0 0A6 6 0 0 1 6 6L6 30")
+
+    def test_a_square_corner_among_rounded_ones(self):
+        u = ((0, 0), (20, 0), (20, 12), (0, 12))
+        self.assertEqual(self.shaft(u, (6, 0)).get("d"), "M0 0L14 0A6 6 0 0 1 20 6L20 12L0 12")
+
+    def test_square_corners_keep_the_polyline(self):
+        expected = '<polyline class="shaft stroke-line fill-none w2" points="0,0 20,0 20,30"/>'
+        for radii in ((), (0,)):
+            with self.subTest(radii=radii):
+                svg = self.svg(self.L, radii)
+                self.assertIn(expected, svg)
+                self.assertNotIn('class="shaft', svg.replace(expected, ""))
+
+    def test_dash_stays_on_a_rounded_shaft(self):
+        shaft = self.shaft(self.L, (6,), dash=(7, 4))
+        self.assertEqual((shaft.tag, shaft.get("stroke-dasharray")), ("path", "7 4"))
+        self.assertEqual(shaft.get("class").split(), ["shaft", "stroke-line", "fill-none", "w2"])
+
+    def test_rejects_radii_that_do_not_fit_the_shaft(self):
+        rows = [
+            (self.L, (6, 6)),                     # one per turn
+            (self.L, (-1,)),                      # nonnegative
+            (self.L, (21,)),                      # room is min(20, 30) = 20
+            (((0, 0), (10, 0), (20, 0)), (2,)),   # not a turn
+            (((0, 0), (10, 10), (10, 30)), (2,)),  # not axis-aligned
+            (self.L, (1.5,)),
+            (self.L, (True,)),
+        ]
+        for shaft, radii in rows:
+            with self.subTest(shaft=shaft, radii=radii), self.assertRaises((TypeError, ValueError)):
+                self.svg(shaft, radii)
+
+
 class EscapingTest(unittest.TestCase):
     def test_text_and_alt_are_escaped_exactly_once(self):
         svg = render(alt='a < b & "c"')

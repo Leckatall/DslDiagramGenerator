@@ -189,8 +189,8 @@ class ParityFixtureTest(unittest.TestCase):
         kinds = {e.key: e.kind for e in result.geometry.edges}
         cues = {}
         for g in groups:
-            shaft = g.find(f"{ns}polyline")
-            head = g.find(f"{ns}path") if g.find(f"{ns}path") is not None else g.find(f"{ns}polygon")
+            shaft, = [e for e in g if "shaft" in e.get("class", "").split()]
+            head, = [e for e in g if "head" in e.get("class", "").split()]
             cues[kinds[int(g.get("data-edge"))]] = (shaft.get("stroke-dasharray"), head.tag,
                                                     g.find(f"{ns}rect") is not None)
         self.assertEqual(cues["notification"][0], "7 4")

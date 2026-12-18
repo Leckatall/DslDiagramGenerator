@@ -76,6 +76,9 @@ TEXT_ROLES: Mapping[Role, tuple[TextRole, ...]] = MappingProxyType({
 DEFAULT_CONTENT_WRAP_PX = 150
 """Fallback wrap target for description, type and subtitle (G04)."""
 
+DEFAULT_TURN_RADIUS = 6
+"""Fallback radius of a message's turns; each turn may shrink to fit."""
+
 DEFAULT_FONT = "default"
 """Key of the family built from the top-level ``font``/``regular``/``bold``."""
 
@@ -150,7 +153,9 @@ class ShapeStyle:
 
 @dataclass(frozen=True)
 class EdgeStyle:
-    """Resolved look of a relationship; ``sources`` as on ``ShapeStyle``."""
+    """Resolved look of a relationship; ``sources`` as on ``ShapeStyle``.
+    ``turn_radius`` is the largest radius a turn is drawn with; 0 draws
+    square corners."""
 
     stroke: ModeColour
     head: ModeColour
@@ -161,6 +166,7 @@ class EdgeStyle:
     head_style: HeadStyle
     label_padding: int
     label: TextStyle
+    turn_radius: int = DEFAULT_TURN_RADIUS
     sources: Mapping[str, Span] = field(default_factory=dict, compare=False, hash=False)
 
     def __post_init__(self) -> None:
@@ -267,6 +273,7 @@ def _properties() -> Mapping[str, Property]:
         Property("head_style", Domain.HEAD_STYLE, MESSAGES, False),
         Property("label_padding", Domain.INT, MESSAGES, True, 0, 8),
         Property("label_backing", Domain.COLOUR, MESSAGES, False),
+        Property("turn_radius", Domain.INT, MESSAGES, True, 0, 32),
     ]
     for text_role in TextRole:
         roles = frozenset(r for r, found in TEXT_ROLES.items() if text_role in found)

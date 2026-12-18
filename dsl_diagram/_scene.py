@@ -193,7 +193,10 @@ class SceneEdge:
     holds one DrawText per line inside ``label_rect``. ``dash`` is empty for a
     solid line. ``width`` is the shaft width (``_strokes.Line`` default).
     ``head_inner`` is a hollow head's inner ring and ``backing`` marks a
-    painted label backing; both are paint-only."""
+    painted label backing; both are paint-only. ``radii`` holds the drawn
+    radius of each turn, one per interior vertex of ``shaft`` (the same
+    turns as ``points``) in path order; 0 draws a square corner and an empty
+    tuple squares every corner. Rounding never moves ``points``."""
 
     key: EdgeKey
     source: str
@@ -212,6 +215,7 @@ class SceneEdge:
     width: int = 2
     head_inner: tuple[tuple[float, float], ...] | None = None
     backing: bool = False
+    radii: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -241,7 +245,8 @@ class Scene:
             tuple((f.key, f.rect, tuple(map(command_key, f.commands))) for f in self.frames),
             tuple((n.id, n.rect, tuple(map(command_key, n.commands))) for n in self.nodes),
             tuple((e.key, e.source, e.target, e.via, e.points, e.shaft, e.head,
-                   tuple(map(command_key, e.label)), e.label_rect, e.width) for e in self.edges),
+                   tuple(map(command_key, e.label)), e.label_rect, e.width, e.radii)
+                  for e in self.edges),
         )
 
     def frame(self, key: FrameKey) -> SceneFrame:

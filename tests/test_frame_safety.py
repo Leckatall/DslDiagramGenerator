@@ -4,6 +4,7 @@ The oracle samples routes pixel by pixel against frame rectangles and is
 independent of production collision helpers. Synthetic metrics; no fonts."""
 
 import itertools
+import re
 import unittest
 from xml.etree import ElementTree as ET
 
@@ -78,8 +79,52 @@ def check(test, d, scene):
     doc = ET.fromstring(svg.render_svg(scene, base.config(), alt="a", instance="t"))
     for g in doc.iter("{http://www.w3.org/2000/svg}g"):
         e = scene.edge(int(g.get("data-edge")))
-        shapes = [[tuple(map(int, p.split(","))) for p in s.get("points").split()] for s in g if s.get("points")]
-        test.assertEqual(shapes, [list(e.shaft), list(e.head)])
+        shaft, = [s for s in g if "shaft" in s.get("class", "").split()]
+        head, = [s for s in g if "head" in s.get("class", "").split()]
+        test.assertEqual(shaft_shape(shaft), (list(e.shaft), list(e.radii or (0,) * (len(e.shaft) - 2))))
+        test.assertEqual(_ints(head.get("points")), list(e.head))
+
+
+def _ints(points: str) -> list[tuple[int, int]]:
+    return [tuple(map(int, p.split(","))) for p in points.split()]
+
+
+def _sign(v: int) -> int:
+    return (v > 0) - (v < 0)
+
+
+def shaft_shape(element) -> tuple[list[tuple[int, int]], list[int]]:
+    """A drawn shaft's orthogonal vertices and per-turn radii: a polyline's
+    points with square turns, or a path whose arcs are replaced by the corner
+    they round. Of the two corners a quarter arc could round, the sweep flag
+    (1 = clockwise on screen) picks one."""
+    if element.tag.endswith("polyline"):
+        points = _ints(element.get("points"))
+        return points, [0] * (len(points) - 2)
+    points, arcs = [], {}
+    for command, args in re.findall(r"([MLA])([^MLA]*)", element.get("d")):
+        n = list(map(int, args.split()))
+        if command != "A":
+            points.append((n[0], n[1]))
+            continue
+        r, sweep, end, start = n[0], n[4], (n[5], n[6]), points[-1]
+        for corner in ((end[0], start[1]), (start[0], end[1])):
+            ux, uy = _sign(corner[0] - start[0]), _sign(corner[1] - start[1])
+            vx, vy = _sign(end[0] - corner[0]), _sign(end[1] - corner[1])
+            if (ux * vy - uy * vx > 0) == bool(sweep):
+                break
+        arcs[corner] = r
+        points += [corner, end]
+    vertices = []
+    for p in points:  # drop repeats and the arc ends lying along a segment
+        if vertices and vertices[-1] == p:
+            continue
+        if len(vertices) >= 2 and (vertices[-2][0] == vertices[-1][0] == p[0]
+                                   or vertices[-2][1] == vertices[-1][1] == p[1]):
+            vertices[-1] = p
+            continue
+        vertices.append(p)
+    return vertices, [arcs.get(v, 0) for v in vertices[1:-1]]
 
 
 def safe_or_route(test, text, line, obstruction, cfg=None):

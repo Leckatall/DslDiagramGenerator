@@ -194,8 +194,35 @@ class Relationships(Base):
         self.assertEqual(s.messages[1].label_backing, ModeColour("#fafafa", "#050505"))
 
 
+class TurnRadius(Base):
+    """``turn_radius`` is a message key: default 6, zero is a real setting."""
+
+    TEXT = 'a = api "A"\nb = api "B"\na -> b "go"\na -> b "back" @e\n'
+
+    def test_default_is_six(self):
+        s = self.styles('[styles.e]\nlabel_padding = 2\n', self.TEXT)
+        self.assertEqual((s.messages[1].turn_radius, s.messages[2].turn_radius), (6, 6))
+
+    def test_role_zero_and_named_style_wins(self):
+        s = self.styles('[role_styles.message]\nturn_radius = 0\n[styles.e]\nturn_radius = 12\n',
+                        self.TEXT)
+        self.assertEqual((s.messages[1].turn_radius, s.messages[2].turn_radius), (0, 12))
+        self.assertEqual(s.messages[1].sources["turn_radius"].line, BASE.count("\n") + 2)
+
+    def test_frame_descendants_reach_messages(self):
+        s = self.styles('[styles.g.descendants]\nturn_radius = 10\n',
+                        'area "A" @g {\n  a = api "A"\n  b = api "B"\n}\na -> b "go"\n')
+        self.assertEqual(s.messages[1].turn_radius, 10)
+
+    def test_mixed_named_style_rounds_only_messages(self):
+        s = self.styles('[styles.e]\nradius = 3\nturn_radius = 0\n',
+                        'a = api "A" @e\nb = api "B"\na -> b "go" @e\n')
+        self.assertEqual((s.elements["a"].radius, s.messages[1].turn_radius), (3, 0))
+        self.assertFalse(hasattr(s.elements["a"], "turn_radius"))
+
+
 class Identity(Base):
-    THEME = ('[kind_styles.docs]\nfill = "#00000d"\n[kind_styles.api]\nfill = "#00000a"\n')
+    THEME =('[kind_styles.docs]\nfill = "#00000d"\n[kind_styles.api]\nfill = "#00000a"\n')
 
     def test_shared_provider_aliases_differ(self):
         s = self.styles(self.THEME, 'a = docs "Same"\nb = api "Same"\n')
@@ -246,8 +273,8 @@ class Compatibility(unittest.TestCase):
                 for message in d.messages:
                     edge = d.styles.messages[message.key]
                     self.assertEqual((edge.stroke_width, edge.head_size, edge.label_padding,
-                                      edge.dash),
-                                     (2, 10, 0, tuple(registry[message.provider].dash)))
+                                      edge.dash, edge.turn_radius),
+                                     (2, 10, 0, tuple(registry[message.provider].dash), 6))
                     self.assertEqual(edge.label.size_px, config.label_px)
 
     def test_fallback_without_registry_uses_builtin_dash(self):

@@ -222,7 +222,9 @@ leg's endpoints, up to their least common ancestor. Never cross its title or
 an unrelated frame. Only an assigned transit corridor can pierce a leaf.
 The entire label projects onto the first straight segment before its first
 turn, with clear space on the chosen side. Include stroke, heads and dividers
-in collision checks. Paint cannot mask a violation.
+in collision checks. Paint cannot mask a violation. Draw each turn as a
+circular arc no larger than its segments allow, shrunk until it clears
+everything a path must avoid. Rounding never moves geometry.
 
 For the original unstyled reference profile the following minima are part of the layout inputs.
 All lengths include strokes. Use integer coordinates for box edges and lanes.
@@ -322,7 +324,7 @@ and [the Build contract](../tests/test_theming_contract.py).
 | `node` | `title`, `description`, `type` | shape keys and `content_wrap_px` |
 | `transit` | `title`, `subtitle` | shape keys and `content_wrap_px` |
 | `container` | `heading` | shape keys |
-| `message` | `label` | `head`, `head_size`, `head_style`, `label_backing`, `label_padding` |
+| `message` | `label` | `head`, `head_size`, `head_style`, `label_backing`, `label_padding`, `turn_radius` |
 
 Use integer CSS px. All roles accept `stroke` (line), `stroke_width`
 (default 2, 0–8 for shapes, 1–8 for messages) and `dash` (`solid`,
@@ -340,7 +342,8 @@ and 400. For instance `description_size` changes measurement.
 Heads default to line colour, size 10 (even 6–24, length equals width),
 style `filled` or optionally `hollow`. A hollow ring needs room inside
 the triangle. Try size 18 for a 4 px shaft. Label backing defaults to
-none and padding to 0 (0–8). Colours, dash and head style affect paint
+none and padding to 0 (0–8). Turns default to a 6 px `turn_radius`
+(0–32; 0 draws square corners). Colours, dash and head style affect paint
 alone. Other style keys affect geometry and must work in both modes.
 
 ### H. Installed providers

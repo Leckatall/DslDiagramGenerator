@@ -98,7 +98,7 @@ tests a successful render followed by a failed one at a narrower width.
 
 ## Inspect the SVG
 
-[`render_svg`](../../dsl_diagram/svg.py#L333) takes the scene's
+[`render_svg`](../../dsl_diagram/svg.py#L381) takes the scene's
 natural dimensions for `width`, `height` and the `viewBox`. The root has
 `role="img"` and `aria-labelledby` pointing to a `<title>` containing
 the escaped alternative text. Painting proceeds from paper to frames,
@@ -118,7 +118,9 @@ Three details explain many apparent differences between XML and geometry.
    SVG rectangle width of 94 px.
 2. **Arrow tips.** Each [message group](../../dsl_diagram/svg.py)
    carries its key, endpoints and optional transit. Match the polyline to
-   `edge.shaft` and the polygon to `edge.head`. The full route in
+   `edge.shaft` and the polygon to `edge.head`. A shaft with a rounded turn
+   is a path instead: each arc replaces the corner of `edge.shaft` at the
+   same position, with the radius from `edge.radii`. The full route in
    `edge.points` reaches the tip. [Opening Explorer](walkthrough.md#match-the-scene-to-the-svg)
    shows the numbers.
 3. **Text.** The renderer writes positioned text spans. [Scoped CSS](../../dsl_diagram/_svg_style.py)
@@ -127,7 +129,7 @@ Three details explain many apparent differences between XML and geometry.
    the fallback face may draw wider text at the same coordinates.
 
 When inlining several diagrams, pass a different `instance` for each.
-The Python and CLI default is `diagram`. [`instance_prefix`](../../dsl_diagram/svg.py#L96)
+The Python and CLI default is `diagram`. [`instance_prefix`](../../dsl_diagram/svg.py#L97)
 encodes the key for XML IDs and CSS selectors. Repeating it also repeats
 the title ID. Sphinx supplies a key such as `page#1` automatically.
 

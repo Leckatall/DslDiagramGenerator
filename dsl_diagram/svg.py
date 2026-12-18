@@ -9,9 +9,10 @@ the painted stroke ends exactly on the outer bound.
 The XML follows the measured sketches in ``docs/examples``: one background
 rectangle, frame and node commands as direct children in paint order, then
 one ``<g data-edge="N">`` per message in ordinal order holding the shaft
-``polyline``, the head (a ``polygon``, or an even-odd ``path`` ring when
+(a ``polyline``, or a ``path`` of lines and circular arcs when a turn is
+rounded), the head (a ``polygon``, or an even-odd ``path`` ring when
 hollow), an optional label backing ``rect`` and a ``text`` of ``tspan``
-label lines.
+label lines. Arcs come from the scene's ``radii``; turn ends stay integers.
 
 Colours come from ``_svg_style`` (C5): every painted element carries its
 look's slot class ``k<n>`` and its paint-token classes. Stroke widths, font
@@ -28,7 +29,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from . import _svg_style
-from ._strokes import inset
+from ._strokes import inset, turn_arc, turn_room
 from ._style import ColourMode, EdgeStyle, ShapeStyle, TextRole
 from ._svg_style import DEFAULT_HOOK, SchemeHook, Usage
 from ._xml import escape as _escape
@@ -261,10 +262,7 @@ class _Writer:
         if edge.via is not None:
             attributes.append(f'data-via="{_escape(edge.via, "edge via")}"')
         w = self.width(edge.width, look)
-        parts = [
-            (f'<polyline class="shaft stroke-line fill-none w{w}"'
-             f' points="{_points(edge.shaft, "shaft", 2)}"{_dash(edge.dash, "shaft")}/>')
-        ]
+        parts = [_shaft(edge, w)]
         if edge.head_inner is not None:
             parts.append(f'<path class="head hollow fill-line"'
                          f' d="{_ring(edge.head)} {_ring(edge.head_inner)}"/>')
@@ -292,6 +290,56 @@ def _path(points: Sequence[Point], what: str) -> str:
     return f"M{_int(head[0], what)} {_int(head[1], what)}" + "".join(
         f"L{_int(x, what)} {_int(y, what)}" for x, y in rest
     )
+
+
+def _shaft(edge: SceneEdge, w: int) -> str:
+    """The shaft: a polyline, or a path when a turn is rounded."""
+    shaft = _points(edge.shaft, "shaft", 2)
+    dash = _dash(edge.dash, "shaft")
+    radii = _radii(edge.shaft, edge.radii)
+    if not any(radii):
+        return f'<polyline class="shaft stroke-line fill-none w{w}" points="{shaft}"{dash}/>'
+    return (f'<path class="shaft stroke-line fill-none w{w}"'
+            f' d="{_shaft_d(edge.shaft, radii)}"{dash}/>')
+
+
+def _radii(shaft: Sequence[Point], radii: Sequence[int]) -> tuple[int, ...]:
+    """Checked turn radii, one per interior vertex; empty squares them all.
+    Each radius fits its turn's room (``_strokes.turn_room``)."""
+    room = turn_room(tuple(shaft))
+    if not radii:
+        return (0,) * len(room)
+    if len(radii) != len(room):
+        raise ValueError(f"shaft has {len(room)} turns but {len(radii)} radii")
+    for r, most in zip(radii, room):
+        _int(r, "turn radius")
+        if not 0 <= r <= most:
+            raise ValueError(f"turn radius {r} is outside 0..{most}")
+    return tuple(radii)
+
+
+def _shaft_d(shaft: Sequence[Point], radii: Sequence[int]) -> str:
+    """Lines to each turn and a circular arc around each rounded one. A
+    line that would not move is left out."""
+    out = [f"M{shaft[0][0]} {shaft[0][1]}"]
+    at = shaft[0]
+
+    def line(p: Point) -> None:
+        nonlocal at
+        if p != at:
+            out.append(f"L{p[0]} {p[1]}")
+            at = p
+
+    for i, r in enumerate(radii, 1):
+        if not r:
+            line(shaft[i])
+            continue
+        start, end, sweep = turn_arc(shaft[i - 1], shaft[i], shaft[i + 1], r)
+        line(start)
+        out.append(f"A{r} {r} 0 0 {sweep} {end[0]} {end[1]}")
+        at = end
+    line(shaft[-1])
+    return "".join(out)
 
 
 def _ring(points: Sequence[tuple[float, float]]) -> str:

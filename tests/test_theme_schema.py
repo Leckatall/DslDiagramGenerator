@@ -153,6 +153,9 @@ class Rejected(Base):
             ('head_size = 9', 13, "even integer 6-24"),
             ('head_size = 26', 13, "even integer 6-24"),
             ('radius = 33', 10, "integer 0-32"),
+            ('turn_radius = 33', 15, "integer 0-32"),
+            ('turn_radius = -1', 15, "integer 0-32"),
+            ('turn_radius = "6"', 16, "integer 0-32"),
             ('title_weight = 500', 16, "400 or 700"),
             ('head_style = "open"', 15, '"filled" or "hollow"'),
             ('content_wrap_px = 20', 19, "integer 40-1000"),
@@ -170,6 +173,8 @@ class Rejected(Base):
     def test_mode_tables(self):
         d = self.config_error('[styles.x.dark]\nradius = 2\n', 2, 1, "changes geometry")
         self.assertIn("move it to [styles.x]", d.message)
+        d = self.config_error('[styles.x.dark]\nturn_radius = 2\n', 2, 1, "changes geometry")
+        self.assertIn("move it to [styles.x]", d.message)
         self.config_error('[styles.x.light]\ndash = "solid"\n', 2, 1, "cannot differ by mode")
         self.config_error('[styles.x.light]\nhead_style = "hollow"\n', 2, 1,
                           "cannot differ by mode")
@@ -183,6 +188,8 @@ class Rejected(Base):
     def test_key_not_applicable_to_role(self):
         self.config_error('[role_styles.node]\nhead_size = 10\n', 2, 1,
                           "'head_size' does not apply to nodes")
+        self.config_error('[role_styles.node]\nturn_radius = 4\n', 2, 1,
+                          "'turn_radius' does not apply to nodes")
         self.config_error('[styles.x.descendants.container]\ncontent_wrap_px = 100\n',
                           2, 1, "does not apply to containers")
 
@@ -300,6 +307,8 @@ class RegistryChecks(Base):
         d = self.resolve_error('[kind_styles.docs]\nhead_size = 10\n', self.TEXT, Code.CONFIG)
         self.assertEqual((d.code, d.span.line, d.span.column), (Code.CONFIG, BASE_LINES + 2, 1))
         self.assertEqual(d.message, "'head_size' does not apply to node kind 'docs'.")
+        d = self.resolve_error('[kind_styles.docs]\nturn_radius = 4\n', self.TEXT, Code.CONFIG)
+        self.assertEqual(d.message, "'turn_radius' does not apply to node kind 'docs'.")
 
     def test_leaf_kind_descendants(self):
         d = self.resolve_error('[kind_styles.docs.descendants]\nfill = "ink"\n', self.TEXT,

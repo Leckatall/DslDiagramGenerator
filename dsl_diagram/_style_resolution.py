@@ -26,6 +26,7 @@ from ._provider_api import provider_capabilities
 from ._style import (
     CANVAS_TOKEN,
     DEFAULT_CONTENT_WRAP_PX,
+    DEFAULT_TURN_RADIUS,
     DEFAULT_FONT,
     MODES,
     PALETTE_TOKENS,
@@ -302,6 +303,7 @@ class _Resolver:
             head_style=HeadStyle(layers.get("head_style", light, HeadStyle.FILLED)),
             label_padding=int(layers.get("label_padding", light, 0)),
             label=texts[0][1],
+            turn_radius=int(layers.get("turn_radius", light, DEFAULT_TURN_RADIUS)),
             sources=layers.sources(self.config),
         )
 

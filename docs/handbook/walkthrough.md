@@ -101,17 +101,26 @@ Search the generated SVG for `data-edge="3"`. The group also carries
 Here are the two shapes inside it, before the label.
 
 ```xml
-<polyline class="shaft stroke-line fill-none w2" points="468,306 634,306 634,537"/>
+<path class="shaft stroke-line fill-none w2" d="M468 306L628 306A6 6 0 0 1 634 312L634 537"/>
 <polygon class="head fill-line" points="634,547 629,537 639,537"/>
 ```
 
 Why does the line stop at 537? The last 10 px belong to the arrowhead.
 [`_Writer.edge`](../../dsl_diagram/svg.py) writes the shortened
-`shaft` as a polyline and the `head` as a polygon. Its first vertex is
+`shaft` and the `head` as a polygon. Its first vertex is
 the tip at y = 547. The same split on e4 leaves the shaft ending at
 x = 478 and the tip at x = 468. Look for `stroke-dasharray="7 4"` on
 that return shaft. [`arrow`](../../dsl_diagram/_geometry.py)
 ends every shaft at the base of its head.
+
+The bend at (634, 306) is drawn as a 6 px arc. The shaft runs to
+(628, 306), curves to (634, 312) and continues down. `edge.shaft` still
+lists the square corner, and `edge.radii` is `(6,)`, one radius per turn.
+[`fit_turns`](../../dsl_diagram/_geometry.py) gives each turn the
+message's `turn_radius`, shrunk until the curve fits its segments and
+clears every label, box, frame border and line. A shaft whose turns are
+all square stays a `polyline` with the points of `edge.shaft`. Set
+`turn_radius = 0` under `[role_styles.message]` to draw every route that way.
 
 ## Why a longer label fits a narrower page
 

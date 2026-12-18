@@ -415,8 +415,28 @@ def reference():
         for i, line in enumerate(BODY["local"].splitlines(), 3):
             group = svg.split(f'data-edge="{i}"')[1].split("</g>")[0]
             points = [(int(x)+496, int(y)+178) for x, y in re.findall(r"\((\d+), (\d+)\)", line)]
-            assert f"{points[1][0]},{points[1][1]}" in group
+            assert f"{points[1][0]},{points[1][1]}" in group or points[1] in arc_corners(group), LOCATION["local"]
     print("Handbook and available reference renders OK", flush=True)
+
+
+def arc_corners(group):
+    """The square corners a rounded shaft's arcs replace. Each quarter arc
+    could round (end x, start y) or (start x, end y); its sweep flag
+    (1 = clockwise on screen) picks the one whose turn matches."""
+    shaft = re.search(r'class="shaft[^"]*" d="([^"]*)"', group)
+    found, at = [], None
+    for command, args in re.findall(r"([MLA])([^MLA]*)", shaft.group(1) if shaft else ""):
+        n = list(map(int, args.split()))
+        end = (n[-2], n[-1])
+        if command == "A":
+            for corner in ((end[0], at[1]), (at[0], end[1])):
+                ux, uy = (corner[0] > at[0]) - (corner[0] < at[0]), (corner[1] > at[1]) - (corner[1] < at[1])
+                vx, vy = (end[0] > corner[0]) - (end[0] < corner[0]), (end[1] > corner[1]) - (end[1] < corner[1])
+                if (ux * vy - uy * vx > 0) == bool(n[4]):
+                    found.append(corner)
+                    break
+        at = end
+    return found
 
 
 def historical():

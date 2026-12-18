@@ -71,7 +71,8 @@ class DefaultsTest(unittest.TestCase):
                          ((0, 20), (-5, 10), (5, 10)), (), Rect(0, 0, 0, 0))
         for item in (frame, node, edge):
             self.assertEqual((item.kind, item.style, item.look), ("", None, 0))
-        self.assertEqual((edge.width, edge.head_inner, edge.backing), (Line().width, None, False))
+        self.assertEqual((edge.width, edge.head_inner, edge.backing, edge.radii),
+                         (Line().width, None, False, ()))
         scene = Scene(10, 10, (frame,), (node,), (edge,))
         self.assertEqual((scene.looks, scene.canvas), ((), None))
         hash(scene)

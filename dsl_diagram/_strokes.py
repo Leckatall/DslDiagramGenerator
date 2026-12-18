@@ -2,8 +2,9 @@
 
 The single source for every stroke-dependent number: ink reach, outline
 inset, frame contact, label offset and box, diagram-wide pitches, corner
-clearance, final-segment length and the hollow head's inner ring. Default
-arguments reproduce the fixed 2 px stroke and 10 x 10 head exactly.
+clearance, final-segment length, the hollow head's inner ring and the room,
+arc and ink of a rounded turn. Default arguments reproduce the fixed 2 px
+stroke and 10 x 10 head exactly.
 
 Lengths are integer px unless stated otherwise. Nothing here imports a
 layout stage.
@@ -21,6 +22,7 @@ from typing import Protocol, TypeAlias
 
 from ._provider_api import Spacing
 from ._scene import Point, Rect
+from ._style import DEFAULT_TURN_RADIUS
 
 SP = Spacing()
 
@@ -201,6 +203,61 @@ def min_final(head: Head, w: int) -> int:
     return head.length + reach(w)
 
 
+# ---------------------------------------------------------------------------
+# Rounded turns
+# ---------------------------------------------------------------------------
+
+
+def _length(p: Point, q: Point) -> int:
+    return abs(q[0] - p[0]) + abs(q[1] - p[1])
+
+
+def turn_room(shaft: tuple[Point, ...]) -> tuple[int, ...]:
+    """The largest radius each interior vertex of ``shaft`` can take: the
+    whole first or last segment, and half of a segment shared with another
+    turn, so neighbouring arcs never overlap. The last segment ends at the
+    head base, so an arc always finishes before the head."""
+    lengths = [_length(p, q) for p, q in itertools.pairwise(shaft)]
+    last = len(lengths) - 1
+    return tuple(
+        min(lengths[i - 1] if i == 1 else lengths[i - 1] // 2,
+            lengths[i] if i == last else lengths[i] // 2)
+        for i in range(1, len(lengths))
+    )
+
+
+def _unit(p: Point, q: Point) -> Point:
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    if (dx == 0) == (dy == 0):
+        raise ValueError(f"segment {p} -> {q} must be horizontal or vertical and nonzero")
+    return (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)
+
+
+def turn_arc(prev: Point, corner: Point, after: Point, r: int) -> tuple[Point, Point, int]:
+    """The arc that rounds ``corner`` with radius ``r``: its start on the
+    incoming segment, its end on the outgoing one and the SVG sweep flag
+    (1 for a clockwise turn on screen, where y grows downwards). Raises
+    ValueError unless the two segments meet at a right angle."""
+    (ux, uy), (vx, vy) = _unit(prev, corner), _unit(corner, after)
+    cross = ux * vy - uy * vx
+    if cross == 0:
+        raise ValueError(f"vertex {corner} is not a right-angled turn")
+    cx, cy = corner
+    return (cx - r * ux, cy - r * uy), (cx + r * vx, cy + r * vy), int(cross > 0)
+
+
+def bend_ink(prev: Point, corner: Point, after: Point, r: int, w: int) -> Rect:
+    """Conservative ink of the arc rounding ``corner``: the square between
+    the corner and the arc's centre, grown by the stroke's reach. At ``r``
+    0 it is the corner's own reach square."""
+    start, end, _ = turn_arc(prev, corner, after, r)
+    centre = (start[0] + end[0] - corner[0], start[1] + end[1] - corner[1])
+    xs = [p[0] for p in (corner, start, end, centre)]
+    ys = [p[1] for p in (corner, start, end, centre)]
+    k = reach(w)
+    return Rect(min(xs) - k, min(ys) - k, max(xs) - min(xs) + 2 * k, max(ys) - min(ys) + 2 * k)
+
+
 def effective_spacing(scope: StrokeScope = StrokeScope(), base: Spacing = SP) -> Spacing:
     """``base`` with the scope's stroke and head and the pitches, gap and
     corner clearance they need. ``effective_spacing() == Spacing()``."""
@@ -234,6 +291,11 @@ def edge_head(style) -> Head:
     if style is None:
         return Head()
     return Head(style.head_size, style.head_size, str(style.head_style) == "hollow")
+
+
+def edge_turn(style) -> int:
+    """The turn radius of an ``EdgeStyle``; the default for None."""
+    return style.turn_radius if style is not None else DEFAULT_TURN_RADIUS
 
 
 def outline(style) -> int:

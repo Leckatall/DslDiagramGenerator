@@ -15,9 +15,11 @@ from dsl_diagram._strokes import (
     Line,
     StrokeScope,
     arrow,
+    bend_ink,
     contact,
     corner_clear,
     covers_shaft,
+    edge_turn,
     effective_spacing,
     gap_min,
     head_inner,
@@ -31,6 +33,8 @@ from dsl_diagram._strokes import (
     pitch,
     reach,
     segment_ink,
+    turn_arc,
+    turn_room,
 )
 
 PATHS = (
@@ -162,6 +166,85 @@ class HeadTest(unittest.TestCase):
         points = ((0, 0), (0, 60), (40, 60))
         self.assertEqual(arrow(points, Head(10, 10, True)), arrow(points, Head(10, 10)))
         self.assertEqual(ink(points, Line(), Head(10, 10, True)), ink(points))
+
+
+# Each heading turning right (clockwise on screen, sweep 1) and left (sweep 0)
+# at the corner (20, 20), approached from 20 px away and left for 20 px.
+_HEADINGS = {"east": (1, 0), "south": (0, 1), "west": (-1, 0), "north": (0, -1)}
+_TURNS = [(a, b, sweep) for a, b, sweep in (
+    ("east", "south", 1), ("south", "west", 1), ("west", "north", 1), ("north", "east", 1),
+    ("east", "north", 0), ("north", "west", 0), ("west", "south", 0), ("south", "east", 0))]
+
+
+def _turn(a: str, b: str, corner=(20, 20), length=20):
+    (ux, uy), (vx, vy) = _HEADINGS[a], _HEADINGS[b]
+    cx, cy = corner
+    return (cx - length * ux, cy - length * uy), corner, (cx + length * vx, cy + length * vy)
+
+
+class TurnTest(unittest.TestCase):
+    """Rounded turns: room per corner, arc ends, sweep and conservative ink."""
+
+    def test_room_takes_whole_end_segments_and_halves_shared_ones(self):
+        self.assertEqual(turn_room(((0, 0), (40, 0))), ())
+        self.assertEqual(turn_room(((10, 10), (10, 60), (80, 60))), (50,))
+        # A bypass U with an odd channel: each turn takes 33 // 2.
+        self.assertEqual(turn_room(((0, 0), (30, 0), (30, 33), (12, 33))), (16, 16))
+        self.assertEqual(turn_room(((0, 0), (20, 0), (20, 40), (60, 40), (60, 47))), (20, 20, 7))
+
+    def test_arc_ends_and_sweep_for_all_eight_turns(self):
+        for a, b, sweep in _TURNS:
+            with self.subTest(turn=f"{a}->{b}"):
+                prev, corner, nxt = _turn(a, b)
+                (ux, uy), (vx, vy) = _HEADINGS[a], _HEADINGS[b]
+                start, end, found = turn_arc(prev, corner, nxt, 6)
+                self.assertEqual(start, (20 - 6 * ux, 20 - 6 * uy))
+                self.assertEqual(end, (20 + 6 * vx, 20 + 6 * vy))
+                self.assertEqual(found, sweep)
+
+    def test_turn_arc_rejects_anything_but_a_right_angle(self):
+        for points in (((0, 0), (10, 0), (20, 0)), ((0, 0), (10, 10), (20, 10)),
+                       ((0, 0), (0, 0), (0, 10)), ((0, 0), (10, 0), (0, 0))):
+            with self.subTest(points=points), self.assertRaises(ValueError):
+                turn_arc(*points, 4)
+
+    def test_bend_ink_exact_rectangles(self):
+        prev, corner, nxt = _turn("east", "south")  # arc from (14, 20) to (20, 26)
+        self.assertEqual(bend_ink(prev, corner, nxt, 6, 2), Rect(13, 19, 8, 8))
+        self.assertEqual(bend_ink(prev, corner, nxt, 6, 3), Rect(12, 18, 10, 10))
+        self.assertEqual(bend_ink(prev, corner, nxt, 0, 2), Rect(19, 19, 2, 2))
+        prev, corner, nxt = _turn("north", "west")  # the same L reversed: the same box
+        self.assertEqual(bend_ink(prev, corner, nxt, 6, 2), Rect(13, 19, 8, 8))
+        prev, corner, nxt = _turn("west", "north")  # arc from (26, 20) to (20, 14)
+        self.assertEqual(bend_ink(prev, corner, nxt, 6, 2), Rect(19, 13, 8, 8))
+
+    def test_bend_ink_holds_the_drawn_arc_inside_the_segments_bounds(self):
+        for a, b, _ in _TURNS:
+            for r in (1, 6, 20):
+                for w in (1, 2, 3, 8):
+                    with self.subTest(turn=f"{a}->{b}", r=r, w=w):
+                        prev, corner, nxt = _turn(a, b)
+                        box = bend_ink(prev, corner, nxt, r, w)
+                        (ux, uy), (vx, vy) = _HEADINGS[a], _HEADINGS[b]
+                        cx, cy = corner[0] - r * ux + r * vx, corner[1] - r * uy + r * vy
+                        for step in range(91):  # the quarter circle, and half the stroke beside it
+                            t = math.radians(step)
+                            # from the start (along -v from the centre) to the end (along +u)
+                            px = cx - r * vx * math.cos(t) + r * ux * math.sin(t)
+                            py = cy - r * vy * math.cos(t) + r * uy * math.sin(t)
+                            for dx, dy in ((0, 0), (w / 2, 0), (-w / 2, 0), (0, w / 2), (0, -w / 2)):
+                                self.assertTrue(box.left <= px + dx <= box.right
+                                                and box.top <= py + dy <= box.bottom)
+                        a_ink, b_ink = segment_ink(prev, corner, w), segment_ink(corner, nxt, w)
+                        left, top = min(a_ink.left, b_ink.left), min(a_ink.top, b_ink.top)
+                        right, bottom = max(a_ink.right, b_ink.right), max(a_ink.bottom, b_ink.bottom)
+                        self.assertTrue(Rect(left, top, right - left, bottom - top).contains(box))
+
+    def test_edge_turn_reads_the_style_or_the_default(self):
+        class Style:
+            turn_radius = 0
+
+        self.assertEqual((edge_turn(None), edge_turn(Style())), (6, 0))
 
 
 if __name__ == "__main__":

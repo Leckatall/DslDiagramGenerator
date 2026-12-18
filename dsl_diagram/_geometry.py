@@ -152,6 +152,41 @@ def grow(r: Rect, by: int) -> Rect:
     return Rect(r.x - by, r.y - by, r.width + 2 * by, r.height + 2 * by)
 
 
+def _straddles(box: Rect, frame: Rect, clear: int) -> bool:
+    """The arrowhead test: ``box`` touches the border band of ``frame``."""
+    return grow(frame, clear).overlaps(box) and not grow(frame, -clear).contains(box)
+
+
+def fit_turns(shaft: tuple[Point, ...], radius: int, width: int, obstacles=(),
+              frames=()) -> tuple[int, ...]:
+    """The drawn radius of each turn of ``shaft``, in path order.
+
+    Each turn starts at ``min(radius, room)`` (``_strokes.turn_room``) and
+    shrinks by 1 px while its bend (``_strokes.bend_ink``) overlaps one of
+    ``obstacles``, straddles the border band of a ``(rect, clear)`` pair in
+    ``frames``, or overlaps this shaft's own ink away from the turn: segments
+    other than the two meeting there, and bends other than the previous one,
+    which shares a segment with it but stops at its midpoint. Radius 0 is the
+    square corner the route was validated with, so it needs no check."""
+    obstacles = list(obstacles)
+    own = [strokes.segment_ink(p, q, width) for p, q in itertools.pairwise(shaft)]
+    bends: dict[int, Rect] = {}
+    radii = []
+    for i, room in enumerate(strokes.turn_room(shaft), 1):
+        near = [ink for n, ink in enumerate(own) if n not in (i - 1, i)]
+        near += [box for n, box in bends.items() if n != i - 1]
+        r = min(radius, room)
+        while r > 0:
+            box = strokes.bend_ink(shaft[i - 1], shaft[i], shaft[i + 1], r, width)
+            if not (any(box.overlaps(o) for o in itertools.chain(obstacles, near))
+                    or any(_straddles(box, rect, clear) for rect, clear in frames)):
+                bends[i] = box
+                break
+            r -= 1
+        radii.append(r)
+    return tuple(radii)
+
+
 # ---------------------------------------------------------------------------
 # Drafts
 # ---------------------------------------------------------------------------
@@ -301,7 +336,7 @@ class Draft:
             r, title = self.rects[f.key], f.title.display
             head = route.painted[-1]
             clear = self._clear(f, route)
-            if grow(r, clear).overlaps(head) and not grow(r, -clear).contains(head):
+            if _straddles(head, r, clear):
                 fail(Code.ROUTE, f"e{m.key}: arrowhead touches frame {title!r}", m.span,
                      [Related(f.span, "frame")], edges=(m.key,))
             for run in route.runs:
@@ -400,26 +435,57 @@ class Draft:
         )
         for node in nodes:
             self._check_transit_lines(node, dx, dy)
-        edges = tuple(self._edge(r, dx, dy, providers, look) for r in self.routes)
+        radii = self._turns(dx, dy, nodes)
+        edges = tuple(self._edge(r, dx, dy, providers, look, radii[r.msg.key]) for r in self.routes)
         canvas = self.styles.canvas if self.styles is not None else None
         return Scene(width, height, frames, nodes, edges, tuple(looks), canvas)
+
+    def _line_ink(self, node: SceneNode) -> list[Rect]:
+        """Ink of the lines ``node`` painted, in scene coordinates."""
+        outline = strokes.outline(self.shape_style(node.id))
+        found = []
+        for line in (c for c in node.commands if isinstance(c, DrawLine)):
+            w = outline if line.width is None else line.width
+            found += [strokes.segment_ink(p, q, w) for p, q in itertools.pairwise(line.points)]
+        return found
 
     def _check_transit_lines(self, node: SceneNode, dx: int, dy: int) -> None:
         """G06 rule 7: a line a transit paints stays clear of the ink of
         every passage through it, so paint never masks a route."""
-        outline = strokes.outline(self.shape_style(node.id))
-        for line in (c for c in node.commands if isinstance(c, DrawLine)):
-            w = outline if line.width is None else line.width
-            ink = [strokes.segment_ink(p, q, w) for p, q in itertools.pairwise(line.points)]
-            for route in self.routes:
-                if route.msg.via != node.id:
-                    continue
-                if any(a.overlaps(b.translate(dx, dy)) for a in ink for b in route.painted):
-                    raise DiagramError(checked.plugin_error(
-                        node.provider, "paint", node.span, f"line crosses passage e{route.msg.key}",
-                        element=node.id))
+        ink = self._line_ink(node)
+        for route in self.routes:
+            if route.msg.via != node.id:
+                continue
+            if any(a.overlaps(b.translate(dx, dy)) for a in ink for b in route.painted):
+                raise DiagramError(checked.plugin_error(
+                    node.provider, "paint", node.span, f"line crosses passage e{route.msg.key}",
+                    element=node.id))
 
-    def _edge(self, route: Route, dx: int, dy: int, providers: Registry, look) -> SceneEdge:
+    def _turns(self, dx: int, dy: int, nodes: tuple[SceneNode, ...]) -> dict[int, tuple[int, ...]]:
+        """Each route's drawn turn radii (``fit_turns``), in message order.
+        A bend stays clear of every leaf but the route's own transit, every
+        label, other routes' ink and fitted bends, frame borders and titles,
+        and the lines its transit painted. Fitting never moves geometry."""
+        labels = [route.label for route in self.routes]
+        titles = [p for f in self.frames for p in self.protected(f)]
+        lines = {n.id: [r.translate(-dx, -dy) for r in self._line_ink(n)] for n in nodes}
+        settled: list[Rect] = []
+        found: dict[int, tuple[int, ...]] = {}
+        for route in sorted(self.routes, key=lambda r: r.msg.key):
+            m, w = route.msg, route.line.width
+            shaft, _ = arrow(route.points, route.head)
+            obstacles = [self.rects[e.id] for e in self.diagram.elements if e.id != m.via]
+            obstacles += labels + titles + settled + lines.get(m.via, [])
+            obstacles += [ink for other in self.routes if other is not route for ink in other.painted]
+            frames = [(self.rects[f.key], self._clear(f, route)) for f in self.frames]
+            radii = fit_turns(shaft, strokes.edge_turn(self.edge_style(m.key)), w, obstacles, frames)
+            settled += [strokes.bend_ink(shaft[i - 1], shaft[i], shaft[i + 1], r, w)
+                        for i, r in enumerate(radii, 1) if r]
+            found[m.key] = radii
+        return found
+
+    def _edge(self, route: Route, dx: int, dy: int, providers: Registry, look,
+              radii: tuple[int, ...] = ()) -> SceneEdge:
         m = route.msg
         style = self.edge_style(m.key)
         pad = style.label_padding if style is not None else 0
@@ -440,7 +506,7 @@ class Draft:
                                                                    style.label_backing.dark))
         return SceneEdge(m.key, m.source, m.target, pts, shaft, head, texts, r, dash, m.via, m.span,
                          m.kind, m.style.name if m.style else None, look(style), route.line.width,
-                         inner, backing)
+                         inner, backing, radii)
 
 
 def check_width(d: ResolvedDiagram, config: ProjectConfig, width: int,
