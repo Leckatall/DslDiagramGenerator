@@ -1,0 +1,46 @@
+name: Docs
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash  # Explicit bash adds pipefail, so tee keeps failures.
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: uv sync --locked --extra sphinx
+      - name: Unit tests
+        run: uv run --locked --extra sphinx python -m unittest discover -s tests -v
+      - name: Historical examples
+        run: uv run --locked --extra sphinx python docs/examples/check.py
+      - name: Snippets
+        run: uv run --locked --extra sphinx python docs/examples/check_snippets.py 2>&1 | tee snippets.log
+      - name: Strict site build
+        run: uv run --locked --extra sphinx sphinx-build -E -W --keep-going -b html docs/site build/docs/html
+      - name: Site
+        run: uv run --locked --extra sphinx python docs/examples/check_site.py build/docs/html 2>&1 | tee site.log
+      - name: Report optional skips
+        if: always()
+        run: |
+          {
+            echo "## Optional skips"
+            grep -h '^SKIP' snippets.log site.log 2>/dev/null || echo "None"
+          } >> "$GITHUB_STEP_SUMMARY"
