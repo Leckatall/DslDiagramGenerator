@@ -10,6 +10,8 @@
 
 A [diagram title](../language/titles.md) is always bold. The starter's 20 px title needs 3 to 1. Below 19 px it needs 4.5 to 1. A `CONFIG` finding points to the title colour in the project file, or to the title statement when the default colour applies.
 
+For text in nodes, transits and frames, message labels, message lines and heads, the finding points to the setting that gave the affected mode its colour. That is the setting for that mode, or the shared one. If neither exists, it is `ink` (text) or `line` (lines and heads) under `[light]` or `[dark]`. A setting that names a palette colour, such as `title_colour = "ink"`, is reported itself.
+
 [Key labels](../language/keys.md) use regular text. They need 4.5 to 1 below 24 px and 3 to 1 at 24 px or above. A "Diagram key text" finding points to `light.ink` or `dark.ink` for the affected mode.
 
 ## Low contrast example

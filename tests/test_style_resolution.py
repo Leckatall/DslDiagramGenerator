@@ -112,6 +112,24 @@ fill = "#000005"
                         'x = api "X"\n').elements["x"]
         self.assertEqual(y.fill, ModeColour("#eeeeee", "#00000a"))
 
+    def test_sources_keep_one_mode_settings_apart(self):
+        first = BASE.count("\n")
+        for extra, want in (
+                ('[styles.e]\nfill = "#0000aa"\n', {"fill": 2}),
+                ('[styles.e.light]\nfill = "#0000aa"\n', {"light.fill": 2}),
+                ('[styles.e.dark]\nfill = "#0000aa"\n', {"dark.fill": 2}),
+                ('[styles.e.light]\nfill = "#0000aa"\n[styles.e.dark]\nfill = "#0000bb"\n',
+                 {"fill": 2, "dark.fill": 4}),
+                ('[role_styles.node]\nfill = "#0000aa"\n[styles.e.light]\nfill = "#0000bb"\n',
+                 {"fill": 4, "dark.fill": 2})):
+            with self.subTest(extra):
+                x = self.styles(extra, 'x = api "X" @e\n').elements["x"]
+                self.assertEqual({k: v.line - first for k, v in x.sources.items()}, want)
+
+    def test_canvas_sources_keep_one_mode_settings_apart(self):
+        s = self.styles('[canvas.dark]\nsurface = "#050505"\n', 'x = api "X"\n')
+        self.assertEqual(set(s.canvas.sources), {"dark.surface"})
+
     def test_group_own_properties_do_not_cascade(self):
         s = self.styles('[styles.o]\nfill = "#0000aa"\nstroke_width = 4\n',
                         'area "A" @o {\n  x = api "X"\n}\n')

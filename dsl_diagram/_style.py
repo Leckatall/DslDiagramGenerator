@@ -127,8 +127,9 @@ class ShapeStyle:
     ``sources`` maps each property a style layer set to the TOML value span
     of the winning setting; a key absent from it holds its fallback value.
     For a colour whose dark winner differs from its light winner, the dark
-    winner is under ``"dark.<key>"``. ``sources`` is ignored by equality and
-    hashing, so equal looks deduplicate by value."""
+    winner is under ``"dark.<key>"``. A colour set for one mode only is under
+    ``"light.<key>"`` or ``"dark.<key>"`` alone. ``sources`` is ignored by
+    equality and hashing, so equal looks deduplicate by value."""
 
     fill: ModeColour
     stroke: ModeColour

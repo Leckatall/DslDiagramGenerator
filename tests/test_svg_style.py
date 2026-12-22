@@ -4,9 +4,12 @@ value re-validation and the contrast check (_svg_style.py)."""
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
 from dataclasses import replace
+from pathlib import Path
 
+import dsl_diagram
 from dsl_diagram._diagnostics import Code, DiagramError, Span
 from dsl_diagram._scene import Scene
 from dsl_diagram._style import (
@@ -28,6 +31,7 @@ from dsl_diagram._svg_style import (
     stylesheet,
     text_minimum,
 )
+from tests.test_style_geometry import BASE
 from tests.test_svg import config
 
 WHITE = ModeColour("#ffffff", "#000000")
@@ -170,6 +174,15 @@ class RevalidationTest(unittest.TestCase):
             sheet(scene(bad))
         self.assertEqual(caught.exception.diagnostics[0].span, dark)
 
+    def test_the_other_modes_span_is_not_cited(self):
+        for mode, pair in (("light", ("url(x)", "#ffffff")), ("dark", ("#ffffff", "url(x)"))):
+            other = "dark" if mode == "light" else "light"
+            for cited, span in ((mode, SPAN), (other, None)):
+                bad = shape(fill=ModeColour(*pair), sources={f"{cited}.fill": SPAN})
+                with self.subTest(mode=mode, cited=cited), self.assertRaises(DiagramError) as caught:
+                    sheet(scene(bad))
+                self.assertEqual(caught.exception.diagnostics[0].span, span)
+
     def test_fuzzed_values_never_reach_the_stylesheet(self):
         for bad in ("<", "}", "url(a)", "@import", "expression(x)", "#fff", "", "transparent;"):
             with self.subTest(bad=bad), self.assertRaises(DiagramError):
@@ -237,6 +250,124 @@ class ContrastTest(unittest.TestCase):
         found = contrast(scene(canvas=None), config(light=weak))
         self.assertTrue(found)
         self.assertEqual(found[0].option, "light.ink")
+
+    def test_unlocated_palette_value_is_named(self):
+        weak = replace(config().light, ink="#eeeeee")
+        ink = ModeColour("#eeeeee", "#eeeeee")
+        found = contrast(scene(shape(title=text(ink), sources={"dark.title_colour": SPAN})),
+                         config(light=weak))
+        self.assertEqual([(d.span, d.option) for d in found], [(None, "light.ink")])
+
+    def test_unlocated_colour_from_elsewhere_names_its_key(self):
+        """A hand-built look need not take its colours from the palette."""
+        found = self.findings(shape(title=text(ModeColour("#eeeeee", "#eeeeee"))))
+        self.assertEqual([(d.span, d.option) for d in found], [(None, "title_colour")])
+
+
+class ContrastSourceTest(unittest.TestCase):
+    """Each finding points at what gave its mode the colour: the mode's own
+    setting, else the shared one, else that mode's palette value."""
+
+    PLAIN = BASE.replace('call = "solid"', 'call = "solid"\ngate = "elbow.transit"')
+    PALETTE = {("light", "ink"): "#1b2430", ("dark", "ink"): "#e8edf4",
+               ("light", "line"): "#4a5a70", ("dark", "line"): "#9fb3cc"}
+    WEAK = {"light": "#eeeeee", "dark": "#222222"}
+    # role: its alias, then (key, finding, palette token) per checked colour
+    ROLES = {
+        "node": ("job", (("title_colour", "Title text", "ink"),
+                         ("description_colour", "Description text", "ink"),
+                         ("type_colour", "Type text", "ink"))),
+        "transit": ("gate", (("title_colour", "Title text", "ink"),
+                             ("subtitle_colour", "Subtitle text", "ink"))),
+        "container": ("group", (("heading_colour", "Heading text", "ink"),)),
+        "message": ("call", (("label_colour", "Label text", "ink"),
+                             ("stroke", "Relationship line", "line"),
+                             ("head", "Arrowhead", "line"))),
+    }
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def findings(self, base: str, extra: str, text: str,
+                 what: str) -> list[tuple[str, str, str]]:
+        """``(finding, mode, cited text)`` of every warning about ``what``."""
+        path = Path(self.tmp.name) / "diagram.toml"
+        path.write_text(base + extra, encoding="utf-8")
+        lines = (base + extra).split("\n")
+        found = []
+        for d in dsl_diagram.render(text, source="t.diagram", config=path,
+                                    providers=["elbow"], alt="Flow").diagnostics:
+            if not d.message.startswith(f"{what} contrast"):
+                continue
+            self.assertIsNotNone(d.span, str(d))
+            table = [line for line in lines[:d.span.line] if line.startswith("[")][-1]
+            found.append((what, re.search(r"in (\w+) mode", d.message).group(1),
+                          f"{table} {lines[d.span.line - 1]}"))
+        return found
+
+    def pale(self, mode: str, token: str) -> str:
+        old = f'{token} = "{self.PALETTE[mode, token]}"'
+        self.assertIn(old, self.PLAIN)
+        return self.PLAIN.replace(old, f'{token} = "{self.WEAK[mode]}"')
+
+    @staticmethod
+    def text(styled: str = "", group: str = "") -> str:
+        at = {role: " @e" if role == styled else "" for role in ContrastSourceTest.ROLES}
+        return (f'stage "Outer"{group} {{\n  group "Inner" across{at["container"]} {{\n'
+                f'    a = job "A" "Does" "Job"{at["node"]}\n'
+                f'    p = gate "P" "Port"{at["transit"]}\n'
+                f'    b = job "B" "Does" "Job"{at["node"]}\n  }}\n}}\n'
+                f'a -> b "go" via p{at["message"]}\n')
+
+    def test_one_mode_setting_is_cited_for_that_mode_only(self):
+        for role, (alias, colours) in self.ROLES.items():
+            for table, text in ((f"role_styles.{role}", self.text()),
+                                (f"kind_styles.{alias}", self.text()),
+                                ("styles.e", self.text(role)),
+                                ("kind_styles.stage.descendants", self.text()),
+                                (f"styles.g.descendants.{role}", self.text(group=" @g"))):
+                for key, what, token in colours:
+                    for mode, other in (("light", "dark"), ("dark", "light")):
+                        setting = f'[{table}.{other}]\n{key} = "{self.WEAK[other]}"\n'
+                        with self.subTest(table=table, key=key, mode=mode):
+                            found = self.findings(self.pale(mode, token), setting, text, what)
+                            self.assertCountEqual(found, [
+                                (what, mode, f'[{mode}] {token} = "{self.WEAK[mode]}"'),
+                                (what, other, setting.strip().replace("\n", " "))])
+
+    def test_shared_setting_is_cited_where_the_mode_has_none(self):
+        grey = '"#808080"'
+        for mode, other in (("light", "dark"), ("dark", "light")):
+            for shared, own in (("role_styles.node", f"role_styles.node.{mode}"),
+                                ("role_styles.node", f"styles.e.{mode}")):
+                extra = (f'[{shared}]\ndescription_colour = {grey}\n'
+                         f'[{own}]\ndescription_colour = "{self.WEAK[mode]}"\n')
+                text = 'a = job "A" "Does"' + (" @e\n" if "styles.e" in own else "\n")
+                with self.subTest(own=own):
+                    found = self.findings(self.PLAIN, extra, text, "Description text")
+                    self.assertCountEqual(found, [
+                        ("Description text", mode,
+                         f'[{own}] description_colour = "{self.WEAK[mode]}"'),
+                        ("Description text", other, f"[{shared}] description_colour = {grey}")])
+
+    def test_a_setting_that_names_a_token_is_cited_itself(self):
+        found = self.findings(self.pale("light", "ink"),
+                              '[role_styles.node.light]\ntitle_colour = "ink"\n', 'a = job "A"\n',
+                              "Title text")
+        self.assertEqual(found, [("Title text", "light",
+                                  '[role_styles.node.light] title_colour = "ink"')])
+
+    def test_shared_palette_finding_is_reported_once(self):
+        """Two looks set for dark alone still share light's palette ink."""
+        extra = ('[styles.x.dark]\ntitle_colour = "#222222"\n'
+                 '[styles.y.dark]\ntitle_colour = "#232323"\n')
+        found = self.findings(self.pale("light", "ink"), extra,
+                              'a = job "A" @x\nb = job "B" @y\n', "Title text")
+        self.assertCountEqual(found, [
+            ("Title text", "light", '[light] ink = "#eeeeee"'),
+            ("Title text", "dark", '[styles.x.dark] title_colour = "#222222"'),
+            ("Title text", "dark", '[styles.y.dark] title_colour = "#232323"')])
 
 
 if __name__ == "__main__":

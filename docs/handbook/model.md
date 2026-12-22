@@ -118,7 +118,8 @@ A declaration also keeps the alias, style reference and individual
 content spans. [Style resolution](../../dsl_diagram/_style_resolution.py)
 computes immutable shape and edge looks before layout. Follow the
 [precedence rules](../spec.md#theme-settings) separately for light and
-dark. Inspect `sources` for the winning TOML spans. Fallback values
+dark. Inspect `sources` for the winning TOML spans. A colour set for one
+mode only is under `light.<key>` or `dark.<key>`. Fallback values
 have no author span. Equal looks can share an entry in `Scene.looks`
 even when they came from different lines. Use the scene item's `look`
 index and `Scene.canvas` for painting. Compare `geometry_key()` when

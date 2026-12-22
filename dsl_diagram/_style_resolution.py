@@ -190,14 +190,17 @@ class _Layers:
         return fallback if winner is None else winner.value
 
     def sources(self, config: ProjectConfig) -> dict[str, Span]:
+        """The winners' spans, keyed as ``ShapeStyle.sources`` describes: a
+        mode left at its fallback never cites the other mode's setting."""
         found: dict[str, Span] = {}
         light, dark = self.won[ColourMode.LIGHT], self.won[ColourMode.DARK]
         for key in sorted(set(light) | set(dark)):
-            first = light.get(key) or dark.get(key)
-            found[key] = setting_span(config, first.dotted)
-            other = dark.get(key)
-            if other is not None and other.dotted != first.dotted:
-                found[f"dark.{key}"] = setting_span(config, other.dotted)
+            day, night = light.get(key), dark.get(key)
+            if day is not None:
+                found[key if night is not None else f"light.{key}"] = setting_span(
+                    config, day.dotted)
+            if night is not None and (day is None or night.dotted != day.dotted):
+                found[f"dark.{key}"] = setting_span(config, night.dotted)
         return found
 
 
@@ -244,33 +247,22 @@ class _Resolver:
             weight=700,
             colour=self._colour(layers, "colour", "ink"),
         )
-        # Consumers look text settings up as ``title_<key>``. A colour set for
-        # one mode only is under that mode, so the other never cites it.
-        found = layers.sources(self.config)
-        sources = {f"title_{key}": found[key] for key in ("font", "size") if key in found}
-        won = {mode: layers.won[mode].get("colour") for mode in MODES}
-        if all(won.values()):
-            sources["title_colour"] = found["colour"]
-            if "dark.colour" in found:
-                sources["dark.title_colour"] = found["dark.colour"]
-        else:
-            sources |= {f"{mode.value}.title_colour": found["colour"]
-                        for mode in MODES if won[mode]}
+        # Consumers look text settings up as ``title_<key>``.
+        sources = {}
+        for name, span in layers.sources(self.config).items():
+            mode, dot, key = name.rpartition(".")
+            sources[f"{mode}{dot}title_{key}"] = span
         none = ModeColour("none", "none")
         return ShapeStyle(none, none, none, none, 0, 0, SOLID, None,
                           ((TextRole.TITLE, text),), sources)
 
     def key(self) -> ShapeStyle:
-        """The look of the key's labels and rule, from the palette alone. Each
-        mode's ink has its own source, so neither mode cites the other's."""
+        """The look of the key's labels and rule, from the palette alone."""
         text = TextStyle(DEFAULT_FONT, self.config.label_px, 400,
                          ModeColour(self.config.light.ink, self.config.dark.ink))
         line = ModeColour(self.config.light.line, self.config.dark.line)
         none = ModeColour("none", "none")
-        spans = {mode: self.config.value_spans.get(f"{mode.value}.ink") for mode in MODES}
-        return ShapeStyle(none, line, none, none, 0, 0, SOLID, None, ((TextRole.LABEL, text),),
-                          {f"{mode.value}.label_colour": span for mode, span in spans.items()
-                           if span is not None})
+        return ShapeStyle(none, line, none, none, 0, 0, SOLID, None, ((TextRole.LABEL, text),))
 
     # -- layers ------------------------------------------------------------
 

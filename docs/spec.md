@@ -507,11 +507,13 @@ unknown styles (`UNKNOWN`), ineffective references or missing content
 capability (`KIND`), incompatible fields (`ROLE`), unsupported or
 impossible style geometry (`CONFIG` at the winning TOML value) and
 delivery problems (`FONT`). Contrast reports `CONFIG` with the ratio
-at the colour. Check diagram titles against the canvas surface and cite
-the title statement if the default colour applies. Check key text against
-the same surface and cite the mode's `ink` value. Both schemes are checked.
-Text needs 4.5:1, or 3:1
-at 24 px and above (19 px for bold integer sizes). Message lines and
+at the setting that gave the failing mode its colour. Cite the winning
+setting itself, even if it names a palette token. Without one, cite that
+mode's `ink` (text) or `line` (message lines and heads). Never cite a
+setting for the other mode. Check diagram titles against the canvas
+surface and cite the title statement if the default colour applies. Check
+key text against the same surface. Both schemes are checked. Text needs
+4.5:1, or 3:1 at 24 px and above (19 px for bold integer sizes). Message lines and
 heads need 3:1 against the canvas surface. Check the actual composition
 visually too, especially over nested fills. Under `warn` this enters `RenderResult.diagnostics`,
 CLI stderr with success and the Sphinx log (fatal under `-W`).

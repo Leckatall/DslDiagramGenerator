@@ -191,9 +191,8 @@ def _legacy_span(config: ProjectConfig, mode: ColourMode, key: str) -> tuple[str
 
 
 def _look_span(sources: Mapping[str, Span], mode: ColourMode, key: str) -> Span | None:
-    if mode is ColourMode.DARK and f"dark.{key}" in sources:
-        return sources[f"dark.{key}"]
-    return sources.get(key)
+    """The setting that gave ``mode`` its value: its own, else the shared one."""
+    return sources.get(f"{mode.value}.{key}") or sources.get(key)
 
 
 def slots(scene: Scene, config: ProjectConfig) -> tuple[Slot, ...]:
@@ -429,11 +428,15 @@ def text_minimum(size_px: int, weight: int) -> float:
 
 @dataclass(frozen=True)
 class _Check:
+    """One colour to measure. ``key`` is its style key and ``token`` the
+    palette colour it falls back to."""
+
     what: str
     fg: str
     layers: tuple[str, ...]
     minimum: float
     key: str
+    token: str
     against: str
 
 
@@ -447,16 +450,17 @@ def _checks(look: ShapeStyle | EdgeStyle, mode: ColourMode) -> list[_Check]:
             layers = (fill, header) if strong else (fill,)
             out.append(_Check(f"{role.value} text", style.colour.mode(mode), layers,
                               text_minimum(style.size_px, style.weight),
-                              f"{role.value}_colour",
+                              f"{role.value}_colour", "ink",
                               "header" if strong and header != _NONE else "fill"))
         return out
     backing = look.label_backing.mode(mode)
     out.append(_Check("label text", look.label.colour.mode(mode), (backing,),
-                      text_minimum(look.label.size_px, look.label.weight), "label_colour",
+                      text_minimum(look.label.size_px, look.label.weight), "label_colour", "ink",
                       "label backing" if backing != _NONE else "canvas surface"))
     out.append(_Check("relationship line", look.stroke.mode(mode), (), 3.0, "stroke",
+                      "line", "canvas surface"))
+    out.append(_Check("arrowhead", look.head.mode(mode), (), 3.0, "head", "line",
                       "canvas surface"))
-    out.append(_Check("arrowhead", look.head.mode(mode), (), 3.0, "head", "canvas surface"))
     return out
 
 
@@ -464,23 +468,38 @@ def _title_check(look: ShapeStyle, mode: ColourMode) -> _Check:
     """The diagram title sits on the canvas, not on a shape's fill."""
     style = look.text(TextRole.TITLE)
     return _Check("diagram title", style.colour.mode(mode), (),
-                  text_minimum(style.size_px, style.weight), "title_colour", "canvas surface")
+                  text_minimum(style.size_px, style.weight), "title_colour", "ink",
+                  "canvas surface")
 
 
 def _key_check(look: ShapeStyle, mode: ColourMode) -> _Check:
     """The key's labels sit on the canvas too."""
     style = look.text(TextRole.LABEL)
     return _Check("diagram key text", style.colour.mode(mode), (),
-                  text_minimum(style.size_px, style.weight), "label_colour", "canvas surface")
+                  text_minimum(style.size_px, style.weight), "label_colour", "ink",
+                  "canvas surface")
+
+
+def _cited(look: ShapeStyle | EdgeStyle, config: ProjectConfig, mode: ColourMode,
+           check: _Check) -> tuple[str, Span | None]:
+    """The name and place of what gave ``mode`` the checked colour: the
+    winning setting (even one that names a palette token), else the mode's
+    palette value. A hand-built look's own colour has no place."""
+    span = _look_span(look.sources, mode, check.key)
+    palette = config.dark if mode is ColourMode.DARK else config.light
+    if span is None and check.fg == getattr(palette, check.token):
+        return _legacy_span(config, mode, check.token)
+    return check.key, span
 
 
 def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
     """Contrast findings (CONFIG) for every look and mode, deduplicated by
     location and mode. Text is measured against its backdrop composited
     over the canvas surface; lines and heads against the surface. Outlines
-    are not checked. Legacy palettes are checked as one look. A diagram
-    title in the default colour is reported at the title itself, and the key's
-    text at its mode's palette ink, else at the key."""
+    are not checked. Legacy palettes are checked as one look. A finding is at
+    the setting that gave its mode the colour, else at the mode's palette
+    value. A diagram title in the default colour is reported at the title,
+    and the key's text at the key if its palette ink has no location."""
     canvas_ = canvas(scene, config)
     found: dict[tuple, Diagnostic] = {}
     looks: Sequence[ShapeStyle | EdgeStyle] = scene.looks
@@ -501,19 +520,14 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
                 measured = ratio(_over(check.fg, back), back)
                 if measured + 1e-9 >= check.minimum:
                     continue
-                if legacy:
-                    dotted, span = _legacy_span(config, mode, "ink" if "text" in check.what
-                                                else "line")
-                else:
-                    dotted, span = check.key, _look_span(look.sources, mode, check.key)
+                dotted, span = _cited(look, config, mode, check)
                 fix = "Choose a colour with more contrast, or set contrast_check."
                 if titled:
-                    span = (look.sources.get(f"{mode.value}.title_colour") or span
-                            or scene.title.span)
+                    span = _look_span(look.sources, mode, check.key) or scene.title.span
                     fix = ("Set colour under [title] to one with more contrast, or set "
                            "contrast_check.")
                 elif keyed:
-                    span = look.sources.get(f"{mode.value}.label_colour") or scene.key.span
+                    span = span or scene.key.span
                     fix = (f"Set ink under [{mode.value}] to one with more contrast, or set "
                            "contrast_check.")
                 key = (dotted, span, mode, check.what)
