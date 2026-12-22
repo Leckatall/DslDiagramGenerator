@@ -116,7 +116,9 @@ def resolve(document: Document, config: ProjectConfig,
             errors.append(_resolve_error(Code.KIND, span,
                                          f"Unknown {what} kind '{alias}'.",
                                          f"Map {alias} under [kinds] in "
-                                         f"{config.path.name} or choose a known kind."))
+                                         f"{config.path.name} or choose a known kind."
+                                         + (' A message\'s result is written returns "text", '
+                                            "straight after its label." if alias == "returns" else "")))
             return None
         name = config.kinds[alias]
         provider = providers.get(name)
@@ -242,7 +244,7 @@ def resolve(document: Document, config: ProjectConfig,
             stmt.via.value if stmt.via else None,
             stmt.via.span if stmt.via else None,
             style_ref(stmt.style, Role.MESSAGE if found else None),
-            stmt.dashed))
+            stmt.dashed, stmt.result))
 
     placements: list[Placement] = []
     anchored: dict[int, _PlacementStmt] = {}

@@ -193,7 +193,9 @@ class SceneEdge:
     """A complete route. ``points`` run from the source attachment to the head
     tip with collinear points merged. ``shaft`` is the drawn polyline, ending
     at the head base. ``head`` is (tip, base corner, base corner). ``label``
-    holds one DrawText per line inside ``label_rect``. ``dash`` is empty for a
+    holds one DrawText per line inside ``label_rect``, those of the message's
+    result last with role RESULT; ``result`` is its whole text, without the
+    arrow, or None. ``dash`` is empty for a
     solid line. ``width`` is the shaft width (``_strokes.Line`` default).
     ``head_inner`` is a hollow head's inner ring and ``backing`` marks a
     painted label backing; both are paint-only. ``radii`` holds the drawn
@@ -219,6 +221,7 @@ class SceneEdge:
     head_inner: tuple[tuple[float, float], ...] | None = None
     backing: bool = False
     radii: tuple[int, ...] = ()
+    result: str | None = None
 
 
 @dataclass(frozen=True)

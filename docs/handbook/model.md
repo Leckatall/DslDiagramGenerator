@@ -21,7 +21,7 @@ group "Lookup" across {
 ```
 
 The first line is legal even though neither name has been declared yet.
-[`parse`](../../dsl_diagram/_parser.py#L590) can record the two
+[`parse`](../../dsl_diagram/_parser.py#L618) can record the two
 names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L54).
 Inside the braces, `a` comes before `b`, so it goes on the left.
 Move the message below the closing brace and it still has key 1. Swap
@@ -113,6 +113,10 @@ Changing `->` to `-->` sets `Message.dashed` and leaves the provider
 as `solid`. The flag records the arrow in the source. To check the
 drawn pattern, read `SceneEdge.dash`. A style or provider can also
 give a `->` message a dashed line.
+
+`returns "Rows"` fills `Message.result`. It stays part of the same
+message, so it adds no key. The resolved edge style then has a `result`
+text style. It is `None` for every other message.
 
 A declaration also keeps the alias, style reference and individual
 content spans. [Style resolution](../../dsl_diagram/_style_resolution.py)

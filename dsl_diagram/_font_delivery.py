@@ -94,6 +94,8 @@ def used_font_keys(looks: Iterable[ShapeStyle | EdgeStyle]) -> frozenset[str]:
     for look in looks:
         if isinstance(look, EdgeStyle):
             keys.add(look.label.font)
+            if look.result is not None:
+                keys.add(look.result.font)
         else:
             keys.update(style.font for _role, style in look.texts)
     return frozenset(keys or {DEFAULT_FONT})

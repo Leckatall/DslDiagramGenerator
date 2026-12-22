@@ -91,7 +91,7 @@ them after layout. `add_bands` fits the title and key independently to
 the drawing's width. Width advice includes both in the reported size.
 On success, the
 [`Scene`](../../dsl_diagram/_scene.py) holds the boxes, text and
-arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L439) serialises.
+arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L442) serialises.
 The SVG also uses the project's palettes and font family. The Python
 result keeps both geometry and markup. If an arrow looks wrong, compare
 `result.geometry.edge(3).points` with the group marked `data-edge="3"` in

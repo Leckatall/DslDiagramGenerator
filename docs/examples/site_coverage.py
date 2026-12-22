@@ -338,7 +338,7 @@ PROBE = """group "App" across{node_frame} {{
 }}
 b = component "API"
 b under dock
-a -> b "Read" via dock{message}
+a -> b "Read" returns "Rows" via dock{message}
 """
 
 

@@ -417,15 +417,18 @@ def describe(scene: Scene) -> str:
     """The diagram's title, then the relationships in ordinal order, from
     literal titles and labels: ``Login. 1. Client to Server: Sends request.``
     (G15, for ``aria-describedby``). A numbered label's own ``N.`` prefix is
-    not repeated. The key comes last: ``Key: solid arrow: Request.``"""
+    not repeated. A result follows its message: ``Returns Order ID.`` The
+    key comes last: ``Key: solid arrow: Request.``"""
     parts = [_sentence(scene.title.text)] if scene.title is not None else []
     for edge in sorted(scene.edges, key=lambda e: e.key):
-        label = " ".join(line.text for line in edge.label).strip()
+        label = " ".join(line.text for line in edge.label if line.role is not TextRole.RESULT).strip()
         label = label.removeprefix(f"{edge.key}. ").strip()
         via = f" via {_title(edge.via, scene)}" if edge.via is not None else ""
         sentence = f"{edge.key}. {_title(edge.source, scene)} to {_title(edge.target, scene)}{via}"
         sentence += f": {label}" if label else ""
         parts.append(_sentence(sentence))
+        if edge.result is not None:
+            parts.append(_sentence(f"Returns {edge.result}"))
     for n, entry in enumerate(scene.key.entries if scene.key is not None else ()):
         words = entry.words if n else f"Key: {entry.words}"
         parts.append(_sentence(f"{words[0].upper()}{words[1:]}: {entry.text}"))

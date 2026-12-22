@@ -237,12 +237,14 @@ class Draft:
     styles: object = None
     contents: dict = None
     spacings: dict = None
+    results: dict = None  # message ordinal -> its measured result
 
     def __post_init__(self) -> None:
         self.frames: list[Frame] = [f for f in self.diagram.frames() if not f.is_root]
         self.parent = {e.id: e.parent for e in self.diagram.elements}
         self.contents = self.contents or {}
         self.spacings = self.spacings or {}
+        self.results = self.results or {}
 
     def shape_style(self, key):
         """The resolved ShapeStyle of an element ID or frame key, or None."""
@@ -501,6 +503,14 @@ class Draft:
                      line, w, block.size_px, block.bold, role=TextRole.LABEL)
             for n, (line, w) in enumerate(zip(block.lines, block.line_widths))
         )
+        result = self.results.get(m.key)
+        if result is not None:
+            below = r.top + pad + len(block.lines) * block.line_height
+            texts += tuple(
+                DrawText(r.left + pad + (result.indent if n else 0),
+                         below + n * result.block.line_height + result.block.baseline,
+                         line, w, result.block.size_px, result.block.bold, role=TextRole.RESULT)
+                for n, (line, w) in enumerate(zip(result.block.lines, result.block.line_widths)))
         dash = checked.message_dash(providers, m.provider, m.span, element=f"e{m.key}")
         # The resolved pattern wins. A solid one that nothing set may come from
         # styles resolved without the registry, so the provider's still applies.
@@ -515,7 +525,7 @@ class Draft:
                                                                    style.label_backing.dark))
         return SceneEdge(m.key, m.source, m.target, pts, shaft, head, texts, r, dash, m.via, m.span,
                          m.kind, m.style.name if m.style else None, look(style), route.line.width,
-                         inner, backing, radii)
+                         inner, backing, radii, m.result.display if m.result is not None else None)
 
 
 def check_width(d: ResolvedDiagram, config: ProjectConfig, width: int,

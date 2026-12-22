@@ -281,21 +281,24 @@ class _Resolver:
             layers.apply(self.theme.styles[style].own)
         return layers
 
+    def _text(self, layers: _Layers, text_role: TextRole, font: str = DEFAULT_FONT,
+              size_px: int | None = None, colour: str = "ink") -> TextStyle:
+        """The style of ``text_role``; ``font``, ``size_px`` (else the
+        project's size for the role) and ``colour`` are its fallbacks."""
+        strong = text_role in (TextRole.TITLE, TextRole.HEADING)
+        if size_px is None:
+            size_px = self.config.title_px if strong else self.config.label_px
+        name = text_role.value
+        mode = ColourMode.LIGHT
+        return TextStyle(
+            font=str(layers.get(f"{name}_font", mode, font)),
+            size_px=int(layers.get(f"{name}_size", mode, size_px)),
+            weight=int(layers.get(f"{name}_weight", mode, 700 if strong else 400)),
+            colour=self._colour(layers, f"{name}_colour", colour),
+        )
+
     def _texts(self, layers: _Layers, role: Role) -> tuple[tuple[TextRole, TextStyle], ...]:
-        config = self.config
-        found = []
-        for text_role in TEXT_ROLES[role]:
-            strong = text_role in (TextRole.TITLE, TextRole.HEADING)
-            name = text_role.value
-            mode = ColourMode.LIGHT
-            found.append((text_role, TextStyle(
-                font=str(layers.get(f"{name}_font", mode, DEFAULT_FONT)),
-                size_px=int(layers.get(f"{name}_size", mode,
-                                       config.title_px if strong else config.label_px)),
-                weight=int(layers.get(f"{name}_weight", mode, 700 if strong else 400)),
-                colour=self._colour(layers, f"{name}_colour", "ink"),
-            )))
-        return tuple(found)
+        return tuple((text_role, self._text(layers, text_role)) for text_role in TEXT_ROLES[role])
 
     def shape(self, role: Role, kind: str | None, groups: Iterable[Frame],
               style: str | None, provider: str | None = None) -> ShapeStyle:
@@ -337,7 +340,12 @@ class _Resolver:
         layers = self.layers(Role.MESSAGE, message.kind, groups,
                              message.style.name if message.style else None)
         light = ColourMode.LIGHT
-        texts = self._texts(layers, Role.MESSAGE)
+        label = self._text(layers, TextRole.LABEL)
+        # A result keeps to the label's face and size unless it has its own.
+        # Only a message with one carries it, so no other look, colour or
+        # contrast finding depends on ``result_*``.
+        result = None if message.result is None else self._text(
+            layers, TextRole.RESULT, label.font, label.size_px, "line")
         dash = layers.get("dash", light, self.provider_dash(message))
         if dash is None:  # unknown: left solid, so the edge takes the provider's
             dash = SOLID
@@ -352,9 +360,10 @@ class _Resolver:
             head_size=int(layers.get("head_size", light, 10)),
             head_style=HeadStyle(layers.get("head_style", light, HeadStyle.FILLED)),
             label_padding=int(layers.get("label_padding", light, 0)),
-            label=texts[0][1],
+            label=label,
             turn_radius=int(layers.get("turn_radius", light, DEFAULT_TURN_RADIUS)),
             sources=layers.sources(self.config),
+            result=result,
         )
 
 

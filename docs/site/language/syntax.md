@@ -11,7 +11,7 @@ title     = "title" string
 element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
 open      = kind string [ "across" | "down" ] [ style ] "{"
 close     = "}"
-message   = id ( "->" | "-->" ) id string [ kind ] [ "via" id ] [ style ]
+message   = id ( "->" | "-->" ) id string [ "returns" string ] [ kind ] [ "via" id ] [ style ]
 placement = id "under" id
 key       = "key" "{" newline ( entry newline )+ "}"
 entry     = ( "->" | "-->" ) [ kind ] [ style ] string | kind [ style ] string
@@ -26,7 +26,7 @@ In a key, `newline` marks a line break and `+` means one or more entries. Put th
 
 ## Identifiers
 
-Identifiers are case-sensitive. `log_1` and `Log_1` name different elements. `1log` fails at the first character. Reserve `via`, `under`, `across` and `down`. `type`, `title` and `key` can be identifiers.
+Identifiers are case-sensitive. `log_1` and `Log_1` name different elements. `1log` fails at the first character. Reserve `via`, `under`, `across` and `down`. `type`, `title`, `key` and `returns` can be identifiers.
 
 An element ID must be unique throughout the file, even across separate frames. Two elements may have identical titles. A [kind](../configuration/kinds.md) belongs to a different namespace, so `component = component "API"` is valid with the starter settings.
 

@@ -277,7 +277,8 @@ class _Layout:
         routes = route_messages(diagram, topology, measured, labels, rects, vertical, lanes, providers,
                                 pick=dict(self.choice.candidates), counts=self.counts)
         draft = Draft(diagram, rects, measured.titles, measured.measures, measured.labels, routes, styles,
-                      getattr(measured, "contents", None), getattr(measured, "spacings", None))
+                      getattr(measured, "contents", None), getattr(measured, "spacings", None),
+                      getattr(measured, "results", None))
         return draft.scene(self.config, providers,
                            lambda: width_limits(diagram, topology, measured, labels, placed, lanes))
 

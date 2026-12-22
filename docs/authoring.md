@@ -123,6 +123,9 @@ uv run --locked python -m dsl_diagram.starter demo
   `type "[Job]"` includes the brackets. After a description either a
   third string or `type "Job"` works. Put layer names in named styles.
   Replace empty description placeholders with the keyword form.
+- Fold a reply into its call with `returns "Rows"` after the label when
+  the reply comes straight back. This removes an arrow and renumbers
+  the later messages. Keep a separate reply if other steps come first.
 - Replace a vertical transit with a turn. In a copy of the starter add
   `gateway = "elbow.transit"` under `[kinds]` and enable elbow in the host.
   Place Browser beside the gateway and Orders below it. Preserve the

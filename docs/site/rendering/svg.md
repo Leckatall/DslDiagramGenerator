@@ -6,6 +6,8 @@ With a [diagram title](../language/titles.md), the SVG draws each line as select
 
 A [diagram key](../language/keys.md) comes last in the drawing and in `<desc>`. For example, the description of a key with two arrows can end with `Key: solid arrow: Request. Dashed arrow: Reply.` Samples have no message numbers or `data-edge` attributes.
 
+A [result](../language/messages.md#result-on-the-same-arrow) follows its message in `<desc>` without the arrow, for example `1. Client to API: Place order. Returns Order ID.`
+
 ## Inline instances
 
 Each inline figure needs its own instance key so its IDs and style rules remain distinct. For example, render the same input twice with `instance="before"` and `instance="after"` or with the corresponding `--instance` values. The default key is `diagram`. Sphinx assigns keys automatically.

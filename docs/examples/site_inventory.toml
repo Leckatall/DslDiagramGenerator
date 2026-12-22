@@ -104,6 +104,10 @@ text = ["Read", "Result"]
 left_of = [["a", "b"]]
 look = { "1" = { dash = [] }, "2" = { dash = [7, 4] } }
 
+[examples."language/result"]
+text = ["Place order", "Order ID"]
+left_of = [["a", "b"]]
+
 [examples."language/reply"]
 text = ["Read", "Result"]
 left_of = [["a", "b"]]
@@ -279,6 +283,7 @@ styles = ["fill", "stroke", "stroke_width", "radius", "dash", "header_fill", "di
           "type_colour", "type_font", "type_size", "type_weight",
           "subtitle_colour", "subtitle_font", "subtitle_size", "subtitle_weight",
           "label_colour", "label_font", "label_size", "label_weight",
+          "result_colour", "result_font", "result_size", "result_weight",
           "canvas.background", "canvas.surface", "title.size", "title.colour", "title.font"]
 
 # Reviewed: no reliable enumeration. Each names its evidence.
@@ -295,6 +300,7 @@ across = "docs/spec.md#L75"
 down = "docs/spec.md#L75"
 message = "docs/spec.md#L76"
 dashed_arrow = "docs/spec.md#L121"
+result = "docs/spec.md#L124"
 message_kind = "docs/spec.md#L115"
 via = "docs/spec.md#L76"
 style = "docs/spec.md#L77"
@@ -305,28 +311,28 @@ kind_alias = "docs/spec.md#L114"
 numbering = "docs/spec.md#L119"
 
 [features.layout]
-declaration_order = "docs/spec.md#L131"
-default_down = "docs/spec.md#L142"
-nesting = "docs/spec.md#L145"
+declaration_order = "docs/spec.md#L137"
+default_down = "docs/spec.md#L148"
+nesting = "docs/spec.md#L151"
 first_leaf = "dsl_diagram/_placement.py#L18"
 frame_restrictions = "dsl_diagram/_resolution.py#L335"
-row_order = "docs/spec.md#L150"
-width_cap = "docs/spec.md#L300"
-label_wrap = "docs/spec.md#L186"
-content_wrap = "docs/spec.md#L183"
+row_order = "docs/spec.md#L156"
+width_cap = "docs/spec.md#L313"
+label_wrap = "docs/spec.md#L192"
+content_wrap = "docs/spec.md#L189"
 
 [features.routing]
-direct = "docs/spec.md#L202"
+direct = "docs/spec.md#L208"
 reverse = "docs/spec.md#L119"
-bypass = "docs/spec.md#L207"
-transit = "docs/spec.md#L204"
+bypass = "docs/spec.md#L213"
+transit = "docs/spec.md#L210"
 shared_transit = "docs/spec.md#L118"
-limits = "docs/spec.md#L228"
+limits = "docs/spec.md#L234"
 
 [features.providers]
-entry_points = "docs/spec.md#L413"
+entry_points = "docs/spec.md#L427"
 elbow = "dsl_diagram/elbow.py#L172"
-custom = "docs/spec.md#L422"
+custom = "docs/spec.md#L436"
 
 # Feature key (surface.name) -> canonical destination and its evidence, one or more of
 #   examples   example IDs above, observed and shown on some page
@@ -347,6 +353,7 @@ custom = "docs/spec.md#L422"
 "grammar.frame" = { page = "language/frames", examples = ["language/frame"] }
 "grammar.message" = { page = "language/messages", anchor = "default-kind", examples = ["language/message"] }
 "grammar.dashed_arrow" = { page = "language/messages", anchor = "dashed-arrow", examples = ["language/dashed"] }
+"grammar.result" = { page = "language/messages", anchor = "result-on-the-same-arrow", examples = ["language/result"], tests = ["tests/test_result.py::Arrow.test_points_back_along_the_first_segment"] }
 "grammar.message_kind" = { page = "language/messages", anchor = "explicit-kind-and-reply", examples = ["language/reply"] }
 "grammar.numbering" = { page = "language/numbering", examples = ["language/reply"] }
 "grammar.style" = { page = "language/styles", anchor = "with-an-annotation", examples = ["language/plain", "language/highlight"] }
@@ -447,6 +454,10 @@ custom = "docs/spec.md#L422"
 "styles.label_font" = { page = "styling/messages", probe = true }
 "styles.label_size" = { page = "styling/messages", probe = true }
 "styles.label_weight" = { page = "styling/messages", anchor = "padded-label", examples = ["styling/label"], probe = true }
+"styles.result_colour" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.result_font" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.result_size" = { page = "styling/typography", anchor = "text-fields", probe = true }
+"styles.result_weight" = { page = "styling/typography", anchor = "text-fields", probe = true }
 "styles.title.size" = { page = "configuration/settings", anchor = "diagram-title", probe = true }
 "styles.title.colour" = { page = "configuration/settings", anchor = "diagram-title", probe = true }
 "styles.title.font" = { page = "configuration/settings", anchor = "diagram-title", probe = true }

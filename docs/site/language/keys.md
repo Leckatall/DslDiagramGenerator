@@ -47,7 +47,7 @@ The word `key` is still available as an ID or kind. `key = component "K"` declar
 
 An entry matches every item with the same kind and the same named style. Omit the style to match items with no `@name`. For messages, copy the arrow exactly as written. Even when both lines draw dashed, `-> notification` and `--> notification` need separate entries if you want to explain both.
 
-An arrow without a kind means `call`. Writing both `-> "Request"` and `-> call "Query"` gives [DUPLICATE](../diagnostics/index.md#duplicate) at the second entry and cites the first. Changing the label does not change the match.
+An arrow without a kind means `call`. Writing both `-> "Request"` and `-> call "Query"` gives [DUPLICATE](../diagnostics/index.md#duplicate) at the second entry and cites the first. Changing the label or adding a [result](messages.md#result-on-the-same-arrow) does not change the match.
 
 ### Missing style
 

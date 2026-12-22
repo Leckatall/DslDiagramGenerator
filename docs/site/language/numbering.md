@@ -1,6 +1,6 @@
 # Message numbering
 
-Only the order of message statements determines their numbers. The first message has ordinal 1. Moving a declaration changes the layout without renumbering messages.
+Only the order of message statements determines their numbers. The first message has ordinal 1. Moving a declaration changes the layout without renumbering messages. A [result](messages.md#result-on-the-same-arrow) has no number of its own.
 
 ## Numbered
 

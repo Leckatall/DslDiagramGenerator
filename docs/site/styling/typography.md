@@ -6,7 +6,7 @@ The renderer measures text with the configured regular and bold faces. It sums g
 
 For the whole diagram, use [`[title]`](../configuration/settings.md#diagram-title). The `title_` fields below apply to nodes and transits.
 
-Append `_colour`, `_font`, `_size` or `_weight` to a field name. Colours default to `ink`, fonts to `"default"`. Sizes in styles are 8–72 px. Weights are 400 or 700.
+Append `_colour`, `_font`, `_size` or `_weight` to a field name. Except for `result`, colours default to `ink` and fonts to `"default"`. Sizes in styles are 8–72 px. Weights are 400 or 700.
 
 | Field and target | Default size and weight | Example settings |
 | --- | --- | --- |
@@ -16,6 +16,9 @@ Append `_colour`, `_font`, `_size` or `_weight` to a field name. Colours default
 | `heading` on frames | `title_px`, 700 | `heading_colour = "ink"`, `heading_font = "default"`, `heading_size = 18`, `heading_weight = 400` |
 | `subtitle` on transits | `label_px`, 400 | `subtitle_colour = "ink"`, `subtitle_font = "default"`, `subtitle_size = 16`, `subtitle_weight = 700` |
 | `label` on messages | `label_px`, 400 | `label_colour = "ink"`, `label_font = "default"`, `label_size = 16`, `label_weight = 700` |
+| `result` on messages | The label's size, 400 | `result_colour = "line"`, `result_font = "default"`, `result_size = 14`, `result_weight = 700` |
+
+A [result](../language/messages.md#result-on-the-same-arrow) uses the `line` colour and the font and size of its label unless you set its own. Its font needs the arrows ←, →, ↑ and ↓ for the directions you use. Otherwise [GLYPH](../diagnostics/index.md#glyph) names the missing one. Set `result_font` to a family that has it.
 
 ## Description wrapping
 

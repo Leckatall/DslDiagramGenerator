@@ -25,7 +25,8 @@ from ._readonly import freeze_mapping_fields
 
 class TextRole(StrEnum):
     """The part a run of text plays. Nodes: title, description, type.
-    Transits: title, subtitle. Containers: heading. Messages: label."""
+    Transits: title, subtitle. Containers: heading. Messages: label,
+    result."""
 
     TITLE = "title"
     HEADING = "heading"
@@ -33,6 +34,7 @@ class TextRole(StrEnum):
     TYPE = "type"
     SUBTITLE = "subtitle"
     LABEL = "label"
+    RESULT = "result"
 
 
 class HeadStyle(StrEnum):
@@ -69,7 +71,7 @@ TEXT_ROLES: Mapping[Role, tuple[TextRole, ...]] = MappingProxyType({
     Role.NODE: (TextRole.TITLE, TextRole.DESCRIPTION, TextRole.TYPE),
     Role.TRANSIT: (TextRole.TITLE, TextRole.SUBTITLE),
     Role.CONTAINER: (TextRole.HEADING,),
-    Role.MESSAGE: (TextRole.LABEL,),
+    Role.MESSAGE: (TextRole.LABEL, TextRole.RESULT),
 })
 """Text roles by item role, in the order ``ShapeStyle.texts`` keeps them."""
 
@@ -156,7 +158,7 @@ class ShapeStyle:
 class EdgeStyle:
     """Resolved look of a relationship; ``sources`` as on ``ShapeStyle``.
     ``turn_radius`` is the largest radius a turn is drawn with; 0 draws
-    square corners."""
+    square corners. ``result`` is None for a message without a result."""
 
     stroke: ModeColour
     head: ModeColour
@@ -169,6 +171,7 @@ class EdgeStyle:
     label: TextStyle
     turn_radius: int = DEFAULT_TURN_RADIUS
     sources: Mapping[str, Span] = field(default_factory=dict, compare=False, hash=False)
+    result: TextStyle | None = None
 
     def __post_init__(self) -> None:
         _freeze_sources(self)

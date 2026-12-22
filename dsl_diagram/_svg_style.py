@@ -165,8 +165,11 @@ def _edge_slot(look: EdgeStyle) -> Slot:
                ("t-label", look.label.colour, "label_colour"))
     element = (("line", "shaft"), ("head", "head"), ("backing", "backing"),
                ("ink", "t-label"))
-    return Slot(colours, look.sources, element, (),
-                ((TextRole.LABEL, look.label.font),))
+    if look.result is None:
+        return Slot(colours, look.sources, element, (), ((TextRole.LABEL, look.label.font),))
+    return Slot((*colours, ("t-result", look.result.colour, "result_colour")), look.sources, element,
+                ((TextRole.RESULT, "t-result"),),
+                ((TextRole.LABEL, look.label.font), (TextRole.RESULT, look.result.font)))
 
 
 def _legacy_slot(config: ProjectConfig) -> Slot:
@@ -479,6 +482,10 @@ def _checks(look: ShapeStyle | EdgeStyle, mode: ColourMode,
     out.append(_Check("label text", look.label.colour.mode(mode), (backing,),
                       text_minimum(look.label.size_px, look.label.weight), "label_colour", "ink",
                       "label backing" if backing != _NONE else "canvas surface"))
+    if look.result is not None:
+        out.append(_Check("result text", look.result.colour.mode(mode), (backing,),
+                          text_minimum(look.result.size_px, look.result.weight), "result_colour", "line",
+                          "label backing" if backing != _NONE else "canvas surface"))
     out.append(_Check("relationship line", look.stroke.mode(mode), (), 3.0, "stroke",
                       "line", "canvas surface"))
     out.append(_Check("arrowhead", look.head.mode(mode), (), 3.0, "head", "line",

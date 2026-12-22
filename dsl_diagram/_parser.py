@@ -20,6 +20,7 @@ from .model import Code, Diagnostic, DiagramError, Direction, Related, Span, Sta
 # ---------------------------------------------------------------------------
 
 _ID, _STR, _EQ, _ARROW, _LBRACE, _RBRACE = "id", "string", "=", "->", "{", "}"
+_RETURNS = "returns"  # gives a message's result when a string follows it
 _DASHED_ARROW = "-->"  # an ``_ARROW`` token value
 _STYLE = "style"  # ``@name``: value is the name, span covers ``@name``
 
@@ -65,8 +66,8 @@ class _Block:
 
 @dataclass(frozen=True)
 class _MessageStmt:
-    """``source -> target "label" [kind] [via transit] [@style]``, or ``-->``
-    for a dashed line."""
+    """``source -> target "label" [returns "result"] [kind] [via transit]
+    [@style]``, or ``-->`` for a dashed line."""
 
     source: _Token
     target: _Token
@@ -76,6 +77,7 @@ class _MessageStmt:
     span: Span
     style: _Token | None = None
     dashed: bool = False
+    result: Text | None = None
 
 
 @dataclass(frozen=True)
@@ -160,7 +162,7 @@ class _LineError(Exception):
 _FORMS = ('Write one statement per line: '
           'id = kind "title" ["description"] ["type" | type "type"] [@style], '
           'kind "title" [across|down] [@style] {, }, '
-          'a -> b "label" [kind] [via t] [@style] (--> for a dashed line), '
+          'a -> b "label" [returns "result"] [kind] [via t] [@style] (--> for a dashed line), '
           'title "text", key { with its entries, '
           "or child under anchor. Imports and code are not supported.")
 
@@ -300,6 +302,15 @@ class _Cursor:
         return (token is not None and token.type == type_
                 and (value is None or token.value == value))
 
+    def result(self) -> _Token | None:
+        """An optional ``returns "text"``, giving the string. Without one
+        after it, ``returns`` is an ordinary name."""
+        found = self.tokens[self.i:self.i + 2]
+        if [t.type for t in found] != [_ID, _STR] or found[0].value != _RETURNS:
+            return None
+        self.i += 2
+        return found[1]
+
     def style(self) -> _Token | None:
         """An optional trailing ``@name``; a second one is an error."""
         if not self.is_(_STYLE):
@@ -407,27 +418,44 @@ def _title(cur: _Cursor, span: Span) -> _TitleStmt:
                   "kind title.")
 
 
+_ONE_RESULT = ("A message takes one result.", "Keep one returns \"text\" after the label.")
+_LATE_RESULT = ("Put the result straight after the label.",
+                'Write a -> b "label" returns "result", then any kind, via and @style.')
+
+
 def _message(cur: _Cursor, span: Span) -> _MessageStmt:
     source = cur.ident("a source ID")
     arrow = cur.take(_ARROW, "->")
     target = cur.ident("a target ID")
     label = cur.take(_STR, "a quoted label")
+    result = cur.result()
     if cur.is_(_STR):
-        raise _syntax(cur.peek().span, "A relationship takes one label.",
-                      "Remove the extra string or join it to the label.")
+        raise (_syntax(cur.peek().span, "A relationship takes one label.",
+                       "Remove the extra string or join it to the label.") if result is None else
+               _syntax(cur.peek().span, *_ONE_RESULT))
+
+    def no_result_here() -> None:
+        token = cur.peek()
+        if cur.result() is not None:
+            raise _syntax(token.span, *(_LATE_RESULT if result is None else _ONE_RESULT))
+
+    no_result_here()
     kind = via = None
     token = cur.peek()
     if token is not None and token.type == _ID and token.value != "via":
         kind = cur.ident("a message kind")
+        no_result_here()
     if cur.keyword("via"):
         via = cur.ident("a transit ID")
+        no_result_here()
     style = cur.style()
+    no_result_here()
     if style is not None and cur.is_(_ID):
         raise _syntax(cur.peek().span, f"Write kind and via before @{style.value}.",
                       f"Move @{style.value} to the end of the statement.")
     cur.end()
     return _MessageStmt(source, target, label.text, kind, via, span, style,
-                        arrow.value == _DASHED_ARROW)
+                        arrow.value == _DASHED_ARROW, result.text if result else None)
 
 
 def _statement(tokens: list[_Token]) -> Statement:

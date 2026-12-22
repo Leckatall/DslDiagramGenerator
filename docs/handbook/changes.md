@@ -108,7 +108,7 @@ also stay the same.
 
 For a new statement, write a minimal accepted line and a malformed
 one with the expected error column. Update the [grammar](../spec.md#a-statements),
-[`_statement`](../../dsl_diagram/_parser.py#L433) and the
+[`_statement`](../../dsl_diagram/_parser.py#L461) and the
 [parsed records](../../dsl_diagram/_parser.py). Check whether
 the tokenizer needs new punctuation. Test a change to the
 [identifier rules](../../dsl_diagram/_lexical.py) with both a

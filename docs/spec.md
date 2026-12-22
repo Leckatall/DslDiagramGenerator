@@ -73,7 +73,7 @@ key       = "key" "{" newline ( entry newline )+ "}"
 entry     = ( "->" | "-->" ) [ kind ] [ style ] string | kind [ style ] string
 element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
 open      = kind string [ "across" | "down" ] [ style ] "{"
-message   = id ( "->" | "-->" ) id string [ kind ] [ "via" id ] [ style ]
+message   = id ( "->" | "-->" ) id string [ "returns" string ] [ kind ] [ "via" id ] [ style ]
 style     = "@" id
 placement = id "under" id
 kind      = id
@@ -120,6 +120,12 @@ A reverse message is a new edge. Relationship order alone assigns ordinals
 starting at 1, including when numbers are hidden. Show the prefix `N. ` only
 when numbered. Spaces around either arrow are optional. `-->` always draws
 a dashed line. The arrow spelling does not affect layout or routing.
+
+`returns "text"` gives a message one result, directly after its label. Any
+kind and either arrow can have one. It adds no edge and no ordinal. Without
+a string after it, `returns` is an ordinary kind, and it remains a legal ID.
+A result before the label, after the kind, `via` or style, or a second one
+is a `SYNTAX` error. Key entries match messages with and without a result.
 
 A key entry matches all items of the same kind and named style, including
 absence of a style. Match messages by the arrow as written, even when
@@ -246,6 +252,13 @@ turn, with clear space on the chosen side. Include stroke, heads and dividers
 in collision checks. Paint cannot mask a violation. Draw each turn as a
 circular arc no larger than its segments allow, shrunk until it clears
 everything a path must avoid. Rounding never moves geometry.
+
+Draw a result on its own lines below the label, in one reserved box with it.
+Start it with an arrow opposite to the first straight segment: left, right,
+up or down. Wrap at `wrap_px`, arrow included, and indent later lines to
+the start of the text. A face without the arrow is a `GLYPH` error at the
+result. Rows, gaps, pockets and channels make room for the whole box. See
+[result tests](../tests/test_result.py).
 
 For the original unstyled reference profile the following minima are part of the layout inputs.
 All lengths include strokes. Use integer coordinates for box edges and lanes.
@@ -382,7 +395,7 @@ and [the Build contract](../tests/test_theming_contract.py).
 | `node` | `title`, `description`, `type` | shape keys and `content_wrap_px` |
 | `transit` | `title`, `subtitle` | shape keys and `content_wrap_px` |
 | `container` | `heading` | shape keys |
-| `message` | `label` | `head`, `head_size`, `head_style`, `label_backing`, `label_padding`, `turn_radius` |
+| `message` | `label`, `result` | `head`, `head_size`, `head_style`, `label_backing`, `label_padding`, `turn_radius` |
 
 Use integer CSS px. All roles accept `stroke` (line), `stroke_width`
 (default 2, 0–8 for shapes, 1–8 for messages) and `dash` (`solid`,
@@ -395,7 +408,8 @@ paint requires a provider drawing those parts. `content_wrap_px` is 40–1000.
 Append `_colour` (ink), `_font` (registered key, default `default`),
 `_size` (8–72) or `_weight` (400 or 700) to a text prefix.
 Node and transit titles and frame headings default to `title_px` and 700, others to `label_px`
-and 400. For instance `description_size` changes measurement.
+and 400. For instance `description_size` changes measurement. A `result`
+defaults to line colour, weight 400 and the font and size of its label.
 
 Heads default to line colour, size 10 (even 6–24, length equals width),
 style `filled` or optionally `hollow`. A hollow ring needs room inside
@@ -595,6 +609,7 @@ Keep natural size, matching viewBox, selectable text, messages in order,
 `role="img"` and `aria-labelledby` referencing a unique title with the
 host alt. Begin the SVG description with the diagram title if present,
 then list messages in order and finish with key samples and labels.
+Follow a message that has a result with `Returns` and its text, no arrow.
 Draw each title and key label line as a separate `<text>`. Key samples
 have no `data-edge`. Provide keyboard scrolling and non-colour cues. Scope rules
 to each instance and support forced colours. Inline style elements need

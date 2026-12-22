@@ -1,6 +1,6 @@
 # Text wrapping
 
-`wrap_px` controls message labels. `content_wrap_px` controls descriptions, types and transit subtitles. Both are targets. An unbreakable word can exceed the target. Node titles, transit titles and frame headings stay on one line. A [diagram title](../language/titles.md#wrapping) wraps to the width of the drawing.
+`wrap_px` controls message labels and their [results](../language/messages.md#result-on-the-same-arrow). `content_wrap_px` controls descriptions, types and transit subtitles. Both are targets. An unbreakable word can exceed the target. Node titles, transit titles and frame headings stay on one line. A [diagram title](../language/titles.md#wrapping) wraps to the width of the drawing.
 
 A [key](../language/keys.md#wrapping-and-width) wraps entries into rows. Each label can wrap beside its sample, independently of both wrap targets.
 

@@ -98,7 +98,7 @@ tests a successful render followed by a failed one at a narrower width.
 
 ## Inspect the SVG
 
-[`render_svg`](../../dsl_diagram/svg.py#L439) takes the scene's
+[`render_svg`](../../dsl_diagram/svg.py#L442) takes the scene's
 natural dimensions for `width`, `height` and the `viewBox`. The root has
 `role="img"` and `aria-labelledby` pointing to a `<title>` containing
 the escaped alternative text. When `Scene.title` is present, the SVG
@@ -110,6 +110,10 @@ When `Scene.key` is present, the writer finishes with the rule, samples
 and labels. Each arrow sample is a group with class `sample` and no
 `data-edge`. Count only message groups when checking the number of
 arrows in the drawing. The description ends with the key entries.
+
+A message's result is the last part of `SceneEdge.label`, in lines with
+role `RESULT`. `label_rect` covers both. `SceneEdge.result` holds the
+whole text without its arrow, which the description uses.
 
 If a character cannot appear in XML, check where the text came from.
 The [paint checks](../../dsl_diagram/_provider_checks.py)

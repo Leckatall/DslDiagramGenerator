@@ -113,6 +113,8 @@ class Message:
     style: StyleRef | None = None
     dashed: bool = False
     """Written with ``-->``: the line is drawn dashed whatever its kind and style."""
+    result: Text | None = None
+    """What the message returns, drawn under its label with an arrow back to the source."""
 
 
 @dataclass(frozen=True)

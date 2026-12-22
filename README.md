@@ -65,6 +65,9 @@ To draw a dashed request, change the line to `client --> server "Sends request"`
 The [dashed arrow](docs/site/language/messages.md#dashed-arrow) keeps the
 default `call` kind and the same route.
 
+To show what a call gives back without a second arrow, add
+`returns "Result"` [after its label](docs/site/language/messages.md#result-on-the-same-arrow).
+
 Add a [diagram key](docs/site/language/keys.md) to explain the arrows
 and boxes. For the starter reply, use `-> notification "Reply"` inside
 the key. Copy the arrow as written, even when the line draws dashed.

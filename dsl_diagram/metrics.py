@@ -13,6 +13,7 @@ import functools
 import hashlib
 import unicodedata
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import TypeAlias
 
@@ -324,6 +325,32 @@ def measure_text(text: Text, style: TextStyle, fonts: Fonts, *, role: TextRole,
     return TextBlock(lines, widths, max(widths, default=0), height * len(lines), height, size,
                      style.weight >= BOLD_WEIGHT, role=role, family=face.family,
                      weight=style.weight, baseline=baseline)
+
+
+def measure_result(text: Text, style: TextStyle, arrow: str, wrap: int, fonts: Fonts,
+                   chosen: Span | None = None) -> tuple[TextBlock, int]:
+    """Measure a message's result behind ``arrow`` and wrap it at ``wrap``,
+    arrow included. Also returns the indent of every line after the first,
+    which puts it under the text. ``chosen`` as in ``measure_text``. Raises
+    GLYPH."""
+    face, size = fonts.face(style.font, style.weight), style.size_px
+    prefix = f"{arrow} "
+    missing = face.missing(prefix)
+    if missing is not None:
+        raise DiagramError(Diagnostic(
+            Code.GLYPH,
+            f"U+{ord(missing):04X} in the result's arrow has no glyph in {_face_name(face)} "
+            f"({face.path.name}), used for the {TextRole.RESULT.value} text",
+            Stage.MEASURE, span=text.span, related=_chosen(chosen),
+            fix="Set result_font to a font that has arrows, or draw the result as its own message."))
+    indent = line_width(face, prefix, size)
+    block = measure_text(text, style, fonts, role=TextRole.RESULT, wrap=max(0, wrap - indent), chosen=chosen)
+    lines = (prefix + block.lines[0], *block.lines[1:])
+    widths = (line_width(face, lines[0], size), *block.line_widths[1:])
+    height, baseline = line_box(face, size, lines, TextRole.RESULT)
+    return replace(block, lines=lines, line_widths=widths,
+                   width=max(widths[0], *(indent + w for w in widths[1:]), 0), height=height * len(lines),
+                   line_height=height, baseline=baseline), indent
 
 
 def line_box(face: FontMetrics, size_px: int, lines: tuple[str, ...], role: TextRole) -> tuple[int, int]:

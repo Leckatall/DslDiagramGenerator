@@ -1,14 +1,14 @@
 # Message lines and labels
 
-A message style can change the stroke colour, thickness, dash pattern, label and [arrowhead](arrowheads.md).
+A message style can change the stroke colour, thickness, dash pattern, label, [result](typography.md#text-fields) and [arrowhead](arrowheads.md).
 
 | Property | Default | Values |
 | --- | --- | --- |
 | `stroke` | `line` | [Colour](palette.md), for example `"ink"` |
 | `stroke_width` | 2 | 1–8 px. A message must have a visible shaft width |
 | `dash` | Provider pattern | `"solid"`, `"dashed"` (`[7, 4]`) or a list of 2–8 integers, each 1–64 |
-| `label_backing` | `none` | Colour behind the label. The starter sets `"canvas"` |
-| `label_padding` | 0 | 0–8 px reserved around the label |
+| `label_backing` | `none` | Colour behind the label and any result. The starter sets `"canvas"` |
+| `label_padding` | 0 | 0–8 px reserved around the label and any result |
 | `turn_radius` | 6 | 0–32 px. 0 draws square turns. Each turn shrinks to fit its segments and nearby text |
 
 ## Default message

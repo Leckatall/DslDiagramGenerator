@@ -431,7 +431,7 @@ class _LaneSolver:
         for leg in legs:
             reach = self.measured.labels[leg.message.key].width + 2 * self.gap(leg.message.key)
             x0, x1 = placed.x_span(leg.source)
-            cause = union(placed.width_causes[leg.source], cite(leg.message.label, "limiting label"))
+            cause = union(placed.width_causes[leg.source], self.measured.label_causes(leg.message))
             if leg.source_side is Side.EAST:
                 if x1 + reach >= right:
                     right_causes = cause if x1 + reach > right else union(right_causes, cause)
@@ -457,7 +457,7 @@ class _LaneSolver:
                 width, x = self.measured.labels[leg.message.key].width, lane_x[leg]
                 gap = self.gap(leg.message.key)
                 left = x + gap if sides[leg] is Side.EAST else x - gap - width
-                items.append((left, left + width, cite(leg.message.label, "limiting label")))
+                items.append((left, left + width, self.measured.label_causes(leg.message)))
         return items
 
     def reach(self, frame: Frame, placed: HorizontalPlacement, lanes: Lanes) -> list[Reach]:

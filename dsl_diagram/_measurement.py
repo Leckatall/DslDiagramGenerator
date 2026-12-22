@@ -52,11 +52,30 @@ Gap = tuple[FrameKey, int]  # an arrangement and the index of the slot or row be
 
 
 @dataclass(frozen=True)
+class ResultBlock:
+    """A message's measured result, its arrow on the first line. Every later
+    line starts ``indent`` px further right, under the text."""
+
+    block: TextBlock
+    indent: int
+
+
+_BACK = {Side.EAST: "←", Side.WEST: "→", Side.SOUTH: "↑", Side.NORTH: "↓"}
+
+
+def result_arrows(topology: Topology) -> dict[int, str]:
+    """By message ordinal, the arrow opposite to the segment beside its label:
+    the one that leaves the source by ``source_side``."""
+    return {leg.message.key: _BACK[leg.source_side] for leg in topology.legs if leg.owns_label}
+
+
+@dataclass(frozen=True)
 class Measurements:
     """``labels`` are the reserved label boxes: each measured block grown by
     its edge's ``label_padding`` on every side (C3 ``label_box``), with the
     lines, line widths, line height and baseline as measured; ``label_texts``
-    keeps the unpadded blocks. ``spacings`` holds every element's and
+    keeps the unpadded blocks. A box with a result has room for its
+    lines, which ``results`` holds, below the label. ``spacings`` holds every element's and
     non-root frame's effective spacing, and the diagram-wide value under the
     root key ``()``. ``contents`` holds the measured optional text of
     elements whose provider declares ``content``."""
@@ -70,6 +89,7 @@ class Measurements:
     contents: dict[ItemKey, Content] = field(default_factory=dict)
     spacings: dict[ItemKey, Spacing] = field(default_factory=dict)
     label_texts: dict[int, TextBlock] = field(default_factory=dict)  # message ordinal -> unpadded label
+    results: dict[int, ResultBlock] = field(default_factory=dict)  # message ordinal -> its result, if it has one
 
     def spacing(self, key: ItemKey) -> Spacing:
         """``key``'s effective spacing, else the diagram-wide value."""
@@ -77,6 +97,13 @@ class Measurements:
 
     def content(self, key: ItemKey) -> Content:
         return self.contents.get(key, NO_CONTENT)
+
+    def label_causes(self, message) -> Causes:
+        """What makes the message's label box as wide as it is."""
+        result, label = self.results.get(message.key), self.label_texts.get(message.key)
+        if result is not None and (label is None or result.block.width > label.width):
+            return cite(message.result, "limiting result")
+        return cite(message.label, "limiting label")
 
 
 class LabelPlace(Enum):
@@ -111,7 +138,11 @@ def measure_items(diagram: ResolvedDiagram, topology: Topology, config: ProjectC
     scope = _diagram_scope(styles)
     spacings: dict[ItemKey, Spacing] = {(): effective_spacing(scope)}
     label_texts = {m.key: measure_message_label(m, styles.messages[m.key], config, fonts) for m in diagram.messages}
-    labels = {k: _padded(block, styles.messages[k].label_padding) for k, block in label_texts.items()}
+    arrows = result_arrows(topology)
+    results = {m.key: measure_message_result(m, styles.messages[m.key], arrows[m.key], config, fonts)
+               for m in diagram.messages if m.result is not None}
+    labels = {k: _padded(_with_result(block, results.get(k)), styles.messages[k].label_padding)
+              for k, block in label_texts.items()}
     titles: dict[ItemKey, TextBlock] = {}
     contents: dict[ItemKey, Content] = {}
     measures: dict[ItemKey, Measure] = {}
@@ -146,7 +177,7 @@ def measure_items(diagram: ResolvedDiagram, topology: Topology, config: ProjectC
             f.title.display, f.span, title, spacing, (), style=shape if "styles" in able else None))
     min_heights, offsets = _bypass_attachments(diagram, topology, labels, measures, spacings)
     return Measurements(titles, labels, measures, slot_plans, min_heights, offsets,
-                        contents, spacings, label_texts)
+                        contents, spacings, label_texts, results)
 
 
 def _diagram_scope(styles: ResolvedStyles) -> StrokeScope:
@@ -190,6 +221,19 @@ def measure_message_label(message, edge: EdgeStyle, config: ProjectConfig, fonts
     return metrics.measure_text(message.label, edge.label, fonts, role=TextRole.LABEL,
                                 prefix=metrics.label_prefix(message, config), wrap=config.wrap_px,
                                 chosen=_chosen(edge.sources, TextRole.LABEL))
+
+
+def measure_message_result(message, edge: EdgeStyle, arrow: str, config: ProjectConfig, fonts: Fonts) -> ResultBlock:
+    """The message's result behind ``arrow``, wrapped like its label."""
+    return ResultBlock(*metrics.measure_result(message.result, edge.result or edge.label, arrow, config.wrap_px, fonts,
+                                               _chosen(edge.sources, TextRole.RESULT)))
+
+
+def _with_result(label: TextBlock, result: ResultBlock | None) -> TextBlock:
+    """The label's block grown to hold the result below it."""
+    if result is None:
+        return label
+    return replace(label, width=max(label.width, result.block.width), height=label.height + result.block.height)
 
 
 _CONTENT_FIELDS = {TextRole.DESCRIPTION: "description", TextRole.TYPE: "type",
@@ -285,7 +329,7 @@ def plan_labels(topology: Topology, measured: Measurements) -> LabelPlan:
                 slot_gaps.setdefault(gap, sp.gap)
                 continue
             width, was = label.width + sp.label_gap, slot_gaps.get(gap, sp.gap)
-            cause = cite(leg.message.label, "limiting label")
+            cause = measured.label_causes(leg.message)
             if width > was:
                 slot_gaps[gap], slot_gap_causes[gap] = width, cause
             elif width == was:
