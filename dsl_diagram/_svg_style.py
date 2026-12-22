@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from ._diagnostics import Code, Diagnostic, DiagramError, Span, Stage
 from ._project import ProjectConfig
-from ._scene import DrawRect, Paint, Scene
+from ._scene import DrawRect, Paint, Scene, SceneKeyLine
 from ._style import (
     DEFAULT_FONT,
     MODES,
@@ -493,6 +493,26 @@ def _checks(look: ShapeStyle | EdgeStyle, mode: ColourMode,
     return out
 
 
+def _headless_looks(scene: Scene) -> frozenset[int]:
+    """The looks, by index, that only lines without a head draw. Without
+    ``Scene.looks`` every line has the palette's one edge look."""
+    lines = [(edge.look, edge.head) for edge in scene.edges]
+    if scene.key is not None:
+        lines += [(entry.look, entry.sample.head) for entry in scene.key.entries
+                  if isinstance(entry.sample, SceneKeyLine)]
+    if not scene.looks:
+        lines = [(_PALETTE_EDGE, head) for _, head in lines]
+    return frozenset({look for look, _ in lines} - {look for look, head in lines if head is not None})
+
+
+def _sample_looks(scene: Scene) -> frozenset[int]:
+    """The looks, by index, that only samples of the key draw."""
+    if scene.key is None:
+        return frozenset()
+    drawn = {item.look for item in (*scene.frames, *scene.nodes, *scene.edges)}
+    return frozenset({entry.look for entry in scene.key.entries if entry.sample is not None} - drawn)
+
+
 def _title_check(look: ShapeStyle, mode: ColourMode) -> _Check:
     """The diagram title sits on the canvas, not on a shape's fill."""
     style = look.text(TextRole.TITLE)
@@ -525,7 +545,7 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
     """Contrast findings (CONFIG) for every look and mode, deduplicated by
     location and mode. Text is measured against its backdrop composited
     over the canvas surface, a frame's heading with the fills of the frames
-    around it too; lines and heads against the surface. Outlines
+    around it too; lines and the heads they have against the surface. Outlines
     are not checked. Legacy palettes are checked as one look. A finding is at
     the setting that gave its mode the colour, else at the mode's palette
     value. A diagram title in the default colour is reported at the title,
@@ -536,6 +556,7 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
     legacy = not looks
     if legacy:
         looks = _palette_looks(config)
+    headless, samples = _headless_looks(scene), _sample_looks(scene)
     for mode in MODES:
         # The surface is opaque by contract (D17); composite over white if not.
         surface = _backdrop((1.0, 1.0, 1.0), canvas_.surface.mode(mode))
@@ -546,8 +567,10 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
             for check in ([_title_check(look, mode)] if titled else
                           [_key_check(look, mode)] if keyed else
                           _checks(look, mode, bodies.get(index, ()))):
-                if check.fg == _NONE:
+                if check.fg == _NONE or (check.key == "head" and index in headless):
                     continue
+                if index in samples and check.key not in ("stroke", "head"):
+                    continue  # a sample has no text
                 back = _backdrop(surface, *check.layers)
                 measured = ratio(_over(check.fg, back), back)
                 if measured + 1e-9 >= check.minimum:
@@ -572,6 +595,9 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
                     Stage.CONFIG, span=span, option=None if span else dotted,
                     fix=fix)
     return tuple(found.values())
+
+
+_PALETTE_EDGE = 1  # where ``_palette_looks`` has its edge look
 
 
 def _palette_looks(config: ProjectConfig) -> list[ShapeStyle | EdgeStyle]:

@@ -38,6 +38,7 @@ from ._measurement import (
     measure_items,
     plan_labels,
 )
+from ._key import arrow_samples
 from ._provider_api import SlotRequest, provider_capabilities
 from ._routing import item_rects, route_messages
 from ._strokes import geometry_problems
@@ -65,7 +66,9 @@ def layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
     Both are added to the scene a search returns, so they never cause one."""
     styles = render_styles(diagram, config, providers)
     problems = geometry_problems(styles,
-                                 lambda key: next(m.span for m in diagram.messages if m.key == key))
+                                 lambda key: next(m.span for m in diagram.messages if m.key == key),
+                                 {m.key for m in diagram.messages if m.headless},
+                                 arrow_samples(diagram, styles))
     if problems:
         raise DiagramError(problems)
     check_bands(diagram, config, fonts, styles)

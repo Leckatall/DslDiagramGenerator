@@ -4,7 +4,11 @@ The SVG keeps its measured width, height and viewBox. Text stays selectable. The
 
 With a [diagram title](../language/titles.md), the SVG draws each line as selectable text. The `<desc>` starts with the full title, then lists the messages. The SVG `<title>` still contains the required alt text.
 
+A [line without a head](../language/messages.md#lines-without-a-head) joins the titles with "and" in `<desc>`, for example `1. API and Worker: Shared cache.` Its `<g data-edge="1">` contains the shaft without a head polygon or hollow head path.
+
 A [diagram key](../language/keys.md) comes last in the drawing and in `<desc>`. For example, the description of a key with two arrows can end with `Key: solid arrow: Request. Dashed arrow: Reply.` Samples have no message numbers or `data-edge` attributes.
+
+In a [grouped key](../language/keys.md#grouping-entries), each heading and note gets its own sentence. A term precedes its meaning, as in `PGN: Portable Game Notation.` The SVG uses `<text>` with class `diagram-key` for each line of key text. Terms and headings have `font-weight="700"`. Notes and terms have no sample.
 
 A [result](../language/messages.md#result-on-the-same-arrow) follows its message in `<desc>` without the arrow, for example `1. Client to API: Place order. Returns Order ID.`
 

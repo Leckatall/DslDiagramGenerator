@@ -9,7 +9,7 @@ Each property resolves separately for each colour scheme. Later layers override 
 
 At each layer, `.light` and `.dark` override shared colours. Geometry, typography and spacing remain common to both schemes. A message inherits from a frame only if it contains both endpoints and any transit together.
 
-If frame defaults make two items look different in a [diagram key](../language/keys.md#different-samples), give one a named style and its own entry.
+A [key sample](../language/keys.md#matching-items) copies the first matching declaration. If frame defaults give two items different outlines, give one a named style and its own entry to show both.
 
 ## Role and kind
 

@@ -290,8 +290,9 @@ class Draft:
             (x0, y0), (x1, y1) = route.points[-2:]
             final, least = abs(x1 - x0) + abs(y1 - y0), strokes.min_final(route.head, route.line.width)
             if final < least:
-                fail(Code.ROUTE, f"e{m.key}: final segment is {final} px, shorter than its "
-                     f"{least} px head and shaft", m.span,
+                needs = f"the {least} px kept for" if m.headless else f"its {least} px"
+                fail(Code.ROUTE, f"e{m.key}: final segment is {final} px, shorter than {needs} "
+                     "head and shaft", m.span,
                      fix="Use a smaller head_size or a thinner stroke_width, or move the endpoints apart.",
                      edges=(m.key,))
             if m.via is not None:
@@ -340,7 +341,8 @@ class Draft:
             head = route.painted[-1]
             clear = self._clear(f, route)
             if _straddles(head, r, clear):
-                fail(Code.ROUTE, f"e{m.key}: arrowhead touches frame {title!r}", m.span,
+                fail(Code.ROUTE, f"e{m.key}: {'end of the line' if m.headless else 'arrowhead'} touches "
+                     f"frame {title!r}", m.span,
                      [Related(f.span, "frame")], edges=(m.key,))
             for run in route.runs:
                 leaves, enters = self._within(run.src, f), self._within(run.dst, f)
@@ -441,7 +443,12 @@ class Draft:
         radii = self._turns(dx, dy, nodes)
         edges = tuple(self._edge(r, dx, dy, providers, look, radii[r.msg.key]) for r in self.routes)
         canvas = self.styles.canvas if self.styles is not None else None
-        return Scene(width, height, frames, nodes, edges, tuple(looks), canvas)
+        heads: dict = {}  # equal looks cite the first message that draws a head
+        for route in self.routes:
+            if looks and not route.msg.headless:
+                heads.setdefault(style := self.edge_style(route.msg.key), style)
+        return Scene(width, height, frames, nodes, edges,
+                     tuple(s.with_head_from(heads[s]) if s in heads else s for s in looks), canvas)
 
     def _line_ink(self, node: SceneNode) -> list[Rect]:
         """Ink of the lines ``node`` painted, in scene coordinates."""
@@ -493,7 +500,8 @@ class Draft:
         style = self.edge_style(m.key)
         pad = style.label_padding if style is not None else 0
         pts = tuple((x + dx, y + dy) for x, y in route.points)
-        shaft, head = arrow(pts, route.head)
+        # A line without a head keeps the room of one: only the paint differs.
+        shaft, head = (pts, None) if m.headless else arrow(pts, route.head)
         block = self.labels[m.key]
         r = route.label.translate(dx, dy)
         baseline = (block.baseline if getattr(block, "baseline", None) is not None
@@ -520,7 +528,7 @@ class Draft:
             dash = DASHED
         if style is not None and style.dash != dash:
             style = replace(style, dash=dash)  # the recorded look says what is drawn
-        inner = strokes.head_inner(head, route.line.width) if route.head.hollow else None
+        inner = strokes.head_inner(head, route.line.width) if head and route.head.hollow else None
         backing = style is not None and any(c != "none" for c in (style.label_backing.light,
                                                                    style.label_backing.dark))
         return SceneEdge(m.key, m.source, m.target, pts, shaft, head, texts, r, dash, m.via, m.span,

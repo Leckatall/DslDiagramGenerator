@@ -22,6 +22,8 @@ import dataclasses
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from ._diagram import KeyEntry
+from ._key import matches
 from ._provider_api import provider_capabilities
 from ._style import (
     CANVAS_TOKEN,
@@ -265,6 +267,19 @@ class _Resolver:
         none = ModeColour("none", "none")
         return ShapeStyle(none, line, none, none, 0, 0, SOLID, None, ((TextRole.LABEL, text),))
 
+    def key_sample(self, entry: KeyEntry) -> ShapeStyle | EdgeStyle:
+        """The look of ``entry``'s kind and style outside every frame. It has
+        no text of its own, so no font or colour that only text would use."""
+        provider = self.config.kinds.get(entry.kind, "")
+        if entry.role is Role.MESSAGE:
+            none = ModeColour("none", "none")
+            return dataclasses.replace(self.edge(entry, provider, ()), label_backing=none, label_padding=0,
+                                       label=self.key().text(TextRole.LABEL))
+        look = self.shape(entry.role, entry.kind, (), entry.style.name if entry.style else None, provider)
+        if provider == _BUILTIN_FRAME and not {"fill", "light.fill", "dark.fill"} & look.sources.keys():
+            look = dataclasses.replace(look, fill=self.canvas.surface)  # what it paints without one
+        return dataclasses.replace(look, texts=())
+
     # -- layers ------------------------------------------------------------
 
     def layers(self, role: Role, kind: str | None, groups: Iterable[Frame],
@@ -325,31 +340,34 @@ class _Resolver:
             sources=layers.sources(self.config),
         )
 
-    def provider_dash(self, message: Message) -> tuple[int, ...] | None:
-        """The provider's pattern; None when it cannot be known, for a provider
-        other than the built-ins resolved without the registry."""
-        provider = self.registry.get(message.provider) if self.registry else None
+    def provider_dash(self, name: str) -> tuple[int, ...] | None:
+        """The pattern of the provider ``name``; None when it cannot be known,
+        for a provider other than the built-ins resolved without the registry."""
+        provider = self.registry.get(name) if self.registry else None
         if provider is None:
-            return _BUILTIN_DASH.get(message.provider)
+            return _BUILTIN_DASH.get(name)
         dash = getattr(provider, "dash", SOLID)
         # A malformed dash is reported where edges use it (provider checks);
         # here it only stands in as the fallback value.
         return tuple(dash) if isinstance(dash, (tuple, list)) else SOLID
 
-    def edge(self, message: Message, groups: Iterable[Frame]) -> EdgeStyle:
-        layers = self.layers(Role.MESSAGE, message.kind, groups,
-                             message.style.name if message.style else None)
+    def edge(self, item: Message | KeyEntry, provider: str, groups: Iterable[Frame],
+             returns: bool = False) -> EdgeStyle:
+        """The look of a message, or of a key entry for one. ``returns`` says
+        that it has a result."""
+        layers = self.layers(Role.MESSAGE, item.kind, groups,
+                             item.style.name if item.style else None)
         light = ColourMode.LIGHT
         label = self._text(layers, TextRole.LABEL)
         # A result keeps to the label's face and size unless it has its own.
         # Only a message with one carries it, so no other look, colour or
         # contrast finding depends on ``result_*``.
-        result = None if message.result is None else self._text(
+        result = None if not returns else self._text(
             layers, TextRole.RESULT, label.font, label.size_px, "line")
-        dash = layers.get("dash", light, self.provider_dash(message))
+        dash = layers.get("dash", light, self.provider_dash(provider))
         if dash is None:  # unknown: left solid, so the edge takes the provider's
             dash = SOLID
-        elif message.dashed and not dash:
+        elif item.dashed and not dash:
             dash = DASHED
         return EdgeStyle(
             stroke=self._colour(layers, "stroke", "line"),
@@ -403,10 +421,13 @@ def _resolve(diagram: ResolvedDiagram, config: ProjectConfig,
     for message in diagram.messages:
         ends = [message.source, message.target] + ([message.via] if message.via else [])
         common = _common(*(parents.get(end, ()) for end in ends))
-        messages[message.key] = resolver.edge(message, _chain(diagram, common))
+        messages[message.key] = resolver.edge(message, message.provider, _chain(diagram, common),
+                                              message.result is not None)
     title = resolver.title() if diagram.title is not None else None
     key = resolver.key() if diagram.key is not None else None
-    return ResolvedStyles(resolver.canvas, frames, elements, messages, title, key)
+    samples = tuple(None if entry.role is None or matches(entry, diagram) else resolver.key_sample(entry)
+                    for entry in (diagram.key.entries if diagram.key is not None else ()))
+    return ResolvedStyles(resolver.canvas, frames, elements, messages, title, key, samples)
 
 
 def resolve_styles(diagram: ResolvedDiagram, config: ProjectConfig,
@@ -454,6 +475,15 @@ def check_styles(diagram: ResolvedDiagram, styles: ResolvedStyles,
                     "Set stroke_width 1-8 for relationships, e.g. in a "
                     "descendants.message block.",
                     (Related(message.span, "relationship"),)))
+    for entry, style in zip(diagram.key.entries if diagram.key is not None else (), styles.key_samples):
+        if isinstance(style, EdgeStyle) and style.stroke_width < 1:
+            span = style.sources.get("stroke_width")
+            if span not in seen:
+                seen.add(span)
+                errors.append(_config_error(
+                    span, f"'stroke_width' {style.stroke_width} applies to a key entry for a "
+                    "relationship; relationships need 1-8.", "Set stroke_width 1-8 for relationships.",
+                    (Related(entry.span, "key entry"),)))
     items: list[tuple[Element | Frame, ShapeStyle]] = [
         (element, styles.elements[element.id]) for element in diagram.elements]
     items += [(frame, styles.frames[frame.key])

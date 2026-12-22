@@ -1,6 +1,6 @@
 # Contrast checking
 
-`contrast_check` controls what happens when a measured colour pair falls below its required ratio. The renderer checks both schemes. It checks diagram titles, key labels, message shafts and heads against the canvas surface. Message labels and results are checked against their backing, or the canvas surface without one. It checks a frame's heading against the fills painted behind it, including those of the frames around it. Review other nested fills visually too.
+`contrast_check` controls what happens when a measured colour pair falls below its required ratio. The renderer checks both schemes. It checks diagram titles, key text, message shafts and heads against the canvas surface. Message labels and results are checked against their backing, or the canvas surface without one. It checks a frame's heading against the fills painted behind it, including those of the frames around it. Review other nested fills visually too.
 
 | Content | Minimum ratio |
 | --- | --- |
@@ -12,7 +12,9 @@ A [diagram title](../language/titles.md) is always bold. The starter's 20 px tit
 
 For text in nodes, transits and frames, message labels and results, message lines and heads, the finding points to the setting that gave the affected mode its colour. That is the setting for that mode, or the shared one. If neither exists, it is `ink` (text) or `line` (results, lines and heads) under `[light]` or `[dark]`. A setting that names a palette colour, such as `title_colour = "ink"`, is reported itself.
 
-[Key labels](../language/keys.md) use regular text. They need 4.5 to 1 below 24 px and 3 to 1 at 24 px or above. A "Diagram key text" finding points to `light.ink` or `dark.ink` for the affected mode.
+The [key](../language/keys.md) uses the regular text threshold for all its text, including bold terms and headings. It needs 4.5 to 1 below 24 px and 3 to 1 at 24 px or above. A "Diagram key text" finding points to `light.ink` or `dark.ink` for the affected mode.
+
+Line samples in a key are checked even when they match no message. Only lines and samples with a head get an arrowhead check. Shape samples get no contrast check.
 
 ## Low contrast example
 

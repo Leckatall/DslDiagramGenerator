@@ -40,11 +40,24 @@ set `dash = [6, 3]` under `[styles.highlight]`. Both `->` and `-->` keep
 that pattern. Release also gets a dashed outline because it shares
 `@highlight`.
 
+To show an association, try `compile - output "Shared files" @highlight`.
+The [line without a head](site/language/messages.md#lines-without-a-head)
+keeps the space for the head. Use `--` to force a dashed line.
+Restore the dashed publication arrow for the next example.
+
 To explain the two uses of that style, add a [key](site/language/keys.md)
 outside the frame. Put `key {` on its own line, then
 `--> @highlight "Publication"` and `artifact @highlight "Release package"`
 on separate lines. Close with `}` on the next line. The quoted labels
-come last. Restore the original files before continuing.
+come last. The sample copies the first matching declaration, or uses
+the kind and style outside all frames if nothing matches.
+
+To [group the entries](site/language/keys.md#grouping-entries), put
+`"Build" down {` above them and close the group before closing the key.
+Add `"CI" "Continuous integration"` inside the group. The meaning lines
+up with the sample labels. After the group, add a note on its own line,
+`"Only successful builds publish packages."` Restore the original files
+before continuing.
 
 Append this to `demo/theme.toml` and rerun all three commands.
 

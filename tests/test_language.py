@@ -367,7 +367,7 @@ class Malformed(Base):
         self.assertSyntax('a = component "A" b = component "B"\n', 1, 19)
 
     def test_bad_punctuation(self):
-        self.assertSyntax('a - b "go"\n', 1, 3)
+        self.assertSyntax('a + b "go"\n', 1, 3)
 
     def test_empty_input(self):
         self.assertSyntax("\n\n", 1, 1)

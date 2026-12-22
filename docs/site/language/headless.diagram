@@ -1,0 +1,5 @@
+group "Shop" across {
+    api = component "API"
+    worker = component "Worker"
+}
+api - worker "Shared cache"

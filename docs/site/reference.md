@@ -14,8 +14,9 @@ Use the [grammar](language/syntax.md) to check a statement or the [settings refe
 | `a -> b "Read"` | [Messages and default kind](language/messages.md) |
 | `a -> b "Read" returns "Rows"` | [Results on the same arrow](language/messages.md#result-on-the-same-arrow) |
 | `b --> a "Result"` | [Dashed messages](language/messages.md#dashed-arrow) |
+| `a - b "Shared"` or `a -- b "Shared"` | [Lines without a head](language/messages.md#lines-without-a-head) |
 | `b -> a "Done" notification` | [Replies](routing/direct.md) and [numbering](language/numbering.md) |
-| `key {` … `}` | [Diagram keys and sample labels](language/keys.md) |
+| `key {` … `}` | [Diagram keys, samples, terms and notes](language/keys.md) and [groups](language/keys.md#grouping-entries) |
 | `a = component "API" @highlight` | [Named styles](language/styles.md) |
 
 ## Placement and routes

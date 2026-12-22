@@ -1,5 +1,5 @@
-"""The diagram key: its block and errors, which items an entry matches and
-when they look different, its place below the finished drawing (which only
+"""The diagram key: its block and errors, which item an entry's sample
+copies and what it shows without one, its place below the finished drawing (which only
 shifts), its samples, description, colours and contrast findings."""
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import dsl_diagram
 from dsl_diagram import DiagramError, _bands, _key, layout, metrics
 from dsl_diagram._diagnostics import Code, Stage
 from dsl_diagram._font_delivery import used_font_keys
+from dsl_diagram._provider_builtins import MessageProvider
 from dsl_diagram._scene import DrawRect, DrawText, Paint, Rect, SceneKeyLine
 from dsl_diagram._strokes import reach
 from dsl_diagram._style import DASHED, HeadStyle, ModeColour
@@ -89,9 +90,10 @@ class ParseTest(Base):
                 ('-> notice call "x"', 13, "Expected a quoted label", ""),
                 ('-> @urgent notice "x"', 14, "kind before @urgent", ""),
                 ('-> @one @two "x"', 11, "one style", ""),
-                ('"Alone"', 3, "starts with an arrow or a kind", ""),
+                ('@urgent -> "x"', 3, "starts with an arrow, a kind or a quoted text", ""),
                 ('-> via "x"', 6, "reserved", ""),
-                ('job "X" {', 3, "holds entries only", "")):
+                ('job "X" {', 3, "holds entries only", '"Heading" {'),
+                ('group "X" {', 3, "holds entries only", '"Heading" {')):
             with self.subTest(entry):
                 self.syntax(PAIR + key(*([entry, "}"] if entry.endswith("{") else [entry])),
                             5, column, phrase, fix)
@@ -185,23 +187,25 @@ class MatchTest(Base):
 
     def test_default_kind_matches_explicit_call(self):
         text = PAIR + 'b -> a "back" call\n'
-        for entry in ('-> "Request"', '-> call "Request"'):
-            self.assertEqual(len(self.draw(text + key(entry)).geometry.key.entries), 1)
-        found = self.at(self.fault(text + key('-> "One"', '-> call "Two"')), Code.DUPLICATE, 7, 3)
-        self.assertEqual(found.related[0].span.line, 6)
+        found = [self.draw(text + key(entry)).geometry.key.entries[0]
+                 for entry in ('-> "Request"', '-> call "Request"')]
+        self.assertEqual(found[0].sample, found[1].sample)
         found = self.fault('a = job "A"\n' + key('-> "One"'), base=BASE.replace('call = "solid"\n', ""))
         self.at(found, Code.KIND, 3, 3)
 
     def test_arrow_form_and_style_must_match(self):
+        """The dash as written counts, not the one drawn."""
         text = PAIR + 'b --> a "back"\n'
-        self.draw(text + key('-> "Request"', '--> "Reply"'))
-        self.at(self.fault(PAIR + key('--> "Reply"')), Code.UNKNOWN, 5, 3)
+        entries = self.draw(text + key('-> "Request"', '--> "Reply"')).geometry.key.entries
+        self.assertEqual([e.sample.dash for e in entries], [(), DASHED])
         styled = 'a = job "A" @pale\nb = job "B"\n'
-        self.draw(styled + key('job "Plain"', 'job @pale "Pale"'), STYLES)
-        self.at(self.fault('a = job "A" @pale\n' + key('job "Plain"'), STYLES), Code.UNKNOWN, 3, 3)
-        # A dashed kind drawn with -> is still written ->.
-        self.at(self.fault('a = job "A"\nb = job "B"\na -> b "x" notice\n' + key('--> notice "N"')),
-                Code.UNKNOWN, 5, 3)
+        scene = self.draw(styled + key('job "Plain"', 'job @pale "Pale"'), STYLES).geometry
+        self.assertEqual([e.look for e in scene.key.entries], [scene.nodes[1].look, scene.nodes[0].look])
+        extra = '[styles.thick]\nstroke_width = 5\n[kind_styles.stage.descendants]\nstroke_width = 3\n'
+        inner = 'stage "S" {\na = job "A"\nb = job "B"\n}\na -> b "x" notice\n'
+        scene = self.draw(inner + key('-> notice "In"', '--> notice "Out"'), extra).geometry
+        self.assertEqual([(e.sample.width, e.sample.dash) for e in scene.key.entries],
+                         [(3, DASHED), (2, DASHED)])
 
     def test_unknown_kind_role_and_style(self):
         for entry, code, column, fix in (
@@ -222,18 +226,10 @@ class MatchTest(Base):
         self.assertIn("message kind after the arrow", found.fix)
         self.assertIn("map call", found.fix)
 
-    def test_entry_matching_nothing_names_a_near_match(self):
-        found = self.fault('a = job "A" @pale\nb = job "B"\na --> b "x" notice @urgent\n'
-                           + key('-> notice "N"'), STYLES)
-        self.at(found, Code.UNKNOWN, 5, 3)
-        self.assertEqual(found.related[0].span.line, 3)
-        self.assertIn("--> notice @urgent", found.fix)
-        found = self.fault(PAIR + key('artifact "x"'))
-        self.assertEqual(found.related, ())
-
-    def test_duplicate_entry_cites_the_first(self):
-        found = self.at(self.fault(PAIR + key('job "One"', '-> "R"', 'job "Two"')), Code.DUPLICATE, 7, 3)
-        self.assertEqual((found.related[0].span.line, found.related[0].span.column), (5, 3))
+    def test_repeated_entries_are_allowed(self):
+        entries = self.draw(PAIR + key('job "One"', '-> "R"', 'job "Two"', '-> call "S"')).geometry.key.entries
+        self.assertEqual(entries[0].sample.rect.width, entries[2].sample.rect.width)
+        self.assertEqual([e.text for e in entries], ["One", "R", "Two", "S"])
 
     def test_every_role_can_be_shown(self):
         base = BASE.replace('job = "box"', 'job = "box"\nport = "elbow.transit"')
@@ -252,75 +248,38 @@ TWO = 'stage "S" {\na = job "A"\n}\nb = job "B"\nc = job "C"\n'
 
 
 class LookTest(Base):
-    def differ(self, text: str, extra: str, line: int, phrase: str):
-        found = self.fault(text, extra)
-        self.assertEqual((found.code, found.stage, found.span.line, found.span.column),
-                         (Code.KIND, Stage.LAYOUT, line, 3), str(found))
-        self.assertIn(phrase, found.message)
-        self.assertEqual(len(found.related), 2)
-        return found
+    def test_first_item_in_declaration_order_gives_the_sample(self):
+        """However different the others look."""
+        extra = ('[kind_styles.stage.descendants]\nfill = "#ff0000"\ndash = "dashed"\nradius = 1\n'
+                 'stroke_width = 5\n[kind_styles.stage.descendants.dark]\nstroke = "#00ff00"\n')
+        shapes = 'stage "S" {\na = job "A"\n}\n', 'c = job "C"\n'
+        for order in (shapes, shapes[::-1]):
+            scene = self.draw("".join(order) + key('job "Service"'), extra).geometry
+            entry, first = scene.key.entries[0], scene.nodes[0]
+            self.assertEqual((entry.look, entry.sample.dash, entry.sample.radius),
+                             (first.look, first.commands[0].dash, min(first.commands[0].radius, 6)))
+        inner = 'stage "S" {\na = job "A"\nb = job "B"\n}\nc = job "C"\n'
+        lines = 'a -> b "x"\n', 'b -> c "y"\n'
+        for order in (lines, lines[::-1]):
+            scene = self.draw(inner + "".join(order) + key('-> "Go"'), extra).geometry
+            entry, first = scene.key.entries[0], scene.edges[0]
+            self.assertEqual((entry.look, entry.sample.dash, entry.sample.width),
+                             (first.look, first.dash, first.width))
+            self.assertEqual(entry.words, "dashed arrow" if first.dash else "solid arrow")
 
-    def test_frame_defaults_that_change_the_sample_are_an_error(self):
-        for setting, name in (('fill = "#ff0000"', "fill"), ('dash = "dashed"', "dash"),
-                              ("stroke_width = 5", "stroke_width"), ("radius = 2", "radius"),
-                              ('stroke = "#ff0000"', "stroke")):
-            with self.subTest(name):
-                extra = f"[kind_styles.stage.descendants]\n{setting}\n"
-                found = self.differ(TWO + key('job "Service"'), extra, 7, name)
-                self.assertEqual([r.span.line for r in found.related], [2, 4])
-        extra = ('[kind_styles.stage.descendants]\nfill = "#ff0000"\n[styles.in]\n'
-                 'fill = "#ff0000"\n')
-        self.draw(TWO.replace('"A"', '"A" @in') + key('job "Out"', 'job @in "In"'), extra)
-
-    def test_differences_the_sample_cannot_show_are_allowed(self):
-        within = "[kind_styles.stage.descendants]\n"
-        for extra in (within + "title_size = 24\n", within + "radius = 20\n",
-                      within + 'header_fill = "#ff0000"\n', within + 'title_colour = "#224466"\n',
-                      '[kind_styles.stage.descendants.light]\nfill = "#EEF2F7ff"\n'):
-            with self.subTest(extra):
-                self.draw(TWO + key('job "Service"'), extra)
-        inner = 'stage "S" {\na = job "A"\nb = job "B"\n}\nc = job "C"\na -> b "x"\nb -> c "y"\n'
-        for setting in ("label_size = 20", "label_padding = 6", "turn_radius = 0",
-                        'label_colour = "#224466"', 'label_backing = "#ffffff"'):
-            with self.subTest(setting):
-                self.draw(inner + key('-> "Go"'), f"[kind_styles.stage.descendants]\n{setting}\n")
-
-    def test_equal_drawings_are_alike(self):
-        """Settings that draw the same, or nothing, are no difference."""
-        within = "[kind_styles.stage.descendants.%s]\n"
-        inner = 'stage "S" {\na = job "A"\nb = job "B"\n}\nc = job "C"\na -> b "x"\nb -> c "y"\n'
-        for role, common, inside in (
-                ("node", "dash = [4, 4]", "dash = [4, 4, 4, 4]"),
-                ("node", "dash = [5, 2, 1]", "dash = [5, 2, 1, 5, 2, 1]"),
-                ("node", "dash = [3, 3]", "dash = [3, 3, 3]"),
-                ("node", 'stroke = "none"', "dash = [4, 4]"),
-                ("node", 'stroke = "none"', "stroke_width = 6"),
-                ("node", 'stroke = "none"', 'stroke = "#12345600"'),
-                ("node", "stroke_width = 0", 'stroke = "#ff0000"'),
-                ("message", "dash = [4, 4]", "dash = [4, 4, 4, 4]"),
-                ("message", 'stroke = "none"', "dash = [4, 4]\nstroke_width = 4"),
-                ("message", 'head = "none"', 'head_style = "hollow"\nhead_size = 18')):
-            text = TWO + key('job "Service"') if role == "node" else inner + key('-> "Go"')
-            with self.subTest(role=role, common=common, inside=inside):
-                self.draw(text, f"[role_styles.{role}]\n{common}\n{within % role}{inside}\n")
-
-    def test_visible_differences_are_kept(self):
-        inner = 'stage "S" {\na = job "A"\nb = job "B"\n}\nc = job "C"\na -> b "x"\nb -> c "y"\n'
-        for role, common, inside, name in (
-                ("node", "dash = [4, 4]", "dash = [4, 4, 4, 5]", "in dash,"),
-                ("node", "dash = [4, 4]", "dash = [4, 4, 2]", "in dash,"),
-                # Visible in one mode only.
-                ("node", 'dash = [4, 4]\n[role_styles.node.dark]\nstroke = "none"', "dash = [6, 6]",
-                 "in dash,"),
-                ("node", "radius = 3", 'stroke = "none"\ndash = [9, 9]', "in stroke,"),
-                # The ring of a hollow head is as wide as the invisible shaft.
-                ("message", 'stroke = "none"\nhead_style = "hollow"\nhead_size = 18',
-                 "stroke_width = 3", "in stroke_width,")):
-            line = 7 if role == "node" else 9
-            with self.subTest(role=role, inside=inside):
-                self.differ(TWO + key('job "Service"') if role == "node" else inner + key('-> "Go"'),
-                            f"[role_styles.{role}]\n{common}\n"
-                            f"[kind_styles.stage.descendants.{role}]\n{inside}\n", line, name)
+    def test_head_is_the_entrys_own(self):
+        """The item is found by its kind, style and dash; the entry says
+        whether its sample has a head."""
+        extra = '[styles.red]\nstroke = "#ff0000"\nhead_size = 18\n'
+        for line, form in (("-", "->"), ("->", "-"), ("--", "-->"), ("-->", "--")):
+            with self.subTest(line=line, form=form):
+                scene = self.draw(f'a = job "A"\nb = job "B"\na {line} b "x" @red\n'
+                                  + key(f'{form} @red "R"'), extra).geometry
+                entry, = scene.key.entries
+                self.assertEqual((entry.look, entry.sample.dash), (scene.edges[0].look, scene.edges[0].dash))
+                self.assertEqual(entry.sample.head is None, scene.edges[0].head is not None)
+        both = self.draw(PAIR + 'b - a "y"\n' + key('- "Line"', '-> "Arrow"')).geometry
+        self.assertEqual([e.look for e in both.key.entries], [both.edges[0].look] * 2)
 
     def test_colour_never_changes_sizes(self):
         """It may change which rectangle a sample copies, not its room."""
@@ -405,30 +364,16 @@ class LookTest(Base):
             self.assertEqual((found.code, found.span.line), (Code.WIDTH, 9))
             self.assertIn("measures 188 px", found.message)
 
-    def test_dark_only_difference_is_an_error(self):
-        self.differ(TWO + key('job "Service"'),
-                    '[kind_styles.stage.descendants.dark]\nfill = "#ff0000"\n', 7, "fill")
-
     def test_frame_sample_uses_the_painted_fill(self):
         """A frame paints its ``fill`` once set, else the canvas colour."""
         text = 'stage "S" @red {\na = job "A"\n}\nstage "T" {\nb = job "B"\n}\n'
-        extra = '[styles.red]\nfill = "#ff0000"\n[styles.deep.descendants.container]\nfill = "#ff0000"\n'
+        extra = '[styles.red]\nfill = "#ff0000"\n'
         scene = self.draw(text + key('stage @red "Red"', 'stage "Plain"'), extra).geometry
         for entry, frame, fill in zip(scene.key.entries, scene.frames, (Paint.FILL, Paint.PAPER)):
             painted = frame.commands[0]
             self.assertEqual((entry.sample.fill, entry.sample.dash, entry.look),
                              (painted.fill, painted.dash, frame.look))
             self.assertEqual(entry.sample.fill, fill)
-        nested = 'group "G" @deep {\nstage "S" {\na = job "A"\n}\n}\nstage "T" {\nb = job "B"\n}\n'
-        self.differ(nested + key('stage "Stages"'), extra, 10, "differ in fill")
-        self.draw(nested + key('stage "Stages"'), extra.replace("#ff0000", "canvas"))
-
-    def test_frame_samples_compare_an_unset_fill_as_the_canvas(self):
-        text = 'stage "S" {\na = job "A"\n}\ngroup "G" @deep {\nstage "T" {\nb = job "B"\n}\n}\n'
-        surface = '[canvas]\nsurface = "#ffeedd"\n[canvas.dark]\nsurface = "#332211"\n'
-        deep = '[styles.deep.descendants.container]\nfill = "{}"\n'
-        self.draw(text + key('stage "Stages"'), surface + deep.format("canvas"))
-        self.differ(text + key('stage "Stages"'), surface + deep.format("paper"), 10, "differ in fill")
 
     def test_provider_without_a_rectangle_uses_its_look(self):
         scene = self.draw(PAIR, "[role_styles.node]\nradius = 3\ndash = [5, 2]\n").geometry
@@ -452,10 +397,6 @@ class LookTest(Base):
             self.assertIs(_key.painted((hidden, body), style, surface), body)
         outlined = dataclasses.replace(ghost, stroke=Paint.LINE, width=1)
         self.assertIs(_key.painted((outlined, body), look, surface), outlined)
-
-    def test_several_differences_are_listed(self):
-        self.differ(TWO + key('job "Service"'), '[kind_styles.stage.descendants]\nfill = "#ff0000"\n'
-                    'dash = "dashed"\nradius = 1\n', 7, "differ in fill, dash and radius, so")
 
     def test_provider_that_ignores_styles(self):
         """What it paints counts, not the dash its style asks for; and a
@@ -485,16 +426,6 @@ class LookTest(Base):
         for given in (diagram, dataclasses.replace(diagram, styles=None)):
             scene = layout.layout(given, config, metrics.load_fonts(config), registry)
             self.assertEqual(scene.key.entries[0].sample.dash, (3, 3))
-
-    def test_line_differences_are_reported_before_layout(self):
-        text = 'stage "S" {\na = job "A"\nb = job "B"\n}\nc = job "C"\na -> b "x"\nb -> c "y"\n'
-        for setting, name in (("head_size = 18", "head_size"), ('head = "#ff0000"', "head"),
-                              ('dash = "dashed"', "dash"), ("stroke_width = 4", "stroke_width")):
-            with self.subTest(name), mock.patch.object(
-                    layout, "_layout_once", side_effect=AssertionError("laid out")):
-                found = self.differ(text + key('-> "Go"'),
-                                    f"[kind_styles.stage.descendants]\n{setting}\n", 9, name)
-                self.assertEqual([r.span.line for r in found.related], [6, 7])
 
 
 # ---------------------------------------------------------------------------
@@ -545,15 +476,8 @@ class PlacementTest(Base):
                 forms = [("-->" if m.dashed else "->", m.kind and m.kind.value,
                           m.style and f"@{m.style.value}") for m in document.messages]
                 forms += [(n.kind, n.style and f"@{n.style}") for n in plain.nodes]
-                keyed = None
-                for form in dict.fromkeys(forms):
-                    try:
-                        keyed = draw(text + key(" ".join(filter(None, form)) + ' "A sample of it"'))
-                        break
-                    except DiagramError as error:  # items that differ: try the next entry
-                        found, = error.diagnostics
-                        self.assertEqual((found.code, found.stage), (Code.KIND, Stage.LAYOUT), str(found))
-                self.assertIsNotNone(keyed, "no entry fits this diagram")
+                keyed = draw(text + key(*(" ".join(filter(None, form)) + ' "A sample of it"'
+                                          for form in dict.fromkeys(forms))))
                 shown.add(path.name)
                 dx = (keyed.width - plain.width) // 2
                 self.assertEqual(keyed.height, plain.height + _bands.KEY_GAP + keyed.key.rect.height)
@@ -736,18 +660,6 @@ class WidthTest(Base):
         self.assertEqual(found.code, Code.WIDTH)
         self.assertNotIn("wrap_px", str(found))
 
-    def test_no_wrap_advice_when_shapes_look_different(self):
-        """No wrap makes that page render, so none is promised."""
-        text = ('stage "S" across {\na = job "Alpha"\n}\nb = job "Beta"\nb under a\n'
-                'stage "T" across {\nc = job "C"\nd = job "D"\n}\nc -> d "some words to wrap here"\n')
-        extra = '[kind_styles.stage.descendants]\nfill = "#ff0000"\n'
-        needs = self.draw(text, extra).geometry.width
-        found = self.fault(text, extra, width=needs - 20)
-        self.assertIn("wrap_px", found.fix)
-        found = self.fault(text + key('job "Service"'), extra, width=needs - 20)
-        self.assertEqual(found.code, Code.WIDTH)
-        self.assertNotIn("fits at", found.fix)
-
     def test_missing_glyph_points_at_character(self):
         with mock.patch.object(layout, "_layout_once", side_effect=AssertionError("laid out")):
             found = self.fault(PAIR + key('-> "A \u4e2d"'))
@@ -903,6 +815,118 @@ class ContrastTest(Base):
                  self.draw('title "T"\n' + KEYED, base=pale).diagnostics]
         for what in ("Diagram title", "Diagram key text", "Title text", "Label text"):
             self.assertIn(what, found)
+
+
+class UnmatchedTest(Base):
+    """An entry for nothing in the diagram shows its kind and style alone."""
+
+    def entry(self, form: str, extra: str = "", text: str = PAIR, **options):
+        scene = self.draw(text + key(f'{form} "Label"'), extra, **options).geometry
+        found, = scene.key.entries
+        return found, scene.looks[found.look], scene
+
+    def test_line_of_a_kind_and_style(self):
+        extra = ('[kind_styles.notice]\nstroke = "#aa0000"\nstroke_width = 3\nhead_size = 14\n'
+                 '[styles.blue]\nstroke = "#0000aa"\nhead_style = "hollow"\nhead_size = 18\n')
+        entry, look, scene = self.entry("-> notice", extra)
+        self.assertEqual((look.stroke.light, entry.sample.width, entry.sample.dash, entry.words),
+                         ("#aa0000", 3, DASHED, "dashed arrow (notice)"))
+        self.assertEqual((entry.sample.shaft, entry.sample.head[0][0]), (((0, entry.sample.shaft[0][1]),
+                         (_key.SHAFT, entry.sample.shaft[0][1])), _key.SHAFT + 14))
+        entry, look, scene = self.entry("--> @blue", extra)
+        self.assertEqual((look.stroke.light, entry.sample.dash, entry.words),
+                         ("#0000aa", DASHED, "dashed arrow (blue)"))
+        self.assertIsNotNone(entry.sample.head_inner)
+        entry, _, _ = self.entry("- notice", extra)
+        self.assertEqual((entry.sample.head, entry.words), (None, "dashed line (notice)"))
+
+    def test_shape_of_a_kind_and_style(self):
+        extra = ('[styles.pale]\nfill = "#dddddd"\nradius = 3\ndash = [5, 2]\nstroke_width = 4\n'
+                 '[kind_styles.stage]\nfill = "#ffeeee"\n')
+        entry, look, _ = self.entry("job @pale", extra)
+        self.assertEqual((look.fill.light, entry.sample.radius, entry.sample.dash, entry.sample.width,
+                          entry.sample.fill, entry.sample.stroke, entry.words),
+                         ("#dddddd", 3, (5, 2), 4, Paint.FILL, Paint.LINE, "box (job, pale)"))
+        self.assertEqual((entry.sample.rect.width, entry.sample.rect.height), (32, 20))
+        entry, look, _ = self.entry("stage", extra)
+        self.assertEqual((look.fill.light, entry.sample.dash, entry.words), ("#ffeeee", (4, 4), "frame (stage)"))
+        base = BASE.replace('job = "box"', 'job = "box"\nport = "elbow.transit"')
+        self.assertEqual(self.entry("port", base=base, providers=["elbow"])[0].words, "box (port)")
+
+    def test_frame_without_a_fill_shows_the_canvas(self):
+        surface = '[canvas]\nsurface = "#ffeedd"\n'
+        self.assertEqual(self.entry("stage", surface)[1].fill.light, "#ffeedd")
+
+    def test_no_enclosing_frame_applies(self):
+        extra = '[kind_styles.stage.descendants]\nfill = "#ff0000"\nstroke = "#ff0000"\n[styles.pale]\nradius = 3\n'
+        text = 'stage "S" {\na = job "A"\nb = job "B"\n}\na -> b "x"\n'
+        for form in ("job @pale", "--> call"):
+            self.assertNotIn("#ff0000", str(self.entry(form, extra, text)[1]))
+
+    def test_sample_looks_come_before_the_title_and_key(self):
+        scene = self.draw('title "T"\n' + PAIR + key('--> "One"', 'stage "Two"', '--> "Three"')).geometry
+        plain = self.draw(PAIR).geometry
+        self.assertEqual(scene.looks[:len(plain.looks)], plain.looks)
+        self.assertEqual(len(scene.looks), len(plain.looks) + 4)
+        self.assertEqual((scene.title.look, scene.key.look), (len(scene.looks) - 2, len(scene.looks) - 1))
+        self.assertEqual(scene.key.entries[0].look, scene.key.entries[2].look)
+
+    def test_unused_fonts_are_not_delivered(self):
+        extra = (f'[fonts.body]\nfamily = "Lato"\nregular = "{FONTS}/Lato-Regular.ttf"\n'
+                 f'bold = "{FONTS}/Lato-Bold.ttf"\n[styles.body]\ntitle_font = "body"\nlabel_font = "body"\n')
+        for form in ("job @body", "-> @body"):
+            scene = self.entry(form, extra)[2]
+            self.assertEqual(used_font_keys(scene.looks), {"default"})
+
+    def test_only_what_a_sample_shows_is_checked_for_contrast(self):
+        extra = ('[styles.pale]\nstroke = "#eeeeee"\nhead = "#eeeeee"\nlabel_colour = "#eeeeee"\n'
+                 'title_colour = "#eeeeee"\n')
+
+        def what(form):
+            found = self.draw(PAIR + key(f'{form} "x"'), extra).diagnostics
+            return sorted({d.message.split(" contrast")[0] for d in found})
+        self.assertEqual(what("-> @pale"), ["Arrowhead", "Relationship line"])
+        self.assertEqual(what("- @pale"), ["Relationship line"])
+        self.assertEqual(what("job @pale"), [])
+
+    def test_a_shared_look_keeps_its_own_checks(self):
+        extra = '[styles.pale]\nhead = "#eeeeee"\nlabel_colour = "#eeeeee"\n'
+        text = 'a = job "A"\nb = job "B"\na - b "x" @pale\n'
+        for form, heads in (("-", 0), ("->", 1)):
+            found = [d.message for d in self.draw(text + key(f'{form} @pale "x"'), extra).diagnostics]
+            self.assertEqual(sum(m.startswith("Arrowhead") for m in found) > 0, bool(heads))
+            self.assertTrue(any(m.startswith("Label text") for m in found))
+
+    def test_a_line_needs_a_width(self):
+        found = self.fault(PAIR + key('-> @thin "x"'), "[styles.thin]\nstroke_width = 0\n")
+        self.assertEqual((found.code, found.span.source.endswith("diagram.toml"), found.related[0].span.line),
+                         (Code.CONFIG, True, 5))
+
+    def test_malformed_provider_dash_is_reported(self):
+        self.config.write_text(BASE, encoding="utf-8")
+        config = load_config(self.config)
+        registry = {**load_registry((), config), "dashed": MessageProvider((0,))}
+        with self.assertRaises(DiagramError) as caught:
+            resolve(parse(PAIR + key('-> notice "x"'), "t.diagram"), config, registry)
+        found, = caught.exception.diagnostics
+        self.assertEqual((found.code, found.span.line), (Code.PLUGIN, 5))
+
+    def test_hand_built_diagram_without_styles(self):
+        self.config.write_text(BASE, encoding="utf-8")
+        config = load_config(self.config)
+        registry = load_registry((), config)
+        diagram = resolve(parse(PAIR + key('--> "x"', 'stage "y"'), "t.diagram"), config, registry)
+        scene = layout.layout(dataclasses.replace(diagram, styles=None), config,
+                              metrics.load_fonts(config), registry)
+        self.assertEqual([e.words for e in scene.key.entries], ["dashed arrow", "frame (stage)"])
+
+    def test_width_is_checked_before_layout(self):
+        extra = "[styles.big]\nhead_size = 24\n"
+        needs = self.draw('a = job "A"\n' + key(f'-> @big "{LONG}"'), extra).geometry.width
+        with mock.patch.object(layout, "_layout_once", side_effect=AssertionError("laid out")):
+            found = self.fault('a = job "A"\n' + key(f'-> @big "{LONG}"'), extra, width=needs - 1)
+        self.assertEqual((found.code, found.span.line), (Code.WIDTH, 3))
+        self.assertIn(f"measures {needs} px", found.message)
 
 
 class SceneTest(unittest.TestCase):

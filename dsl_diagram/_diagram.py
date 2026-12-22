@@ -115,6 +115,8 @@ class Message:
     """Written with ``-->``: the line is drawn dashed whatever its kind and style."""
     result: Text | None = None
     """What the message returns, drawn under its label with an arrow back to the source."""
+    headless: bool = False
+    """Written with ``-`` or ``--``: the line ends at the target without an arrowhead."""
 
 
 @dataclass(frozen=True)
@@ -130,25 +132,44 @@ class Placement:
 
 @dataclass(frozen=True)
 class KeyEntry:
-    """One line of the key: the items it stands for and their label. A message
-    entry matches the arrow as written (``dashed``); ``kind`` is resolved, and
+    """One line of the key: the items it stands for and their label, or text
+    alone, with no ``kind`` or ``role``: a note in ``label``, or a ``term`` whose
+    meaning is ``label``. A message entry matches the arrow as written (``dashed``), whether or not either has
+    a head; its sample has one unless ``headless``. ``kind`` is resolved, and
     ``kind_span`` is None when the default ``call`` applies."""
 
-    kind: str
-    role: Role
+    kind: str  # empty for text
+    role: Role | None
     label: Text
     span: Span
     dashed: bool = False
     style: StyleRef | None = None
     kind_span: Span | None = None
+    headless: bool = False
+    term: Text | None = None
+
+
+@dataclass(frozen=True)
+class KeyGroup:
+    """A headed group of the key: ``entries[start:stop]`` under ``heading``,
+    flowing ``across`` or one below the other. ``span`` covers its opening
+    line."""
+
+    heading: Text
+    direction: Direction
+    start: int
+    stop: int
+    span: Span
 
 
 @dataclass(frozen=True)
 class DiagramKey:
-    """The diagram's key; ``span`` covers its opening line."""
+    """The diagram's key; ``span`` covers its opening line. ``entries`` has
+    every entry in source order and ``groups`` says which stand in a group."""
 
     entries: tuple[KeyEntry, ...]
     span: Span
+    groups: tuple[KeyGroup, ...] = ()
 
 
 @dataclass(frozen=True)

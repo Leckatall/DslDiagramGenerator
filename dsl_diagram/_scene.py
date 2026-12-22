@@ -192,7 +192,8 @@ class SceneNode:
 class SceneEdge:
     """A complete route. ``points`` run from the source attachment to the head
     tip with collinear points merged. ``shaft`` is the drawn polyline, ending
-    at the head base. ``head`` is (tip, base corner, base corner). ``label``
+    at the head base. ``head`` is (tip, base corner, base corner), or None for
+    a line without one, whose shaft runs to the last of ``points``. ``label``
     holds one DrawText per line inside ``label_rect``, those of the message's
     result last with role RESULT; ``result`` is its whole text, without the
     arrow, or None. ``dash`` is empty for a
@@ -208,7 +209,7 @@ class SceneEdge:
     target: str
     points: tuple[Point, ...]
     shaft: tuple[Point, ...]
-    head: tuple[Point, Point, Point]
+    head: tuple[Point, Point, Point] | None
     label: tuple[DrawText, ...]
     label_rect: Rect
     dash: tuple[int, ...] = ()
@@ -239,11 +240,11 @@ class SceneTitle:
 
 @dataclass(frozen=True)
 class SceneKeyLine:
-    """A key's sample of a message: a straight shaft and its head, with the
-    fields of ``SceneEdge``."""
+    """A key's sample of a message: a straight shaft and its head, if it has
+    one, with the fields of ``SceneEdge``."""
 
     shaft: tuple[Point, Point]
-    head: tuple[Point, Point, Point]
+    head: tuple[Point, Point, Point] | None
     width: int
     dash: tuple[int, ...] = ()
     head_inner: tuple[tuple[float, float], ...] | None = None
@@ -252,30 +253,48 @@ class SceneKeyLine:
 @dataclass(frozen=True)
 class SceneKeyEntry:
     """One entry of the key. ``sample`` is painted with ``look``, the look of
-    the items it stands for; ``label`` has one DrawText per wrapped line and
-    is painted with the key's own look. ``rect`` holds both, ink included.
-    ``words`` and ``text`` are the sample and the whole label, for the
-    accessible description."""
+    the first item it stands for; ``label`` has one DrawText per wrapped line
+    and is painted with the key's own look, as is ``term``, which some entries
+    have in place of a sample. A note has neither. ``rect`` holds them all, ink
+    included. ``words`` and ``text`` are the sample and the whole label, for
+    the accessible description."""
 
     rect: Rect
-    sample: DrawRect | SceneKeyLine
-    look: int  # index into Scene.looks
+    sample: DrawRect | SceneKeyLine | None
+    look: int  # index into Scene.looks; unused without a sample
     label: tuple[DrawText, ...]
     words: str
     text: str
+    span: Span | None = None
+    term: DrawText | None = None
+
+
+@dataclass(frozen=True)
+class SceneKeyGroup:
+    """A headed group of the key: ``entries[start:stop]`` below ``heading``,
+    one DrawText per wrapped line. ``rect`` holds them all and ``text`` is the
+    whole heading, for the accessible description."""
+
+    rect: Rect
+    heading: tuple[DrawText, ...]
+    text: str
+    start: int
+    stop: int
     span: Span | None = None
 
 
 @dataclass(frozen=True)
 class SceneKey:
-    """The key below the drawing: a thin ``rule``, then the entries. It is
-    not part of the diagram's edges or nodes."""
+    """The key below the drawing: a thin ``rule``, then the entries in source
+    order, some of them in ``groups``. It is not part of the diagram's edges or
+    nodes."""
 
     rect: Rect
     rule: DrawRect
     entries: tuple[SceneKeyEntry, ...]
     span: Span | None = None
     look: int = 0  # index into Scene.looks
+    groups: tuple[SceneKeyGroup, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -286,7 +305,8 @@ class Scene:
     ``looks`` holds the resolved ShapeStyle/EdgeStyle records, deduplicated by
     value in first-use paint order, and ``canvas`` the CanvasStyle. Empty and
     None fall back to the project palette. ``title`` is painted before the
-    frames and ``key`` after the edges; their looks are last, in that order.
+    frames and ``key`` after the edges; their looks are last, in that order,
+    after those of key samples that copy nothing drawn.
     Equality compares everything; ``geometry_key``
     compares geometry only."""
 
@@ -333,11 +353,16 @@ def _band_key(key: SceneKey) -> tuple:
     """A key's geometric fields, marked so that they never equal a title's.
     A shape sample counts as its rectangle only: colours decide which of an
     item's outlines and corners it copies."""
-    def sample(s: DrawRect | SceneKeyLine) -> tuple:
+    def sample(e: SceneKeyEntry) -> tuple:
+        s = e.sample
+        if s is None:
+            return () if e.term is None else command_key(e.term)
         return (s.rect,) if isinstance(s, DrawRect) else (s.shaft, s.head, s.width)
 
+    groups = tuple((g.start, g.stop, g.rect, tuple(map(command_key, g.heading))) for g in key.groups)
     return ("key", key.rect, command_key(key.rule),
-            tuple((e.rect, sample(e.sample), tuple(map(command_key, e.label))) for e in key.entries))
+            tuple((e.rect, sample(e), tuple(map(command_key, e.label))) for e in key.entries),
+            *((groups,) if groups else ()))
 
 
 @dataclass(frozen=True)

@@ -62,12 +62,11 @@ class Grammar(unittest.TestCase):
         return d
 
     def test_stray_hyphens_keep_their_error_and_column(self):
-        for line, column in (('a ---> b "x"', 3), ('a -- b "x"', 3), ('a - > b "x"', 3),
-                             ('a ->- b "x"', 5)):
+        for line, column in (('a ---> b "x"', 3), ('a --- b "x"', 3), ('a ->- b "x"', 5)):
             with self.subTest(line=line):
                 d = self.failure(line)
                 self.assertEqual((d.message, d.span.column), ("Unexpected character '-'.", column))
-                self.assertEqual(d.fix, "Remove it; only IDs, strings, =, ->, -->, { and } "
+                self.assertEqual(d.fix, "Remove it; only IDs, strings, =, ->, -->, -, --, { and } "
                                         "are allowed.")
 
     def test_dashed_arrow_needs_a_label(self):

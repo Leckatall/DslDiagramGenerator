@@ -1,0 +1,18 @@
+group "Chess library" across {
+    app = component "Board"
+    store = component "Archive"
+}
+app -> store "Save PGN"
+app -- store "Shared index"
+
+key {
+    "Links" {
+        -> "Save game"
+        -- "Shared data"
+    }
+    "File formats" down {
+        "PGN" "Portable Game Notation"
+        "FEN" "Forsyth-Edwards Notation"
+    }
+    "The index stores positions in FEN."
+}

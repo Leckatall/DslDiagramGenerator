@@ -10,8 +10,8 @@ from __future__ import annotations
 import difflib
 from typing import assert_never
 
+from . import _provider_calls as checked
 from ._diagram import DiagramKey, KeyEntry, StyleRef
-from ._key import entry_form, matches
 from ._parser import Document, _Block, _Decl, _KeyEntry, _PlacementStmt, _Token
 from ._placement import placement_issue
 from ._provider_api import provider_capabilities
@@ -244,7 +244,7 @@ def resolve(document: Document, config: ProjectConfig,
             stmt.via.value if stmt.via else None,
             stmt.via.span if stmt.via else None,
             style_ref(stmt.style, Role.MESSAGE if found else None),
-            stmt.dashed, stmt.result))
+            stmt.dashed, stmt.result, stmt.headless))
 
     placements: list[Placement] = []
     anchored: dict[int, _PlacementStmt] = {}
@@ -261,6 +261,8 @@ def resolve(document: Document, config: ProjectConfig,
                                     stmt.span, stmt.child.span, stmt.anchor.span))
 
     def key_entry(entry: _KeyEntry) -> KeyEntry:
+        if entry.arrow is None and entry.kind is None:
+            return KeyEntry("", None, entry.label, entry.span, term=entry.term)
         if entry.arrow is not None:
             kind, found = message_kind(
                 entry.kind, entry.span,
@@ -272,51 +274,28 @@ def resolve(document: Document, config: ProjectConfig,
             found = kind_role(kind, entry.kind.span, (Role.NODE, Role.TRANSIT, Role.CONTAINER), "item",
                               f'Write -> {kind} "label" to show a line.')
         role = found[1] if found else Role.MESSAGE
-        return KeyEntry(kind, role, entry.label, entry.span,
-                        entry.arrow is not None and entry.arrow.value == "-->",
+        return KeyEntry(kind, role, entry.label, entry.span, entry.dashed,
                         style_ref(entry.style, role if found else None),
-                        entry.kind.span if entry.kind else None)
+                        entry.kind.span if entry.kind else None, entry.headless)
 
     key = None
     if document.key is not None:
-        key = DiagramKey(tuple(map(key_entry, document.key.entries)), document.key.span)
+        key = DiagramKey(tuple(map(key_entry, document.key.entries)), document.key.span,
+                         document.key.groups)
     if errors:
         raise DiagramError(errors)
     title = document.title.text if document.title is not None else None
     diagram = ResolvedDiagram(source, root, tuple(order), tuple(messages),
                               tuple(placements), title=title, key=key)
-    if key is not None:
-        errors = _check_key(key, diagram)
-        if errors:
-            raise DiagramError(errors)
     resolved = resolve_styles(diagram, config, providers)
+    for entry, sample in zip(key.entries if key is not None else (), resolved.key_samples):
+        if sample is not None and entry.role is Role.MESSAGE:  # an edge would check it
+            checked.message_dash(providers, config.kinds[entry.kind], entry.span, element="key entry")
     errors = check_styles(diagram, resolved, config, providers)
     if errors:
         raise DiagramError(errors)
     return ResolvedDiagram(source, root, tuple(order), tuple(messages),
                            tuple(placements), resolved, title, key)
-
-
-def _check_key(key: DiagramKey, diagram: ResolvedDiagram) -> list[Diagnostic]:
-    """Entries that repeat another one or stand for nothing drawn."""
-    errors: list[Diagnostic] = []
-    seen: dict[tuple, KeyEntry] = {}
-    for entry in key.entries:
-        name = entry.style.name if entry.style else None
-        first = seen.setdefault((entry.kind, entry.dashed, name), entry)
-        if first is not entry:
-            errors.append(_resolve_error(Code.DUPLICATE, entry.span,
-                                         "The key already has an entry for these items.",
-                                         "Remove one of the two entries.",
-                                         (Related(first.span, "first entry"),)))
-        elif not matches(entry, diagram):
-            near = next(iter(matches(entry, diagram, exact=False)), None)
-            errors.append(_resolve_error(
-                Code.UNKNOWN, entry.span, "This key entry matches nothing in the diagram.",
-                f'Write {entry_form(near)} "label" to match the {entry.kind} cited here, or remove '
-                "the entry." if near is not None else "Remove the entry or correct its kind.",
-                (Related(near.span, f"a {entry.kind} drawn here"),) if near is not None else ()))
-    return errors
 
 
 def _check_placement(stmt: _PlacementStmt, document: Document, root: Frame,

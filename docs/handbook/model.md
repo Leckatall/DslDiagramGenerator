@@ -21,7 +21,7 @@ group "Lookup" across {
 ```
 
 The first line is legal even though neither name has been declared yet.
-[`parse`](../../dsl_diagram/_parser.py#L618) can record the two
+[`parse`](../../dsl_diagram/_parser.py#L805) can record the two
 names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L54).
 Inside the braces, `a` comes before `b`, so it goes on the left.
 Move the message below the closing brace and it still has key 1. Swap
@@ -61,10 +61,18 @@ keeps its text. A frame defaults to `down`. Braces determine the tree.
 There is no comment syntax.
 
 The parser collects a whole `key {` block in `Document.key`, one entry per
-line. Resolution checks kinds, roles and named styles, then rejects
-duplicates and entries that match nothing. [`matches`](../../dsl_diagram/_key.py)
-compares the kind, style name and, for messages, `Message.dashed`.
-The entry label is independent of the message text.
+line. Resolution checks kinds, roles and named styles.
+[`matches`](../../dsl_diagram/_key.py) compares kind, style name and,
+for messages, `Message.dashed`. The first match supplies the look.
+Without a match, resolve the style outside all frames. The entry's
+own `KeyEntry.headless` flag controls the sample.
+
+In [`dsl_diagram.model`](../../dsl_diagram/model.py), `DiagramKey.entries`
+and `SceneKey.entries` are flat tuples in source order. For each
+`KeyGroup` or `SceneKeyGroup` in `groups`, slice `entries[group.start:group.stop]`.
+A note or term has `KeyEntry.role` set to `None`, an empty `kind` and
+no `SceneKeyEntry.sample`. Read `term` for the bold text and `label` for
+its meaning or for a standalone note.
 
 The parser first collects line errors. Only after those clear does it check
 brace balance, empty frames and statements inside the wrong block. A second
@@ -110,9 +118,9 @@ transit. An omitted kind looks up `call`. In our example the result is
 with both `kind_span` and `via` set to `None`.
 
 Changing `->` to `-->` sets `Message.dashed` and leaves the provider
-as `solid`. The flag records the arrow in the source. To check the
-drawn pattern, read `SceneEdge.dash`. A style or provider can also
-give a `->` message a dashed line.
+as `solid`. Changing either arrow to `-` or `--` sets `Message.headless`.
+Both flags record the spelling. Read `SceneEdge.dash` for the resolved
+pattern. A style or provider can give a `->` message a dashed line.
 
 `returns "Rows"` fills `Message.result`. It stays part of the same
 message, so it adds no key. The resolved edge style then has a `result`

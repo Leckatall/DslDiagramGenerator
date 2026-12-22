@@ -111,7 +111,8 @@ Why does the line stop at 537? The last 10 px belong to the arrowhead.
 the tip at y = 547. The same split on e4 leaves the shaft ending at
 x = 478 and the tip at x = 468. Look for `stroke-dasharray="7 4"` on
 that return shaft. [`arrow`](../../dsl_diagram/_geometry.py)
-ends every shaft at the base of its head.
+ends each arrow shaft at the base of its head. A [line without a head](../site/language/messages.md#lines-without-a-head)
+runs to the endpoint.
 
 The bend at (634, 306) is drawn as a 6 px arc. The shaft runs to
 (628, 306), curves to (634, 312) and continues down. `edge.shaft` still

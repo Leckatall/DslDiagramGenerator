@@ -332,7 +332,7 @@ class UnchangedGeometryTest(Base):
                 for a, b in zip(plain.edges, titled.edges, strict=True):
                     self.assertEqual(b.points, shifted(a.points, dx, dy))
                     self.assertEqual(b.shaft, shifted(a.shaft, dx, dy))
-                    self.assertEqual(b.head, shifted(a.head, dx, dy))
+                    self.assertEqual(b.head, a.head and shifted(a.head, dx, dy))
                     self.assertEqual(b.radii, a.radii)
                     self.assertEqual(b.label_rect, a.label_rect.translate(dx, dy))
                     self.assertEqual([(t.x, t.y, t.text) for t in b.label],

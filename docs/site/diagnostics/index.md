@@ -9,13 +9,17 @@ The source edits below each start with a fresh copy of the [starter project](../
 :linenos:
 ```
 
-For a [diagram key](../language/keys.md), check [which items each entry matches](../language/keys.md#matching-items) and [why samples can differ](../language/keys.md#different-samples).
+A [key sample](../language/keys.md#matching-items) can repeat or match no item. If it looks unexpected, check the first matching declaration and the style name.
 
 ## Syntax and names
 
 ### SYNTAX
 
 An identifier cannot start with a digit. Change `client` to `1client` on line 2. The first error is at **2:5**. Restore `client`. Check the [grammar](../language/syntax.md) for missing quotes, braces or incomplete statements.
+
+Use `my_service` in a declaration such as `my_service = component "API"`. A hyphen can join two IDs in a [line without a head](../language/messages.md#lines-without-a-head). Keep `->` together when drawing an arrow.
+
+Inside a key, write `"Links" {` to open a group. Include at least one entry and close the group before closing the key. A note or term takes no style.
 
 ### ESCAPE
 
@@ -28,6 +32,8 @@ Append `server = component "Server"`. The second declaration at **9:1** conflict
 ### UNKNOWN
 
 Change the destination on line 7 to `missing`. The reference at **7:11** has no declaration. Restore `server`. A missing named style, such as `@missing` on line 4, produces the same code. Restore `@highlight` or define the style.
+
+A key entry also needs a defined style if it names one.
 
 ### KIND
 
@@ -59,6 +65,8 @@ In the [horizontal skip example](../routing/limits.md#horizontal-skip), the mess
 
 Render the starter with `--width 360`. The drawing needs 366 px, a shortfall of 6 px reported at **1:1**. Add `--wrap-px 92` to produce [a 324 × 256 result](../gallery/core/starter.md#fit-the-same-words-into-360-pixels).
 
+In a key, check the widest word and any term or sample before it. A [`down` group](../language/keys.md#grouping-entries) can set the label position from a different entry. The related location identifies that entry.
+
 ## Project and providers
 
 ### CONFIG
@@ -80,6 +88,8 @@ Set `regular = "fonts/Missing.ttf"` on line 4 of the starter TOML. Restore `"fon
 ### GLYPH
 
 Replace the line 7 label with `"Sends ✓"`. At **7:25** the bundled regular face lacks U+2713. Use `"Sends OK"` instead, or select fonts that cover the required text.
+
+Check the bold face for a key heading or term and the regular face for notes, meanings and labels.
 
 ## Host options and files
 

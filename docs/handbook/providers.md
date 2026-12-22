@@ -223,8 +223,8 @@ Check these values before returning them.
   Use `start`, `middle` or `end` for text anchors and a boolean for `bold`.
   Dash patterns, including a message provider's `dash`, are tuples of
   positive integers. Use `()` for a solid default. A message style can
-  override the provider's pattern. The `-->` arrow replaces a solid
-  result with `(7, 4)`. The core draws arrowheads.
+  override the provider's pattern. Both `-->` and `--` replace a solid
+  result with `(7, 4)`. The core draws arrowheads for `->` and `-->`.
 
 If a passage is blocked, return a `RouteConflict` with a nonempty tuple
 of edge IDs through this transit, a reason and nonnegative extra space

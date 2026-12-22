@@ -1,6 +1,6 @@
 # Diagram keys
 
-Use a `key` block to explain the arrows and shapes in a diagram. Each entry pairs a sample with a label. Choose just the items you want to explain.
+Use a `key` block to explain lines, shapes and terms in a diagram. Choose the items to show and add notes where needed.
 
 :::{container} comparison
 
@@ -32,63 +32,92 @@ The key appears below the drawing. The first row explains the request and reply.
 
 ## Writing entries
 
-A diagram can have at most one key. Put it anywhere outside all frames. Write `key {` and `}` on separate lines, with at least one entry between them. Give each entry its own line. **Put the quoted label last**, after the kind and any named style.
+A diagram can have at most one key. Put it anywhere outside all frames. Write `key {` and `}` on separate lines, with at least one entry between them. Give each entry its own line. For a sample, put the quoted label last.
 
-| Sample | Form | Example |
+| Entry | Form | Example |
 | --- | --- | --- |
-| Message | `-> [kind] [@style] "Label"` or `--> [kind] [@style] "Label"` | `-> notification @highlight "Alert"` |
+| Message | `line [kind] [@style] "Label"` | `-> notification @highlight "Alert"` |
 | Node, transit or frame | `kind [@style] "Label"` | `component @highlight "Partner API"` |
+| Term and meaning | `"Term" "Meaning"` | `"PGN" "Portable Game Notation"` |
+| Note | `"Text"` | `"All calls use HTTPS"` |
 
-Leave out element IDs and routes. For example, a [message](messages.md) written as `api -> app "Result" notification @highlight` takes the entry `-> notification @highlight "Alert"`.
+For `line`, write `->`, `-->`, `-` or `--`. Leave out IDs, routes and results. For example, the [message](messages.md) `api -> app "Result" notification @highlight` takes the entry `-> notification @highlight "Alert"`.
 
-The word `key` is still available as an ID or kind. `key = component "K"` declares a node. `key "Build" {` opens a frame if the project maps `key` to a frame kind.
+A note stands alone. A term takes the place of a sample. Neither takes a style.
 
-## Matching items
+The word `key` is available as an ID or kind. `key = component "K"` declares a node. `key "Build" {` opens a frame if the project maps `key` to a frame kind.
 
-An entry matches every item with the same kind and the same named style. Omit the style to match items with no `@name`. For messages, copy the arrow exactly as written. Even when both lines draw dashed, `-> notification` and `--> notification` need separate entries if you want to explain both.
+## Grouping entries
 
-An arrow without a kind means `call`. Writing both `-> "Request"` and `-> call "Query"` gives [DUPLICATE](../diagnostics/index.md#duplicate) at the second entry and cites the first. Changing the label or adding a [result](messages.md#result-on-the-same-arrow) does not change the match.
+Put a quoted heading before `{` and close the group with `}` on its own line. Give each group at least one entry. Groups cannot nest or take a style.
 
-### Missing style
+:::{container} comparison
 
-```{literalinclude} key-unmatched.diagram
+```{literalinclude} key-groups.diagram
 :language: text
 ```
 
-```text
-UNKNOWN key-unmatched.diagram:3:5: This key entry matches nothing in the diagram.
+```{diagram}
+:alt: Board saves games to Archive and shares an index with it. The key shows both links, defines PGN and FEN and notes that the index stores positions in FEN.
+
+group "Chess library" across {
+    app = component "Board"
+    store = component "Archive"
+}
+app -> store "Save PGN"
+app -- store "Shared index"
+
+key {
+    "Links" {
+        -> "Save game"
+        -- "Shared data"
+    }
+    "File formats" down {
+        "PGN" "Portable Game Notation"
+        "FEN" "Forsyth-Edwards Notation"
+    }
+    "The index stores positions in FEN."
+}
 ```
 
-Change the entry to `component @highlight "Partner API"`. The diagnostic suggests a match when it finds an item of the same kind.
+:::
 
-### Different samples
+Under **Links**, entries flow left to right and start a new row when the next one does not fit. Writing `"Links" across {` gives the same result.
 
-[Frame defaults](../styling/precedence.md) can give two components different outlines even if neither has an `@style`. If their samples differ in light or dark mode, [KIND](../diagnostics/index.md#kind) names the differing settings and cites two items. Give one component a named style and a separate entry, or make their samples agree.
+Under **File formats**, `down` puts one entry on each row. Meanings and labels line up after the widest term or sample, even when they wrap. Notes start at the left of the group.
 
-Only differences visible in the sample count. Label size and header fill can differ. An invisible outline can have a different width or dash. Repeating patterns such as `[4, 4]` and `[4, 4, 4, 4]` count as the same pattern.
+Neighbouring `down` groups sit side by side if they fit without wrapping. A group that wraps gets a row to itself. You can use just groups or put loose entries before, between or after them. The note here follows both groups.
+
+## Matching items
+
+Each sample copies the **first matching item in declaration order**. Match the kind and the named style. Omit the style to match items with no `@name`. For messages, an omitted kind means `call`.
+
+Match the dash as written. `->` and `-` match each other, as do `-->` and `--`. For example, `-> notification` draws dashed in the starter project, but it matches `- notification` and misses `--> notification`. The key entry decides whether the sample has a head.
+
+Entries can repeat. If nothing matches, the sample shows the kind and style outside all frames. No frame defaults apply. A shape then uses its style even if its provider would draw it differently.
+
+Check the result when [frame defaults](../styling/precedence.md) give two components different outlines. Only the first appears in the key. Give one a named style and its own entry to show both. A valid style name that matches no item also draws a sample without warning.
 
 ## Reading the samples
 
-- An arrow copies the line colour, width, dash pattern and head. Its shaft is 40 px long. If the first dash is 40 px or longer, the sample looks solid.
+- A line copies the colour, width and dash pattern. The shaft is 40 px long. An arrow adds the head. A line without a head fits its dashes to the shaft.
 - A shape uses a 32 px wide rectangle with the item's fill, outline and dash. Corner radii stop at 6 px. A translucent fill appears over the canvas, so it can look different inside a frame.
 
-The key has no heading or settings of its own. A thin rule in the palette's `line` colour separates it from the drawing. Labels use the regular `default` face at `label_px` in `ink`. They are never numbered. The [SVG description](../rendering/svg.md) ends with the samples and their labels in entry order.
+A thin rule in the palette's `line` colour separates the key from the drawing. All text uses the `default` font at `label_px` in `ink`. Headings and terms are bold. Labels, meanings and notes use the regular face. The [SVG description](../rendering/svg.md) ends with the key in source order.
 
 ## Wrapping and width
 
-Entries run left to right and continue on the next row. Long labels wrap in the space left after the sample and an 8 px gap. The key and [title](titles.md) each use the drawing's original width. Neither changes the other's wrapping or the message routes. `wrap_px` controls message labels only.
+Loose entries flow like an `across` group. Headings, notes, labels and meanings wrap. A term stays on one line. Allow 8 px between a term or sample and its label. The key and [title](titles.md) wrap independently to the drawing's original width. Neither changes the routes. `wrap_px` controls message text only.
 
-If a sample, gap and the widest word need more room, that entry gets its own row and the page widens around the centred drawing. Space is reserved for the largest matching head and outline, even when hidden. Changing colours, including to `none`, leaves the size unchanged.
-
-If the entry exceeds the [width cap](../layout/width.md), [WIDTH](../diagnostics/index.md#width) points to it before layout. Shorten the word, reduce `label_px` or raise the cap. If the drawing itself is too wide and matching shapes also differ, the drawing's width error comes first, without a `wrap_px` suggestion.
+If a word and the space before it need more room, the page widens around the centred drawing. In a `down` group, a long term can push another entry's label past the [width cap](../layout/width.md). [WIDTH](../diagnostics/index.md#width) points to the entry and cites what sets the column. Shorten the term or word, reduce `label_px` or raise the cap.
 
 ## Other errors
 
 | Code | What to check |
 | --- | --- |
-| [SYNTAX](../diagnostics/index.md#syntax) | A second key cites the first. A key inside a frame, an empty or unclosed key, a nested block or a file with only a key also fails. Check for element IDs, missing labels or tokens after the label. Put the closing brace on its own line. A stray character on either brace line is reported there. |
+| [SYNTAX](../diagnostics/index.md#syntax) | Use one key outside all frames. Include a diagram and at least one entry. Write `"Links" {` without a kind. Close the group and key on separate lines. |
 | [KIND](../diagnostics/index.md#kind) | Check the kind is mapped and the named style applies to its role. |
-| [ROLE](../diagnostics/index.md#role) | Use an arrow for a message kind only. If you omit the kind, `call` must map to a message provider. |
-| [UNKNOWN](../diagnostics/index.md#unknown) | Check the style exists and the entry matches an item. |
-| [GLYPH](../diagnostics/index.md#glyph) | Check the reported character against the regular face of the default font. |
-| [CONFIG](../diagnostics/index.md#config) | For a [contrast finding](../styling/contrast.md) starting with "Diagram key text", check `ink` in the indicated palette. |
+| [ROLE](../diagnostics/index.md#role) | Start a message sample with an arrow or line. If you omit the kind, `call` must map to a message provider. |
+| [UNKNOWN](../diagnostics/index.md#unknown) | Check the named style exists. |
+| [GLYPH](../diagnostics/index.md#glyph) | Check the bold face for headings and terms, the regular face for other text. |
+| [CONFIG](../diagnostics/index.md#config) | Check [contrast](../styling/contrast.md), line width and [head size](../styling/arrowheads.md#head-size). An arrow sample needs room for its head even if it copies a line without one. |

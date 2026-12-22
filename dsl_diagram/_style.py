@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
@@ -176,6 +176,16 @@ class EdgeStyle:
     def __post_init__(self) -> None:
         _freeze_sources(self)
 
+    def with_head_from(self, other: EdgeStyle) -> EdgeStyle:
+        """This look, citing the settings that gave ``other``, an equal one,
+        its head: a line without a head does not use its own."""
+        def head(name: str) -> bool:
+            return name.rpartition(".")[2] == "head"
+
+        return replace(self, sources={
+            **{name: span for name, span in self.sources.items() if not head(name)},
+            **{name: span for name, span in other.sources.items() if head(name)}})
+
 
 @dataclass(frozen=True)
 class CanvasStyle:
@@ -195,7 +205,9 @@ class ResolvedStyles:
     """Every item's resolved look, for one render: non-root frames by key,
     elements by ID and messages by ordinal. ``title`` is the diagram title's
     look, a shape with nothing but one TITLE text, and ``key`` the look of the
-    key's own text and rule, with one LABEL text; None without them."""
+    key's own text and rule, with one LABEL text; None without them.
+    ``key_samples`` has an item per key entry: the look of its sample when no
+    item of the diagram has its kind and style, else None."""
 
     canvas: CanvasStyle
     frames: Mapping[FrameKey, ShapeStyle]
@@ -203,6 +215,7 @@ class ResolvedStyles:
     messages: Mapping[EdgeKey, EdgeStyle]
     title: ShapeStyle | None = None
     key: ShapeStyle | None = None
+    key_samples: tuple[ShapeStyle | EdgeStyle | None, ...] = ()
 
     def __post_init__(self) -> None:
         freeze_mapping_fields(self, "frames", "elements", "messages")

@@ -69,11 +69,13 @@ outside strings delimits tokens. No comments, interpolation, includes or code.
 body      = ( statement | key )+
 statement = element | open | "}" | message | placement | title
 title     = "title" string
-key       = "key" "{" newline ( entry newline )+ "}"
-entry     = ( "->" | "-->" ) [ kind ] [ style ] string | kind [ style ] string
+key       = "key" "{" newline ( ( entry | key_group ) newline )+ "}"
+entry     = line [ kind ] [ style ] string | kind [ style ] string | string [ string ]
+key_group = string [ "across" | "down" ] "{" newline ( entry newline )+ "}"
+line      = "->" | "-->" | "-" | "--"
 element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
 open      = kind string [ "across" | "down" ] [ style ] "{"
-message   = id ( "->" | "-->" ) id string [ "returns" string ] [ kind ] [ "via" id ] [ style ]
+message   = id line id string [ "returns" string ] [ kind ] [ "via" id ] [ style ]
 style     = "@" id
 placement = id "under" id
 kind      = id
@@ -92,11 +94,13 @@ Allow one optional diagram title anywhere at root. It takes one string
 and no style. A title alone is a `SYNTAX` error. A second cites the first.
 `title` remains a legal ID and kind. With `{`, `title "Build" {` opens a frame.
 
-Allow one optional key anywhere at root. Put `key {`, each entry and
-the closing `}` on separate lines. Require at least one entry, with one
-quoted label last. No element IDs, routes or nested blocks. A key alone
-is a `SYNTAX` error. `key` remains a legal ID and kind. `key "Build" {`
-opens a frame. Inside a key, `key` and `title` can name shape kinds.
+Allow one optional key anywhere at root. Put each opener, entry and
+closing brace on its own line. Require at least one entry in the key
+and in each group. Groups cannot nest. Loose entries may appear before,
+between or after groups. One string gives a note, two a term and meaning.
+No styles on text entries or groups. A key alone is a `SYNTAX` error.
+`key` remains a legal ID and kind. `key "Build" {` opens a frame.
+Inside a key, `key` and `title` can name shape kinds.
 
 ### B. Meaning and order
 
@@ -118,21 +122,29 @@ Both endpoints must be distinct ordinary nodes. A single optional `via` names a
 transit shape, which cannot be an endpoint. A transit may serve multiple messages.
 A reverse message is a new edge. Relationship order alone assigns ordinals
 starting at 1, including when numbers are hidden. Show the prefix `N. ` only
-when numbered. Spaces around either arrow are optional. `-->` always draws
-a dashed line. The arrow spelling does not affect layout or routing.
+when numbered. Spaces around a line are optional. Read `a-b "x"` as a
+message. Names cannot contain hyphens. Keep arrow tokens together.
 
-`returns "text"` gives a message one result, directly after its label. Any
-kind and either arrow can have one. It adds no edge and no ordinal. Without
+Draw `->` and `-->` with a head, `-` and `--` without. The first ID is
+always the source. Keep the same numbering, route, label position and
+room for a head. Without a head, extend the shaft to the destination.
+`-->` and `--` always draw dashed. See [line tests](../tests/test_headless.py).
+
+Place `returns "text"` directly after the label. Any message may have
+one result. It adds no edge and no ordinal. Without
 a string after it, `returns` is an ordinary kind, and it remains a legal ID.
 A result before the label, after the kind, `via` or style, or a second one
 is a `SYNTAX` error. Key entries match messages with and without a result.
 
-A key entry matches all items of the same kind and named style, including
-absence of a style. Match messages by the arrow as written, even when
-both arrows draw dashed. An omitted message kind means `call`. Require
-an arrow for messages and omit it for nodes, transits and frames (`ROLE`).
-Reject a repeated match (`DUPLICATE`, cite the first) or no match
-(`UNKNOWN`). The key may omit items. Labels do not affect matching.
+Start a message sample with a line and a shape sample with a kind.
+Check kind (`KIND`), role (`ROLE`) and named style
+(`UNKNOWN` if undefined). Allow repeated entries. Omit IDs and routes.
+
+Copy the first item in declaration order with the same kind, named style
+or absence of one, and dash as written. Pair `->` with `-` and `-->` with
+`--`, regardless of the drawn pattern. An omitted message kind means
+`call`. The entry decides whether to draw a head. With no match resolve
+the kind and style outside all frames. Draw a shape from that style.
 
 Placement follows **element and frame declaration order** within each parent.
 In [build.diagram](examples/build.diagram), swap the declarations to put the
@@ -243,7 +255,7 @@ routing rule remain unsupported. See [search tests](../tests/test_search.py).
 **Hard constraints.** Honour order, anchors, containment, title and label
 bounds, legible type and distinct lanes. Keep unrelated siblings disjoint.
 Orthogonal paths cannot overlap, cross, double back, enter an unrelated box
-or touch text. Each has a single terminal head wholly clear of frames. Cross
+or touch text. Keep the line end and any terminal head clear of frames. Cross
 a frame transversely once when leaving or entering an ancestor of the current
 leg's endpoints, up to their least common ancestor. Never cross its title or
 an unrelated frame. Only an assigned transit corridor can pierce a leaf.
@@ -287,28 +299,35 @@ without rewrapping other lines. Centre the drawing and translate all its
 geometry together. See [title tests](../tests/test_title.py).
 
 **Diagram key.** Draw a 1 px rule in `line` 16 px below the drawing.
-Start entries 12 px below it, without a heading. Use the regular
-`default` face at `label_px` in `ink`, without numbering or key settings.
-Flow left to right in source order with 24 px between entries and 8 px
-between rows. Align each sample with the first label line. Wrap the label
-to the drawing width less the sample and an 8 px gap, independent of
-`wrap_px`. A wider entry takes its own row. Centre the drawing on a page
-wide enough for the drawing, title and key. Both wrap independently to
-the original drawing width. Routes only translate.
+Start 12 px below it. Use `default` at `label_px` in `ink`, bold for terms
+and headings, regular for other text. Never number entries.
 
-Use a 40 px shaft with the line's colour, width, dash and head. For a
-shape, copy the largest rectangle visible in either mode (first on a tie),
-or use its resolved style if none. Keep fill, outline and dash. Use a
-32 px wide sample with radius capped at 6 px. Reserve space for the
-largest matching outline and head even when hidden.
+Stack blocks in source order, 16 px apart. A block is a run of loose
+entries, an `across` group (the default) or a row of adjacent `down`
+groups. Put the heading 8 px above the entries. Flow loose and `across`
+entries left to right, starting a row when the next entry would overflow.
+Leave 24 px between entries and 8 px between rows. Align a sample with
+the first label line. Put a term on that baseline and keep it on one line.
+Leave 8 px after a sample or term.
 
-Require matching samples in both modes. Compare visible properties only,
-reducing repeated dash patterns to their shortest equivalent. Report
-`KIND` at the entry with the differences and two items. Check lines
-before layout and shapes after painting. Before layout reject missing
-glyphs (`GLYPH`) and a sample, gap and widest word exceeding the cap
-(`WIDTH` at the entry). A drawing too wide with differing shape samples
-gets the width error first, without wrap advice. See [key tests](../tests/test_key.py).
+In a `down` group put one entry per row. Align all label and meaning
+lines after the widest sample or term. Align notes at the group's left.
+Allow for ink overhang. Add the next `down` group 24 px to the right if
+it fits unwrapped. A group that wraps takes the whole row.
+
+Use a 40 px shaft with the line's colour, width and dash. Add the head
+if requested. For a matching shape copy the largest rectangle visible in
+either mode (first on a tie), or its resolved style if none. Keep fill,
+outline and dash. Use a 32 px wide sample with radius capped at 6 px.
+Reserve room for outlines and any heads from all matches, even if hidden.
+
+Wrap headings, notes, meanings and labels to the remaining drawing width,
+independent of `wrap_px` and the title. Widen the page only as needed for
+unbreakable text and the space before it. Centre the drawing. Routes only
+translate. Before layout reject missing glyphs (`GLYPH`) and any heading
+or entry whose minimum width exceeds the cap (`WIDTH`). Cite another
+entry if it sets the label column. See [sample tests](../tests/test_key.py)
+and [group tests](../tests/test_key_groups.py).
 
 **Width is a cap.** If the measured arrangement exceeds it,
 report the requested cap, measured width, shortfall and contributing
@@ -419,9 +438,13 @@ none and padding to 0 (0–8). Turns default to a 6 px `turn_radius`
 (0–32; 0 draws square corners). Colours, dash and head style affect paint
 alone. Other style keys affect geometry and must work in both modes.
 
-For `->`, use the style's `dash` if set, otherwise the message provider's
-pattern. For `-->`, keep that pattern if nonempty. Replace a solid line,
+For `->` and `-`, use the style's `dash` if set, otherwise the message provider's
+pattern. For `-->` and `--`, keep that pattern if nonempty. Replace a solid line,
 even an explicit `dash = "solid"`, with `[7, 4]`, the pattern for `"dashed"`.
+
+For dashed shafts without a head, including key samples, scale the SVG
+pattern to start and end with its first dash. Keep the scene pattern.
+Check head fit only for messages and samples with a head.
 
 ### H. Installed providers
 
@@ -479,7 +502,7 @@ See [direction tests](../tests/test_transit_directions.py).
    label and concatenates the legs, merging collinear points.
 4. **Paint.** Draw the outline, fill, centred title and divider inside the
    allocated bounds. Leave the corridor transparent to route painting.
-   The core owns the label, line and destination head for the entire edge.
+   The core owns the label, line and optional destination head for the entire edge.
 
 ### J. Trace one edge
 
@@ -527,8 +550,9 @@ setting itself, even if it names a palette token. Without one, cite that
 mode's `ink` (text) or `line` (message lines and heads). Never cite a
 setting for the other mode. Check diagram titles against the canvas
 surface and cite the title statement if the default colour applies. Check
-key text against the same surface. Check a frame heading against the
-fills painted behind it. Both schemes are checked. Text needs 4.5:1, or
+key text at regular weight against the same surface. Check line samples
+and any heads, including those drawn only in the key. Skip shape samples.
+Check a frame heading against the fills painted behind it. Both schemes are checked. Text needs 4.5:1, or
 3:1 at 24 px and above (19 px for bold integer sizes). Message lines and
 heads need 3:1 against the canvas surface. Check the actual composition
 visually too, especially over nested fills. Under `warn` this enters `RenderResult.diagnostics`,
@@ -609,10 +633,13 @@ Providers are a host setting only.
 Keep natural size, matching viewBox, selectable text, messages in order,
 `role="img"` and `aria-labelledby` referencing a unique title with the
 host alt. Begin the SVG description with the diagram title if present,
-then list messages in order and finish with key samples and labels.
-Follow a message that has a result with `Returns` and its text, no arrow.
-Draw each title and key label line as a separate `<text>`. Key samples
-have no `data-edge`. Provide keyboard scrolling and non-colour cues. Scope rules
+then list messages in order. Join endpoints with "to" for an arrow and
+"and" for a line without a head. After a message with a result, write
+`Returns` and the result text without its arrow. Finish with the key in
+source order, prefixed by `Key: `. Give headings and notes their own sentences.
+Write `term: meaning` or `sample: label`. Draw each title and key text
+line as a separate `<text>`. Key samples have no `data-edge`.
+Provide keyboard scrolling and non-colour cues. Scope rules
 to each instance and support forced colours. Inline style elements need
 a compatible CSP. See [SVG checks](../tests/test_svg_style.py).
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 import dataclasses
 import itertools
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
@@ -246,6 +247,25 @@ def turn_arc(prev: Point, corner: Point, after: Point, r: int) -> tuple[Point, P
     return (cx - r * ux, cy - r * uy), (cx + r * vx, cy + r * vy), int(cross > 0)
 
 
+def drawn_length(points: Sequence[Point], radii: Sequence[int]) -> float:
+    """The length of a line whose turns are rounded with ``radii``; none
+    leaves them square."""
+    straight = sum(abs(x1 - x0) + abs(y1 - y0) for (x0, y0), (x1, y1) in itertools.pairwise(points))
+    turns = sum(radii)
+    return straight - 2 * turns + math.pi * turns / 2 if turns else straight
+
+
+def fitted_dash(dash: Sequence[int], length: float) -> tuple[float, ...]:
+    """``dash`` scaled so that a line of ``length`` starts and ends with its
+    first dash. The number of periods is the one that scales it least. Six
+    decimals keep the rounding of a thousand periods far below a pixel."""
+    pattern = tuple(dash) * (1 + len(dash) % 2)
+    period, first = sum(pattern), pattern[0]
+    periods = 0 if length <= first else max(1, round((length - first) / period))
+    scale = length / (periods * period + first)
+    return tuple(round(value * scale, 6) for value in pattern)
+
+
 def bend_ink(prev: Point, corner: Point, after: Point, r: int, w: int) -> Rect:
     """Conservative ink of the arc rounding ``corner``: the square between
     the corner and the arc's centre, grown by the stroke's reach. At ``r``
@@ -340,24 +360,29 @@ def diagram_scope(styles) -> StrokeScope:
     )
 
 
-def geometry_problems(styles, message_span=lambda key: None) -> list:
+def geometry_problems(styles, message_span=lambda key: None, headless=frozenset(), samples=()) -> list:
     """Style geometry that no layout can satisfy (G06 rule 9), as CONFIG
-    diagnostics at the winning TOML value, one per distinct style."""
-    from ._diagnostics import Code, Diagnostic, Stage
+    diagnostics at the winning TOML value, one per distinct style. Every rule
+    is about the head, so messages in ``headless`` have none to break.
+    ``samples`` has the style and span of every arrow in the key."""
+    from ._diagnostics import Code, Diagnostic, Related, Stage
 
     found: dict = {}
-    for key, style in (styles.messages.items() if styles is not None else ()):
+    heads = [(style, message_span(key), ()) for key, style in
+             (styles.messages.items() if styles is not None else ()) if key not in headless]
+    heads += [(style, span, (Related(span, "key entry"),)) for style, span in samples]
+    for style, drawn, related in heads:
         line, head = edge_line(style), edge_head(style)
         sources = style.sources
 
-        def cite(*names, sources=sources, key=key):
-            return next((sources[n] for n in names if n in sources), None) or message_span(key)
+        def cite(*names, sources=sources, drawn=drawn):
+            return next((sources[n] for n in names if n in sources), None) or drawn
 
         if not covers_shaft(head, line.width):
             span = cite("head_size", "stroke_width")
             found.setdefault(("cover", span, head, line), Diagnostic(
                 Code.CONFIG, f"head_size {head.width} cannot cover a {line.width} px shaft",
-                Stage.CONFIG, span, (), f"Set head_size to at least {line.width + 4 + line.width % 2}, "
+                Stage.CONFIG, span, related, f"Set head_size to at least {line.width + 4 + line.width % 2}, "
                 "or a thinner stroke_width."))
         elif head.hollow and not hollow_fits(head, line.width):
             span = cite("head_style", "head_size", "stroke_width")
@@ -365,5 +390,5 @@ def geometry_problems(styles, message_span=lambda key: None) -> list:
             bigger = f"Set head_size to at least {least}, a" if least else "Use a"
             found.setdefault(("hollow", span, head, line), Diagnostic(
                 Code.CONFIG, f"a hollow head_size {head.width} has no room inside a {line.width} px ring",
-                Stage.CONFIG, span, (), f"{bigger} filled head_style, or a thinner stroke_width."))
+                Stage.CONFIG, span, related, f"{bigger} filled head_style, or a thinner stroke_width."))
     return list(found.values())

@@ -11,11 +11,13 @@ rectangle, the diagram's title if it has one (a ``text`` per line),
 frame and node commands as direct children in paint order, then
 one ``<g data-edge="N">`` per message in ordinal order holding the shaft
 (a ``polyline``, or a ``path`` of lines and circular arcs when a turn is
-rounded), the head (a ``polygon``, or an even-odd ``path`` ring when
-hollow), an optional label backing ``rect`` and a ``text`` of ``tspan``
-label lines. Arcs come from the scene's ``radii``; turn ends stay integers.
+rounded), the head if the line has one (a ``polygon``, or an even-odd
+``path`` ring when hollow), an optional label backing ``rect`` and a ``text``
+of ``tspan`` label lines. Arcs come from the scene's ``radii``; turn ends stay
+integers. The dashes of a line without a head are scaled to end at the box.
 The diagram's key comes last: a thin rule, then per entry a sample (a ``rect``,
-or a ``<g class="sample">`` without ``data-edge``) and a ``text`` per line.
+or a ``<g class="sample">`` without ``data-edge``) or a term, if it has one, and
+a ``text`` per line. A group's heading comes before its first entry.
 
 Colours come from ``_svg_style`` (C5): every painted element carries its
 look's slot class ``k<n>`` and its paint-token classes. Stroke widths, font
@@ -32,7 +34,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from . import _svg_style
-from ._strokes import inset, turn_arc, turn_room
+from ._strokes import drawn_length, fitted_dash, inset, turn_arc, turn_room
 from ._style import ColourMode, EdgeStyle, ShapeStyle, TextRole
 from ._svg_style import DEFAULT_HOOK, SchemeHook, Usage
 from ._xml import escape as _escape
@@ -86,14 +88,18 @@ def _points(points: Sequence[Point], what: str, minimum: int) -> str:
     return " ".join(f"{_int(x, what)},{_int(y, what)}" for x, y in points)
 
 
-def _dash(dash: Sequence[int], what: str) -> str:
+def _dash(dash: Sequence[int], what: str, fit: float | None = None) -> str:
+    """The dash pattern, scaled to a line of length ``fit`` if there is one."""
     if not dash:
         return ""
     for value in dash:
         _int(value, what)
         if value <= 0:
             raise ValueError(f"{what} dash lengths must be positive")
-    return f' stroke-dasharray="{" ".join(str(v) for v in dash)}"'
+    drawn = map(str, dash)
+    if fit is not None:
+        drawn = (f"{value:.6f}".rstrip("0").rstrip(".") for value in fitted_dash(dash, fit))
+    return f' stroke-dasharray="{" ".join(drawn)}"'
 
 
 def _paint(value: object) -> str:
@@ -269,29 +275,41 @@ class _Writer:
         return out
 
     def key(self, key: SceneKey) -> list[str]:
-        """The rule, then each entry's sample and its label, one ``text`` per
-        line. Samples take the look of the items they stand for."""
+        """The rule, then each entry's sample or term and its label, one
+        ``text`` per line, after the heading of a group it starts. Samples take
+        the look of what they stand for."""
         out = [self.rect(key.rule, "rule", key.look)]
-        for entry in key.entries:
-            self.span = entry.span
-            if isinstance(entry.sample, SceneKeyLine):
-                out.append(self.line_sample(entry.sample, entry.look))
-            else:
-                out.append(self.rect(entry.sample, "sample", entry.look))
-            for line in entry.label:
+
+        def text(lines: Sequence[DrawText]) -> None:
+            for line in lines:
                 classes, attributes = self.text_attributes(line, TextRole.LABEL, key.look)
                 out.append(f'<text class="diagram-key {classes}"{attributes}>'
                            f"{self.literal(line.text)}</text>")
+
+        groups = {group.start: group for group in key.groups}
+        for n, entry in enumerate(key.entries):
+            if n in groups:
+                self.span = groups[n].span
+                text(groups[n].heading)
+            self.span = entry.span
+            if isinstance(entry.sample, SceneKeyLine):
+                out.append(self.line_sample(entry.sample, entry.look))
+            elif entry.sample is not None:
+                out.append(self.rect(entry.sample, "sample", entry.look))
+            text(entry.label if entry.term is None else (entry.term, *entry.label))
         return out
 
     def line_sample(self, sample: SceneKeyLine, look: int) -> str:
-        self.paints.update(("stroke-line", "fill-none", "fill-line"))
+        self.line_paints(sample.head is not None)
         w = self.width(sample.width, look)
-        return (f'<g class="sample k{look}">{_shaft(sample.shaft, sample.dash, (), w)}'
-                f"{_head(sample.head, sample.head_inner)}</g>")
+        shaft = _shaft(sample.shaft, sample.dash, (), w, sample.head is not None)
+        return f'<g class="sample k{look}">{shaft}{_head(sample.head, sample.head_inner)}</g>'
+
+    def line_paints(self, headed: bool) -> None:
+        self.paints.update(("stroke-line", "fill-none", *(("fill-line",) if headed else ())))
 
     def edge(self, edge: SceneEdge) -> str:
-        self.paints.update(("stroke-line", "fill-none", "fill-line"))
+        self.line_paints(edge.head is not None)
         key = _int(edge.key, "edge key")
         look = edge.look
         self.look(look)
@@ -303,7 +321,8 @@ class _Writer:
         if edge.via is not None:
             attributes.append(f'data-via="{_escape(edge.via, "edge via")}"')
         w = self.width(edge.width, look)
-        parts = [_shaft(edge.shaft, edge.dash, edge.radii, w), _head(edge.head, edge.head_inner)]
+        parts = [_shaft(edge.shaft, edge.dash, edge.radii, w, edge.head is not None),
+                 _head(edge.head, edge.head_inner)]
         if edge.backing:
             r = edge.label_rect
             parts.append(f'<rect class="backing" x="{_int(r.x, "backing x")}"'
@@ -335,19 +354,24 @@ def _path(points: Sequence[Point], what: str) -> str:
     )
 
 
-def _shaft(shaft: Sequence[Point], dash: Sequence[int], radii: Sequence[int], w: int) -> str:
-    """The shaft: a polyline, or a path when a turn is rounded."""
+def _shaft(shaft: Sequence[Point], dash: Sequence[int], radii: Sequence[int], w: int,
+           headed: bool) -> str:
+    """The shaft: a polyline, or a path when a turn is rounded. Without a
+    head to end it, its last dash does."""
     points = _points(shaft, "shaft", 2)
-    dashes = _dash(dash, "shaft")
     radii = _radii(shaft, radii)
+    dashes = _dash(dash, "shaft", None if headed else drawn_length(shaft, radii))
     if not any(radii):
         return f'<polyline class="shaft stroke-line fill-none w{w}" points="{points}"{dashes}/>'
     return (f'<path class="shaft stroke-line fill-none w{w}"'
             f' d="{_shaft_d(shaft, radii)}"{dashes}/>')
 
 
-def _head(head: Sequence[Point], inner: Sequence[tuple[float, float]] | None) -> str:
-    """The arrowhead: a polygon, or an even-odd ring when hollow."""
+def _head(head: Sequence[Point] | None, inner: Sequence[tuple[float, float]] | None) -> str:
+    """The arrowhead: a polygon, or an even-odd ring when hollow. Nothing for
+    a line without one."""
+    if head is None:
+        return ""
     if inner is not None:
         return f'<path class="head hollow fill-line" d="{_ring(head)} {_ring(inner)}"/>'
     return f'<polygon class="head fill-line" points="{_points(head, "head", 3)}"/>'
@@ -417,22 +441,38 @@ def describe(scene: Scene) -> str:
     """The diagram's title, then the relationships in ordinal order, from
     literal titles and labels: ``Login. 1. Client to Server: Sends request.``
     (G15, for ``aria-describedby``). A numbered label's own ``N.`` prefix is
-    not repeated. A result follows its message: ``Returns Order ID.`` The
-    key comes last: ``Key: solid arrow: Request.``"""
+    not repeated. A line without a head has no direction: ``1. Client and
+    Server: Shares a cache.`` A result follows its message: ``Returns Order
+    ID.`` The key comes last: ``Key: solid arrow: Request.`` In it a heading
+    is a sentence, a term is ``PGN: Portable Game Notation.`` and a note
+    stands alone."""
     parts = [_sentence(scene.title.text)] if scene.title is not None else []
     for edge in sorted(scene.edges, key=lambda e: e.key):
         label = " ".join(line.text for line in edge.label if line.role is not TextRole.RESULT).strip()
         label = label.removeprefix(f"{edge.key}. ").strip()
         via = f" via {_title(edge.via, scene)}" if edge.via is not None else ""
-        sentence = f"{edge.key}. {_title(edge.source, scene)} to {_title(edge.target, scene)}{via}"
+        joint = "to" if edge.head is not None else "and"
+        sentence = f"{edge.key}. {_title(edge.source, scene)} {joint} {_title(edge.target, scene)}{via}"
         sentence += f": {label}" if label else ""
         parts.append(_sentence(sentence))
         if edge.result is not None:
             parts.append(_sentence(f"Returns {edge.result}"))
-    for n, entry in enumerate(scene.key.entries if scene.key is not None else ()):
-        words = entry.words if n else f"Key: {entry.words}"
-        parts.append(_sentence(f"{words[0].upper()}{words[1:]}: {entry.text}"))
+    if scene.key is not None:
+        parts += _describe_key(scene.key)
     return " ".join(parts)
+
+
+def _describe_key(key: SceneKey) -> list[str]:
+    headings = {group.start: group.text for group in key.groups}
+    parts: list[str] = []
+    for n, entry in enumerate(key.entries):
+        if n in headings:
+            parts.append(_sentence(headings[n]))
+        lead = entry.term.text if entry.term is not None else entry.words
+        if entry.sample is not None and parts:  # after "Key: " it is no sentence start
+            lead = lead[0].upper() + lead[1:]
+        parts.append(_sentence(f"{lead}: {entry.text}" if lead else entry.text))
+    return [f"Key: {parts[0]}", *parts[1:]]
 
 
 def _alt_error(message: str, fix: str) -> DiagramError:

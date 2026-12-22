@@ -33,9 +33,11 @@ a -> b "Read"
 
 ## Dash patterns
 
-With `->`, a style's `dash` overrides the message provider's pattern. For example, set `dash = "solid"` under `[kind_styles.notification]` to draw solid notifications in the starter project.
+With `->` or `-`, a style's `dash` overrides the message provider's pattern. For example, set `dash = "solid"` under `[kind_styles.notification]` to draw solid notifications in the starter project.
 
-The [dashed arrow](../language/messages.md#dashed-arrow) `-->` keeps the resulting pattern. If the result is solid, even with `dash = "solid"`, it uses `[7, 4]`. Dashes are the same in light and dark modes and leave the layout and route unchanged.
+Both `-->` and `--` keep the resulting pattern. If the result is solid, even with `dash = "solid"`, they use `[7, 4]`. Dashes are the same in light and dark modes and leave the layout and route unchanged.
+
+On a [line without a head](../language/messages.md#lines-without-a-head), the SVG scales the pattern so the first dash appears at both ends. Long gaps can shrink considerably on a short line. Key samples do the same over 40 px. Arrows keep the pattern as set.
 
 Set `dash` for all messages in `[role_styles.message]`, for one kind in `[kind_styles.call]` or for a named style in `[styles.label]`. A frame can pass it on through `[styles.team.descendants]` or `[styles.team.descendants.message]` when it contains both endpoints and any transit. See [style order](precedence.md).
 

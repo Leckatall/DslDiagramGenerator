@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 
 from . import metrics
 from ._geometry import move
-from ._key import check_entries, flow_key, move_key
+from ._key import check_entries, flow_key, move_key, with_sample_looks
 from ._scene import Anchor, DrawText, Point, Rect, Scene, SceneEdge, SceneTitle
 from ._style import ResolvedStyles, ShapeStyle, TextRole
 from .model import (
@@ -42,18 +42,19 @@ KEY_GAP = 16
 def check_bands(diagram: ResolvedDiagram, config: ProjectConfig, fonts: Fonts,
                 styles: ResolvedStyles) -> None:
     """Raise what no layout can cure, before any layout runs: GLYPH, and
-    WIDTH when a word of the title or an entry of the key is wider than the
-    project allows, and KIND when lines that share a key entry look different.
+    WIDTH when a word of the title or a heading or entry of the key is wider
+    than the project allows.
     A drawing within the width cap then always has room for its bands, so
     width advice about the drawing holds for the finished page."""
     if diagram.title is not None:
         _check_title(diagram.title, styles.title, config, fonts)
     if diagram.key is not None:
         size = config.value_spans.get("label_px")
-        for entry, word, width in check_entries(diagram.key, diagram, styles, fonts):
-            check_page(width, config, entry.span, f"the key entry with the word '{word}'",
-                       f"shorten the word, or set a smaller label_px in {config.path.name}.",
-                       (Related(size, "label size set here"),) if size is not None else ())
+        sized = (Related(size, "label size set here"),) if size is not None else ()
+        for need in check_entries(diagram.key, diagram, styles, fonts):
+            check_page(need.width, config, need.span, need.what,
+                       f"shorten {need.shorten}, or set a smaller label_px in {config.path.name}.",
+                       (*need.related, *sized))
 
 
 def add_bands(scene: Scene, diagram: ResolvedDiagram, fonts: Fonts,
@@ -61,15 +62,15 @@ def add_bands(scene: Scene, diagram: ResolvedDiagram, fonts: Fonts,
     """``scene`` with the diagram's title above it and its key below, or
     ``scene`` itself when it has neither. Both are measured against the
     drawing's own width, so neither changes the other. The page grows past the
-    drawing only for a single word that does not fit it, which ``check_bands``
-    has compared with the width cap. Raises KIND when shapes that share a key
-    entry look different."""
+    drawing only for text that cannot wrap to fit it, which ``check_bands``
+    has compared with the width cap."""
     title = key = None
     page, above, below = scene.width, 0, 0
     if diagram.title is not None:
         title = measure_title(diagram.title, styles.title, fonts, scene.width)
         page, above = max(page, title.width), title.block.height + TITLE_GAP
     if diagram.key is not None:
+        scene = with_sample_looks(scene, diagram, styles)
         key = flow_key(scene, diagram, styles, fonts, scene.width)
         page, below = max(page, key.rect.width), KEY_GAP + key.rect.height
     scene = make_room(scene, page, above, below)
@@ -99,9 +100,9 @@ def shift(scene: Scene, dx: int, dy: int) -> Scene:
         inner = e.head_inner
         if inner is not None:  # multiples of 0.01: rounding drops the float noise
             inner = tuple((round(x + dx, 2), round(y + dy, 2)) for x, y in inner)
-        return replace(e, points=points(e.points), shaft=points(e.shaft), head=points(e.head),
-                       head_inner=inner, label=commands(e.label),
-                       label_rect=e.label_rect.translate(dx, dy))
+        return replace(e, points=points(e.points), shaft=points(e.shaft),
+                       head=points(e.head) if e.head is not None else None, head_inner=inner,
+                       label=commands(e.label), label_rect=e.label_rect.translate(dx, dy))
 
     title = scene.title
     if title is not None:

@@ -63,14 +63,17 @@ Keep the alt text. It supplies the image's accessible name.
 
 To draw a dashed request, change the line to `client --> server "Sends request"`.
 The [dashed arrow](docs/site/language/messages.md#dashed-arrow) keeps the
-default `call` kind and the same route.
+default `call` kind and the same route. For a [line without a head](docs/site/language/messages.md#lines-without-a-head),
+use `client - server "Shared cache"` or `--` for a dashed line.
 
 To show what a call gives back without a second arrow, add
 `returns "Result"` [after its label](docs/site/language/messages.md#result-on-the-same-arrow).
 
 Add a [diagram key](docs/site/language/keys.md) to explain the arrows
 and boxes. For the starter reply, use `-> notification "Reply"` inside
-the key. Copy the arrow as written, even when the line draws dashed.
+the key. Add a note such as `"All calls use HTTPS"` or define a term
+with `"API" "Application programming interface"`. Put related entries
+[under a heading](docs/site/language/keys.md#grouping-entries).
 
 Messages have no step numbers by default. Add `--numbered` when the order
 matters, or put `:numbered:` in a [MyST fence](docs/site/language/numbering.md).

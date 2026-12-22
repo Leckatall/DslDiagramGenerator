@@ -8,12 +8,22 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TypeAlias, assert_never
 
 from ._diagnostics import line_span
 from ._lexical import ID_START, RESERVED, identifier_end
-from .model import Code, Diagnostic, DiagramError, Direction, Related, Span, Stage, Text
+from .model import (
+    Code,
+    Diagnostic,
+    DiagramError,
+    Direction,
+    KeyGroup,
+    Related,
+    Span,
+    Stage,
+    Text,
+)
 
 # ---------------------------------------------------------------------------
 # Tokens and parsed statements
@@ -21,7 +31,9 @@ from .model import Code, Diagnostic, DiagramError, Direction, Related, Span, Sta
 
 _ID, _STR, _EQ, _ARROW, _LBRACE, _RBRACE = "id", "string", "=", "->", "{", "}"
 _RETURNS = "returns"  # gives a message's result when a string follows it
-_DASHED_ARROW = "-->"  # an ``_ARROW`` token value
+_DASHED = frozenset({"-->", "--"})  # ``_ARROW`` token values, as below
+_HEADLESS = frozenset({"-", "--"})
+_ARROWS = frozenset({"->"}) | _DASHED | _HEADLESS
 _STYLE = "style"  # ``@name``: value is the name, span covers ``@name``
 
 
@@ -67,7 +79,8 @@ class _Block:
 @dataclass(frozen=True)
 class _MessageStmt:
     """``source -> target "label" [returns "result"] [kind] [via transit]
-    [@style]``, or ``-->`` for a dashed line."""
+    [@style]``, or ``-->`` for a dashed line, ``-`` or ``--`` for one without
+    a head."""
 
     source: _Token
     target: _Token
@@ -78,6 +91,7 @@ class _MessageStmt:
     style: _Token | None = None
     dashed: bool = False
     result: Text | None = None
+    headless: bool = False
 
 
 @dataclass(frozen=True)
@@ -100,25 +114,37 @@ class _TitleStmt:
 
 @dataclass(frozen=True)
 class _KeyEntry:
-    """``-> [kind] [@style] "label"``, the same with ``-->``, or
-    ``kind [@style] "label"`` for a shape (no ``arrow``)."""
+    """``-> [kind] [@style] "label"``, the same with ``-->``, ``-`` or ``--``, or
+    ``kind [@style] "label"`` for a shape (no ``arrow``). Text has neither:
+    ``"note"``, or ``"term" "meaning"`` with the meaning as its label."""
 
     label: Text
     span: Span
     arrow: _Token | None = None
     kind: _Token | None = None
     style: _Token | None = None
+    term: Text | None = None
+
+    @property
+    def dashed(self) -> bool:
+        return self.arrow is not None and self.arrow.value in _DASHED
+
+    @property
+    def headless(self) -> bool:
+        return self.arrow is not None and self.arrow.value in _HEADLESS
 
 
 @dataclass(frozen=True)
 class _KeyBlock:
     """``key {``, its entries and the closing ``}``. ``span`` covers the
-    opening line, ``open_span`` and ``close_span`` the braces."""
+    opening line, ``open_span`` and ``close_span`` the braces. ``groups`` says
+    which of the ``entries`` stand in ``"heading" [across|down] {``, ``}``."""
 
     span: Span
     open_span: Span
     close_span: Span
     entries: tuple[_KeyEntry, ...]
+    groups: tuple[KeyGroup, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -162,7 +188,8 @@ class _LineError(Exception):
 _FORMS = ('Write one statement per line: '
           'id = kind "title" ["description"] ["type" | type "type"] [@style], '
           'kind "title" [across|down] [@style] {, }, '
-          'a -> b "label" [returns "result"] [kind] [via t] [@style] (--> for a dashed line), '
+          'a -> b "label" [returns "result"] [kind] [via t] [@style] (--> for a dashed line, '
+          '- or -- for one without a head), '
           'title "text", key { with its entries, '
           "or child under anchor. Imports and code are not supported.")
 
@@ -173,6 +200,51 @@ def _syntax(span: Span, message: str, fix: str = "") -> _LineError:
 
 def _is_control(char: str) -> bool:
     return unicodedata.category(char) == "Cc"
+
+
+def _joined(left: _Token, right: _Token) -> bool:
+    """True when no space separates two tokens that are neighbours."""
+    return left.span.end_column == right.span.column
+
+
+def _hyphenated(tokens: list[_Token], at: int, tail: str = "") -> _LineError:
+    """The error for a name written with a hyphen, the token ``at``. The fix
+    spells the whole name with _, up to a space or an arrow with a head;
+    ``tail`` is what follows the last token."""
+    def named(token: _Token) -> bool:
+        return token.type in (_ID, _STYLE) or token.type == _ARROW and token.value in _HEADLESS
+
+    start = end = at
+    while start and named(tokens[start - 1]) and _joined(tokens[start - 1], tokens[start]):
+        start -= 1
+    while end + 1 < len(tokens) and named(tokens[end + 1]) and _joined(tokens[end], tokens[end + 1]):
+        end += 1
+    words = [token.value for token in tokens[start:end + 1] if token.type != _ARROW]
+    name = "_".join([*words, tail] if tail else words)
+    return _syntax(tokens[at].span, "An ID, kind or style name cannot contain a hyphen.",
+                   f"Write {name} instead. A line between two elements is written a - b \"label\".")
+
+
+def _uneven_line(tokens: list[_Token]) -> int | None:
+    """The place of the line in ``a -b`` and ``a- b``: a hyphen inside a name
+    has no space on either side."""
+    form = [token.type for token in tokens]
+    if (form[:3] == [_ID, _ARROW, _ID] and _EQ not in form and _LBRACE not in form
+            and _joined(tokens[0], tokens[1]) != _joined(tokens[1], tokens[2])):
+        return 1
+    return None
+
+
+def _check_hyphens(tokens: list[_Token], line_at: int | None) -> None:
+    """Raise _LineError for a ``-`` or ``--`` that was meant as part of a name:
+    it touches one, and is not the line expected at ``line_at``."""
+    for at, token in enumerate(tokens):
+        if token.type != _ARROW or token.value not in _HEADLESS or at == line_at:
+            continue
+        around = [other for other in (at - 1, at + 1) if 0 <= other < len(tokens)
+                  and tokens[other].type in (_ID, _STYLE)]
+        if any(_joined(tokens[min(at, other)], tokens[max(at, other)]) for other in around):
+            raise _hyphenated(tokens, at)
 
 
 def _tokenize(line: str, number: int, source: str, tokens: list[_Token]) -> None:
@@ -190,12 +262,12 @@ def _tokenize(line: str, number: int, source: str, tokens: list[_Token]) -> None
         elif c in "={}":
             tokens.append(_Token(c, c, line_span(source, number, i, i + 1)))
             i += 1
-        elif c == "-" and line.startswith(_DASHED_ARROW, i):
-            tokens.append(_Token(_ARROW, _DASHED_ARROW, line_span(source, number, i, i + 3)))
-            i += 3
-        elif c == "-" and line.startswith("->", i):
-            tokens.append(_Token(_ARROW, "->", line_span(source, number, i, i + 2)))
-            i += 2
+        elif c == "-" and (arrow := _arrow_at(line, i)) is not None:
+            tokens.append(_Token(_ARROW, arrow, line_span(source, number, i, i + len(arrow))))
+            i += len(arrow)
+        elif c == ">" and tokens and tokens[-1].type == _ARROW and tokens[-1].value in _HEADLESS:
+            raise _syntax(tokens[-1].span, "An arrow is written without a space.",
+                          f"Write {tokens[-1].value}> as one word.")
         elif c == '"':
             i = _string(line, i, number, source, tokens)
         elif c == "@":
@@ -212,14 +284,30 @@ def _tokenize(line: str, number: int, source: str, tokens: list[_Token]) -> None
             tokens.append(_Token(_STYLE, name, line_span(source, number, i, j)))
             i = j
         elif c.isdigit():
+            if (len(tokens) > 1 and tokens[-1].value in _HEADLESS and tokens[-1].type == _ARROW
+                    and tokens[-1].span.end_column == i + 1 and tokens[-2].type in (_ID, _STYLE)
+                    and _joined(tokens[-2], tokens[-1])):
+                raise _hyphenated(tokens, len(tokens) - 1, line[i:identifier_end(line, i)])
             raise _syntax(line_span(source, number, i, i + 1),
                           "An ID starts with a letter or underscore.",
                           "Rename the ID so it begins with A-Z, a-z or _.")
         else:
             raise _syntax(line_span(source, number, i, i + 1),
                           f"Unexpected character {c!r}.",
-                          "Remove it; only IDs, strings, =, ->, -->, { and } "
+                          "Remove it; only IDs, strings, =, ->, -->, -, --, { and } "
                           "are allowed.")
+
+
+def _arrow_at(line: str, start: int) -> str | None:
+    """The arrow or line at ``line[start]``, a hyphen. None when the hyphens
+    there are too many, or follow another arrow without a space."""
+    end = start
+    while line.startswith("-", end):
+        end += 1
+    end += line.startswith(">", end)
+    if line[max(0, start - 1):start] in ("-", ">"):
+        return None
+    return line[start:end] if line[start:end] in _ARROWS else None
 
 
 def _string(line: str, start: int, number: int, source: str,
@@ -455,7 +543,8 @@ def _message(cur: _Cursor, span: Span) -> _MessageStmt:
                       f"Move @{style.value} to the end of the statement.")
     cur.end()
     return _MessageStmt(source, target, label.text, kind, via, span, style,
-                        arrow.value == _DASHED_ARROW, result.text if result else None)
+                        arrow.value in _DASHED, result.text if result else None,
+                        arrow.value in _HEADLESS)
 
 
 def _statement(tokens: list[_Token]) -> Statement:
@@ -463,6 +552,9 @@ def _statement(tokens: list[_Token]) -> Statement:
     cur = _Cursor(tokens, span)
     first = tokens[0]
     second = tokens[1] if len(tokens) > 1 else None
+    form = [token.type for token in tokens]
+    labelled = form[:4] == [_ID, _ARROW, _ID, _STR] and _LBRACE not in form
+    _check_hyphens(tokens, 1 if labelled else _uneven_line(tokens))
     if first.type == _RBRACE:
         cur.take(_RBRACE, "}")
         cur.end()
@@ -505,8 +597,10 @@ def _statement(tokens: list[_Token]) -> Statement:
 # The key
 # ---------------------------------------------------------------------------
 
-_KEY_FORMS = ('Write -> [kind] [@style] "label" or --> [kind] [@style] "label" for a line, '
-              'or kind [@style] "label" for a shape.')
+_KEY_FORMS = ('Write -> [kind] [@style] "label" for a line (or start it with -->, - or --), '
+              'kind [@style] "label" for a shape, "text" for a note or "term" "meaning" '
+              'for a term.')
+_KEY_GROUP = 'Write "Heading" { alone on its line (or "Heading" down {), then one entry per line, then }.'
 _KEY_OPENER = "Write key { alone on its line, then one entry per line, then }."
 
 
@@ -531,7 +625,8 @@ def _check_opener(tokens: list[_Token]) -> None:
 class _KeyReader:
     """The lines of one key. ``errors`` are kept apart from the document's:
     when the closing ``}`` is missing, the lines after it were never entries
-    and only the open brace is reported. A line that is not ``whole`` ended at
+    and only the open brace is reported, or a group opened inside another,
+    which shows where a ``}`` may be missing. A line that is not ``whole`` ended at
     a malformed token, already reported: only its braces count."""
 
     def __init__(self, tokens: list[_Token]):
@@ -541,6 +636,9 @@ class _KeyReader:
         unclosed = sum(token.type == _LBRACE for token in tokens) - len(ends)
         self.close_span: Span | None = ends[-1] if unclosed <= 0 else None
         self.entries: list[_KeyEntry] = []
+        self.groups: list[KeyGroup] = []
+        self.group: KeyGroup | None = None  # the open one; its ``stop`` is not known yet
+        self.nested: Diagnostic | None = None
         self.errors: list[Diagnostic] = []
         self.depth = max(0, unclosed - 1)  # open braces of a misplaced block
 
@@ -549,47 +647,108 @@ class _KeyReader:
         first = tokens[0]
         blocks = any(token.type == _LBRACE for token in tokens)
         opens = blocks and tokens[-1].type != _RBRACE
-        end = next((token for token in tokens if token.type == _RBRACE), None)
-        closes = end is not None and (end is first or not blocks)
+        ends = [token for token in tokens if token.type == _RBRACE]
+        closes = bool(ends) and (ends[0] is first or not blocks)
         if self.depth:
             self.depth += opens - closes
         elif closes:
-            self.close_span = end.span
-            if whole and end is not first:
-                raise _syntax(end.span, "The closing } of a key goes on its own line.",
+            what = self._close(ends)
+            if whole and ends[0] is not first:
+                raise _syntax(ends[0].span, f"The closing }} of a {what} goes on its own line.",
                               "Move it to the next line.")
             if whole:
                 cur = _Cursor(tokens, first.span)
                 cur.take(_RBRACE, "}")
                 cur.end()
+        elif blocks and first.type == _STR and self.group is None:
+            self._open(tokens, opens, whole)
         elif blocks:
             self.depth += opens
             if not whole:
                 return
-            raise _syntax(_join(first.span, tokens[-1].span), "A key holds entries only.",
-                          "Move the block outside the key, or close the key with } before it.")
+            span = _join(first.span, tokens[-1].span)
+            if first.type != _STR:
+                raise _syntax(span, "A key holds entries only.",
+                              'To group entries, write "Heading" { without a kind. Move any other block '
+                              "outside the key, or close the key with } before it.")
+            error = _LineError(_parse_error(
+                Code.SYNTAX, span, "A group of the key cannot hold another group.",
+                "Close the first group with } on its own line before this one.",
+                (Related(self.group.span, "first group"),)))
+            self.nested = self.nested or error.diagnostic
+            raise error
         elif whole:
             self.entries.append(_key_entry(tokens))
 
+    def _open(self, tokens: list[_Token], opens: bool, whole: bool) -> None:
+        """Take the opening line of a group. A malformed one that leaves its
+        brace open opens it too, so that the braces stay paired."""
+        span = _join(tokens[0].span, tokens[-1].span)
+        down = len(tokens) > 1 and (tokens[1].type, tokens[1].value) == (_ID, "down")
+        if opens:
+            at = len(self.entries)
+            self.group = KeyGroup(tokens[0].text, Direction.DOWN if down else Direction.ACROSS, at, at, span)
+        if not whole:
+            return
+        cur = _Cursor(tokens, span)
+        cur.take(_STR, "a quoted heading")
+        if not cur.keyword("across"):
+            cur.keyword("down")
+        token = cur.peek()
+        if token.type == _STR:
+            raise _syntax(token.span, "A group of the key takes one heading.",
+                          "Remove the extra string or join it to the heading.")
+        if token.type == _STYLE:
+            raise _syntax(token.span, "A group of the key takes no style.", "Remove the style.")
+        if token.type != _LBRACE:
+            raise _syntax(token.span, "Expected across, down or { after the heading.", _KEY_GROUP)
+        cur.take(_LBRACE, "{")
+        if cur.peek() is not None:
+            raise _syntax(cur.peek().span, "Expected the end of the line after {.", _KEY_GROUP)
+
+    def _close(self, ends: list[_Token]) -> str:
+        """Close the open group, or the key when there is none. A second }
+        on the line closes the key as well. Returns what the first closed."""
+        what = "key" if self.group is None else "group"
+        if self.group is not None:
+            self.groups.append(replace(self.group, stop=len(self.entries)))
+            self.group, ends = None, ends[1:]
+        if ends:
+            self.close_span = ends[0].span
+        return what
+
+    def unclosed(self) -> Diagnostic:
+        """The error for a key whose } is missing."""
+        grouped = self.groups or self.group is not None
+        return self.nested or _parse_error(
+            Code.SYNTAX, self.open_span, "Unmatched opening brace.",
+            "Close the key with } on its own line" + (", after the } of its last group." if grouped else "."))
+
     def block(self) -> _KeyBlock:
-        return _KeyBlock(self.span, self.open_span, self.close_span, tuple(self.entries))
+        return _KeyBlock(self.span, self.open_span, self.close_span, tuple(self.entries),
+                         tuple(self.groups))
 
 
 def _key_entry(tokens: list[_Token]) -> _KeyEntry:
     span = _join(tokens[0].span, tokens[-1].span)
     cur = _Cursor(tokens, span)
     first = tokens[0]
+    _check_hyphens(tokens, 0 if first.type == _ARROW else _uneven_line(tokens))
     if first.type == _ID and len(tokens) > 1 and tokens[1].type == _ARROW:
         raise _syntax(first.span, "A key entry names no elements.",
                       f'Write only the arrow, its kind and style: {tokens[1].value} "label".')
     if first.type == _ID and len(tokens) > 1 and tokens[1].type == _EQ:
         raise _syntax(first.span, "A key entry names no elements.",
                       'Declare elements outside the key; write kind "label" here.')
+    if first.type == _STR:
+        return _text_entry(cur, span)
+    if first.type == _STYLE and len(tokens) > 1 and tokens[1].type == _STR:
+        raise _syntax(first.span, *_PLAIN_TEXT)
     arrow = kind = None
     if first.type == _ARROW:
         arrow = cur.take(_ARROW, "an arrow")
     elif first.type != _ID:
-        raise _syntax(first.span, "A key entry starts with an arrow or a kind.", _KEY_FORMS)
+        raise _syntax(first.span, "A key entry starts with an arrow, a kind or a quoted text.", _KEY_FORMS)
     if cur.is_(_ID):
         kind = cur.ident("a kind")
     style = cur.style()
@@ -613,6 +772,34 @@ def _key_entry(tokens: list[_Token]) -> _KeyEntry:
                       f'Write {token.value} "label", with any arrow first.')
     cur.end()
     return _KeyEntry(label.text, span, arrow, kind, style)
+
+
+_PLAIN_TEXT = ("A note or a term takes no style.",
+               "Remove the style, or write an arrow or a kind before it to show a sample.")
+
+
+def _text_entry(cur: _Cursor, span: Span) -> _KeyEntry:
+    """``"note"`` or ``"term" "meaning"``."""
+    texts = [cur.take(_STR, "a quoted text").text]
+    if cur.is_(_STR):
+        texts.append(cur.take(_STR, "a quoted meaning").text)
+    token = cur.peek()
+    if token is None:
+        return _KeyEntry(texts[-1], span, term=texts[0] if len(texts) > 1 else None)
+    if token.type == _STR:
+        raise _syntax(token.span, "A key entry takes at most two texts, a term and its meaning.",
+                      "Remove the extra string or join it to the meaning.")
+    if token.type == _STYLE:
+        raise _syntax(token.span, *_PLAIN_TEXT)
+    if token.type == _ID and token.value in ("across", "down"):
+        raise _syntax(token.span, f"Expected {{ after {token.value}.",
+                      f'Write "Heading" {token.value} {{ to open a group.')
+    if token.type == _ID:
+        raise _syntax(token.span, "Write the kind before the label.",
+                      f'Write {token.value} "label", with any arrow first.')
+    if token.type == _ARROW:
+        raise _syntax(token.span, "Write the arrow before the label.", f'Write {token.value} "label".')
+    raise _syntax(token.span, "Expected the end of the entry.", _KEY_FORMS)
 
 
 def parse(text: str, source: str) -> Document:
@@ -648,9 +835,7 @@ def parse(text: str, source: str) -> Document:
             parsed.append(reader.block())
             reader = None
     if reader is not None:
-        errors.append(_parse_error(Code.SYNTAX, reader.open_span,
-                                   "Unmatched opening brace.",
-                                   "Close the key with } on its own line."))
+        errors.append(reader.unclosed())
     if errors:
         raise DiagramError(errors)
 
@@ -702,7 +887,12 @@ def parse(text: str, source: str) -> Document:
                                            (Related(key.span, "first key"),)))
             else:
                 key = item
-                if not item.entries:
+                for group in item.groups:
+                    if group.start == group.stop:
+                        errors.append(_parse_error(Code.SYNTAX, group.span,
+                                                   "A group must contain an entry.",
+                                                   f"Add an entry or remove the group. {_KEY_FORMS}"))
+                if not item.entries and not item.groups:
                     errors.append(_parse_error(Code.SYNTAX, item.span,
                                                "A key must contain an entry.",
                                                f"Add an entry or remove the key. {_KEY_FORMS}"))

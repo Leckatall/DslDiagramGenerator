@@ -65,6 +65,8 @@ fragments = [
 #   text              strings that must appear in the SVG text
 #   title_lines       visible lines of the diagram title, in order
 #   key_rows          key labels grouped by row, in reading order
+#   key_samples       labels with a sample, in source order (defaults to all)
+#   headless          message numbers with no arrowhead
 #   look              {target = {attribute = value}}: a node ID or edge
 #                     number; colours compare the light value unless the
 #                     path ends in .dark; text roles by name (title.weight)
@@ -104,6 +106,12 @@ text = ["Read", "Result"]
 left_of = [["a", "b"]]
 look = { "1" = { dash = [] }, "2" = { dash = [7, 4] } }
 
+[examples."language/headless"]
+text = ["Shared cache"]
+left_of = [["api", "worker"]]
+headless = [1]
+look = { "1" = { dash = [] } }
+
 [examples."language/result"]
 text = ["Place order", "Order ID"]
 left_of = [["a", "b"]]
@@ -118,8 +126,11 @@ key_rows = [["Request", "Reply"], ["Our service", "Partner API"]]
 left_of = [["app", "api"]]
 look = { "1" = { dash = [] }, "2" = { dash = [7, 4] }, api = { stroke = "#c0392b", stroke_width = 3 } }
 
-[examples."language/key-unmatched"]
-error = "UNKNOWN 3:5"
+[examples."language/key-groups"]
+text = ["Links", "File formats", "PGN", "FEN"]
+key_rows = [["Save game", "Shared data"], ["Portable Game Notation"], ["Forsyth-Edwards Notation"], ["The index stores positions in FEN."]]
+key_samples = ["Save game", "Shared data"]
+headless = [2]
 
 [examples."language/plain"]
 above = [["a", "b"]]
@@ -292,47 +303,50 @@ statement = "docs/spec.md#L70"
 title = "docs/spec.md#L71"
 key = "docs/spec.md#L72"
 key_entry = "docs/spec.md#L73"
-element = "docs/spec.md#L74"
-description = "docs/spec.md#L74"
-type = "docs/spec.md#L74"
-frame = "docs/spec.md#L75"
-across = "docs/spec.md#L75"
-down = "docs/spec.md#L75"
-message = "docs/spec.md#L76"
-dashed_arrow = "docs/spec.md#L121"
-result = "docs/spec.md#L124"
-message_kind = "docs/spec.md#L115"
-via = "docs/spec.md#L76"
-style = "docs/spec.md#L77"
-under = "docs/spec.md#L78"
-identifier = "docs/spec.md#L80"
-escape = "docs/spec.md#L87"
-kind_alias = "docs/spec.md#L114"
-numbering = "docs/spec.md#L119"
+key_text = "docs/spec.md#L100"
+key_group = "docs/spec.md#L74"
+headless = "docs/spec.md#L128"
+element = "docs/spec.md#L76"
+description = "docs/spec.md#L76"
+type = "docs/spec.md#L76"
+frame = "docs/spec.md#L77"
+across = "docs/spec.md#L77"
+down = "docs/spec.md#L77"
+message = "docs/spec.md#L78"
+dashed_arrow = "docs/spec.md#L131"
+result = "docs/spec.md#L133"
+message_kind = "docs/spec.md#L119"
+via = "docs/spec.md#L78"
+style = "docs/spec.md#L79"
+under = "docs/spec.md#L80"
+identifier = "docs/spec.md#L82"
+escape = "docs/spec.md#L89"
+kind_alias = "docs/spec.md#L118"
+numbering = "docs/spec.md#L123"
 
 [features.layout]
-declaration_order = "docs/spec.md#L137"
-default_down = "docs/spec.md#L148"
-nesting = "docs/spec.md#L151"
+declaration_order = "docs/spec.md#L149"
+default_down = "docs/spec.md#L160"
+nesting = "docs/spec.md#L163"
 first_leaf = "dsl_diagram/_placement.py#L18"
-frame_restrictions = "dsl_diagram/_resolution.py#L335"
-row_order = "docs/spec.md#L156"
-width_cap = "docs/spec.md#L313"
-label_wrap = "docs/spec.md#L192"
-content_wrap = "docs/spec.md#L189"
+frame_restrictions = "dsl_diagram/_resolution.py#L316"
+row_order = "docs/spec.md#L168"
+width_cap = "docs/spec.md#L332"
+label_wrap = "docs/spec.md#L204"
+content_wrap = "docs/spec.md#L201"
 
 [features.routing]
-direct = "docs/spec.md#L208"
-reverse = "docs/spec.md#L119"
-bypass = "docs/spec.md#L213"
-transit = "docs/spec.md#L210"
-shared_transit = "docs/spec.md#L118"
-limits = "docs/spec.md#L234"
+direct = "docs/spec.md#L220"
+reverse = "docs/spec.md#L123"
+bypass = "docs/spec.md#L225"
+transit = "docs/spec.md#L222"
+shared_transit = "docs/spec.md#L122"
+limits = "docs/spec.md#L246"
 
 [features.providers]
-entry_points = "docs/spec.md#L427"
+entry_points = "docs/spec.md#L451"
 elbow = "dsl_diagram/elbow.py#L172"
-custom = "docs/spec.md#L436"
+custom = "docs/spec.md#L460"
 
 # Feature key (surface.name) -> canonical destination and its evidence, one or more of
 #   examples   example IDs above, observed and shown on some page
@@ -344,7 +358,10 @@ custom = "docs/spec.md#L436"
 "grammar.statement" = { page = "language/syntax", anchor = "statements", examples = ["language/plain"] }
 "grammar.title" = { page = "language/titles", examples = ["language/title", "language/title-wrap"], tests = ["tests/test_title.py::OutputTest.test_title_leads_description"] }
 "grammar.key" = { page = "language/keys", examples = ["language/key"], tests = ["tests/test_key.py::OutputTest.test_description_ends_with_the_key"] }
-"grammar.key_entry" = { page = "language/keys", anchor = "matching-items", examples = ["language/key", "language/key-unmatched"], tests = ["tests/test_key.py::LookTest.test_frame_defaults_that_change_the_sample_are_an_error"] }
+"grammar.key_entry" = { page = "language/keys", anchor = "matching-items", examples = ["language/key", "language/key-groups"], tests = ["tests/test_key.py::LookTest.test_first_item_in_declaration_order_gives_the_sample", "tests/test_key.py::UnmatchedTest.test_no_enclosing_frame_applies", "tests/test_key.py::MatchTest.test_repeated_entries_are_allowed"] }
+"grammar.key_text" = { page = "language/keys", anchor = "writing-entries", examples = ["language/key-groups"], tests = ["tests/test_key_groups.py::TextTest.test_note_and_term"] }
+"grammar.key_group" = { page = "language/keys", anchor = "grouping-entries", examples = ["language/key-groups"], tests = ["tests/test_key_groups.py::GroupLayoutTest.test_across_entries_flow_like_loose_ones", "tests/test_key_groups.py::GroupLayoutTest.test_down_labels_line_up", "tests/test_key_groups.py::GroupLayoutTest.test_neighbouring_down_groups_share_a_row"] }
+"grammar.headless" = { page = "language/messages", anchor = "lines-without-a-head", examples = ["language/headless", "language/key-groups"], tests = ["tests/test_headless.py::GeometryTest.test_only_the_shaft_and_head_change", "tests/test_headless.py::DashTest.test_svg_dashes_reach_the_box"] }
 "grammar.identifier" = { page = "language/syntax", anchor = "identifiers", examples = ["language/escape"] }
 "grammar.escape" = { page = "language/syntax", anchor = "quoting-and-escaping", examples = ["language/escape"] }
 "grammar.element" = { page = "language/nodes", examples = ["language/node"] }

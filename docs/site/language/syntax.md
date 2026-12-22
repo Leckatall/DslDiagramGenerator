@@ -11,10 +11,12 @@ title     = "title" string
 element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
 open      = kind string [ "across" | "down" ] [ style ] "{"
 close     = "}"
-message   = id ( "->" | "-->" ) id string [ "returns" string ] [ kind ] [ "via" id ] [ style ]
+message   = id line id string [ "returns" string ] [ kind ] [ "via" id ] [ style ]
 placement = id "under" id
-key       = "key" "{" newline ( entry newline )+ "}"
-entry     = ( "->" | "-->" ) [ kind ] [ style ] string | kind [ style ] string
+key       = "key" "{" newline ( ( entry | key_group ) newline )+ "}"
+entry     = line [ kind ] [ style ] string | kind [ style ] string | string [ string ]
+key_group = string [ "across" | "down" ] "{" newline ( entry newline )+ "}"
+line      = "->" | "-->" | "-" | "--"
 style     = "@" id
 kind      = id
 id        = [A-Za-z_][A-Za-z0-9_]*
@@ -22,11 +24,13 @@ id        = [A-Za-z_][A-Za-z0-9_]*
 
 Only [elements](nodes.md) and [frames](frames.md) can occur inside frames. Write the optional [diagram title](titles.md), [key](keys.md), [messages](messages.md) and [placement constraints](../layout/under.md) at the outermost level. Messages and placements can refer to elements declared later. Every frame needs at least one child.
 
-In a key, `newline` marks a line break and `+` means one or more entries. Put the label last.
+In a key, `newline` marks a line break and `+` means one or more. A single string is a note. Two strings give a term and its meaning. Follow a heading with `{` to start a group. Groups can contain entries only.
 
 ## Identifiers
 
 Identifiers are case-sensitive. `log_1` and `Log_1` name different elements. `1log` fails at the first character. Reserve `via`, `under`, `across` and `down`. `type`, `title`, `key` and `returns` can be identifiers.
+
+Use underscores in names. Spaces around a [line](messages.md#lines-without-a-head) are optional, so `a-b "Shared"` joins two IDs. Likewise, `my-service "X"` refers to `my` and `service`. To declare one node, write `my_service = component "X"`.
 
 An element ID must be unique throughout the file, even across separate frames. Two elements may have identical titles. A [kind](../configuration/kinds.md) belongs to a different namespace, so `component = component "API"` is valid with the starter settings.
 

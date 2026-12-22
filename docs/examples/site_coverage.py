@@ -24,7 +24,8 @@ from dsl_diagram.sphinx import setup as sphinx_setup
 INVENTORY = Path("docs/examples/site_inventory.toml")
 SITE = Path("docs/site")
 PROVIDERS = ["elbow"]  # docs/site/conf.py diagram_providers
-EXPECTATIONS = {"same_x", "same_y", "between_x", "left_of", "above", "text", "title_lines", "key_rows", "look", "error"}
+EXPECTATIONS = {"same_x", "same_y", "between_x", "left_of", "above", "text", "title_lines",
+                "key_rows", "key_samples", "headless", "look", "error"}
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LABEL = re.compile(r"^\(([^()\s]+)\)=\s*$")
 DIAGNOSTIC = re.compile(r"^([A-Z]+) (\S+\.diagram):(\d+):(\d+): ")
@@ -250,6 +251,22 @@ def observe(key, expect):
         assert root.findtext("{*}title") == "Example", f"{where}: diagram title replaced the alt text"
         desc = root.findtext("{*}desc") or ""
         assert desc.startswith(scene.title.text), f"{where}: description omits the diagram title"
+    if "headless" in expect:
+        root = ET.fromstring(result.svg)
+        assert [edge.key for edge in scene.edges if edge.head is None] == expect["headless"], \
+            f"{where}: unexpected lines without heads"
+        for target in expect["headless"]:
+            edge = scene.edge(target)
+            group = root.find(f".//{{*}}g[@data-edge='{target}']")
+            assert group is not None, f"{where}: missing message {target}"
+            assert edge.shaft == edge.points, f"{where}: shaft {target} stops short"
+            assert not any("head" in child.get("class", "").split() for child in group), \
+                f"{where}: unexpected head on message {target}"
+            shafts = [child for child in group if "shaft" in child.get("class", "").split()]
+            assert len(shafts) == 1 and bool(shafts[0].get("stroke-dasharray")) == bool(edge.dash), \
+                f"{where}: unexpected shaft for message {target}"
+    if "key_samples" in expect:
+        assert "key_rows" in expect, f"{where}: key_samples needs key_rows"
     if "key_rows" in expect:
         assert scene.key is not None, f"{where}: missing diagram key"
         rows = {}
@@ -257,11 +274,28 @@ def observe(key, expect):
             rows.setdefault(entry.label[0].y, []).append(entry.text)
         assert list(rows.values()) == expect["key_rows"], f"{where}: unexpected key rows {rows}"
         root = ET.fromstring(result.svg)
-        samples = [node for node in root if "sample" in node.get("class", "").split()]
-        assert len(samples) == len(scene.key.entries), f"{where}: expected one sample per entry"
-        assert all("data-edge" not in node.attrib for node in samples), f"{where}: sample marked as a message"
-        labels = [node.text for node in root.findall("{*}text") if "diagram-key" in node.get("class", "").split()]
-        assert labels == [line.text for entry in scene.key.entries for line in entry.label], f"{where}: key labels"
+        labels = [entry.text for entry in scene.key.entries]
+        samples = [entry.text for entry in scene.key.entries if entry.sample is not None]
+        assert samples == expect.get("key_samples", labels), f"{where}: unexpected samples {samples}"
+        headings = {group.start: group.heading for group in scene.key.groups}
+        expected = []
+        for index, entry in enumerate(scene.key.entries):
+            expected.extend((line.text, "700") for line in headings.get(index, ()))
+            if entry.sample is not None:
+                expected.append(("sample", None))
+            if entry.term is not None:
+                expected.append((entry.term.text, "700"))
+            expected.extend((line.text, "400") for line in entry.label)
+        actual = []
+        for node in root:
+            classes = node.get("class", "").split()
+            if "sample" in classes:
+                assert "data-edge" not in node.attrib, f"{where}: sample marked as a message"
+                actual.append(("sample", None))
+            if "diagram-key" in classes:
+                assert node.tag.endswith("}text"), f"{where}: expected key text"
+                actual.append((node.text, node.get("font-weight")))
+        assert actual == expected, f"{where}: unexpected key samples or text {actual}"
     for target, attrs in expect.get("look", {}).items():
         for path, wanted in attrs.items():
             actual = _look(scene, target, path)

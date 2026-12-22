@@ -2,6 +2,8 @@
 
 `head` sets the arrowhead colour independently of the shaft. It defaults to the palette token `line`. To colour both parts together, set both `stroke` and `head` to the same value, for example `"ink"`.
 
+On [lines without a head](../language/messages.md#lines-without-a-head), `head`, `head_size` and `head_style` are valid. Layout reserves the space. Only arrows, including arrow samples in a key, need a head that fits the shaft and passes the contrast check.
+
 ## Head size
 
 `head_size` is the triangle's length and width in CSS pixels. Accepted values are even integers from **6 to 24**. The default is **10**.
