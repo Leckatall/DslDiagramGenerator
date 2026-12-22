@@ -175,6 +175,8 @@ The [token rules](../../dsl_diagram/_svg_style.py) bind `Paint.FILL` to
 fill, `LINE` to stroke, `INK` to text colour, `PAPER` to the canvas,
 `HEADER` to header fill, `DIVIDER` to divider colour and `NONE` to no
 paint. A legacy divider drawn with `LINE` follows stroke colour.
+The built-in frame paints `FILL` once a style sets its fill and `PAPER`
+otherwise. For a custom frame, `FILL` without a set fill is `paper`.
 See [capability tests](../../tests/test_provider_capabilities.py).
 
 ## Where to check your own results

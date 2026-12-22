@@ -332,7 +332,7 @@ The TOML schema is closed. Require the scalar keys shown in the two fixtures,
 a nonempty `kinds` table and both palettes. Width, sizes and wrapping target
 are positive integers, numbering is Boolean, font and paths are nonblank
 strings. Each palette supplies exactly `paper`, `fill`, `ink`, `line` as
-`#RRGGBB`. Use paper behind frames, fill in shapes, ink for text and line
+`#RRGGBB`. Use paper for the canvas, fill in shapes, ink for text and line
 for strokes and heads. The core supplies `box` (node), `frame` (container),
 `solid` and `dashed` (message). Only mapped aliases are legal in the DSL.
 
@@ -388,7 +388,7 @@ Use integer CSS px. All roles accept `stroke` (line), `stroke_width`
 (default 2, 0–8 for shapes, 1–8 for messages) and `dash` (`solid`,
 `dashed` or 2–8 integers each 1–64). Frames default to [4, 4],
 other shapes solid and messages to provider dashes. Shape keys are
-`fill` (paper on frames, fill otherwise), `header_fill` (none),
+`fill` (the canvas surface on frames, fill otherwise), `header_fill` (none),
 `divider` (line) and `radius` (0–32, default 8). Header and divider
 paint requires a provider drawing those parts. `content_wrap_px` is 40–1000.
 
@@ -512,8 +512,9 @@ setting itself, even if it names a palette token. Without one, cite that
 mode's `ink` (text) or `line` (message lines and heads). Never cite a
 setting for the other mode. Check diagram titles against the canvas
 surface and cite the title statement if the default colour applies. Check
-key text against the same surface. Both schemes are checked. Text needs
-4.5:1, or 3:1 at 24 px and above (19 px for bold integer sizes). Message lines and
+key text against the same surface. Check a frame heading against the
+fills painted behind it. Both schemes are checked. Text needs 4.5:1, or
+3:1 at 24 px and above (19 px for bold integer sizes). Message lines and
 heads need 3:1 against the canvas surface. Check the actual composition
 visually too, especially over nested fills. Under `warn` this enters `RenderResult.diagnostics`,
 CLI stderr with success and the Sphinx log (fatal under `-W`).

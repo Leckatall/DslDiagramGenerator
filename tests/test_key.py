@@ -410,17 +410,25 @@ class LookTest(Base):
                     '[kind_styles.stage.descendants.dark]\nfill = "#ff0000"\n', 7, "fill")
 
     def test_frame_sample_uses_the_painted_fill(self):
-        """The built-in frame paints the canvas colour whatever its ``fill``."""
+        """A frame paints its ``fill`` once set, else the canvas colour."""
         text = 'stage "S" @red {\na = job "A"\n}\nstage "T" {\nb = job "B"\n}\n'
         extra = '[styles.red]\nfill = "#ff0000"\n[styles.deep.descendants.container]\nfill = "#ff0000"\n'
         scene = self.draw(text + key('stage @red "Red"', 'stage "Plain"'), extra).geometry
-        for entry, frame in zip(scene.key.entries, scene.frames):
+        for entry, frame, fill in zip(scene.key.entries, scene.frames, (Paint.FILL, Paint.PAPER)):
             painted = frame.commands[0]
             self.assertEqual((entry.sample.fill, entry.sample.dash, entry.look),
                              (painted.fill, painted.dash, frame.look))
-            self.assertEqual(entry.sample.fill, Paint.PAPER)
+            self.assertEqual(entry.sample.fill, fill)
         nested = 'group "G" @deep {\nstage "S" {\na = job "A"\n}\n}\nstage "T" {\nb = job "B"\n}\n'
-        self.draw(nested + key('stage "Stages"'), extra)
+        self.differ(nested + key('stage "Stages"'), extra, 10, "differ in fill")
+        self.draw(nested + key('stage "Stages"'), extra.replace("#ff0000", "canvas"))
+
+    def test_frame_samples_compare_an_unset_fill_as_the_canvas(self):
+        text = 'stage "S" {\na = job "A"\n}\ngroup "G" @deep {\nstage "T" {\nb = job "B"\n}\n}\n'
+        surface = '[canvas]\nsurface = "#ffeedd"\n[canvas.dark]\nsurface = "#332211"\n'
+        deep = '[styles.deep.descendants.container]\nfill = "{}"\n'
+        self.draw(text + key('stage "Stages"'), surface + deep.format("canvas"))
+        self.differ(text + key('stage "Stages"'), surface + deep.format("paper"), 10, "differ in fill")
 
     def test_provider_without_a_rectangle_uses_its_look(self):
         scene = self.draw(PAIR, "[role_styles.node]\nradius = 3\ndash = [5, 2]\n").geometry

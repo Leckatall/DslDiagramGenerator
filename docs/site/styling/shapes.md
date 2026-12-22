@@ -4,7 +4,7 @@ Shape styles apply to `node`, `container` and `transit` roles. A frame has the `
 
 | Property | Default | Example and range |
 | --- | --- | --- |
-| `fill` | `paper` for frames, `fill` otherwise | `"paper"` gives a box the paper colour |
+| `fill` | `canvas` for frames, `fill` otherwise | `"paper"` gives a box the paper colour |
 | `stroke` | `line` | `"ink"` draws a text-coloured outline |
 | `stroke_width` | 2 | 0–8 px. Zero suppresses the outline |
 | `radius` | 8 | 0–32 px. Zero gives square corners |
@@ -14,6 +14,8 @@ Shape styles apply to `node`, `container` and `transit` roles. A frame has the `
 | `content_wrap_px` | 150 | 40–1000 px. See [content wrapping](typography.md) |
 
 Heavy strokes can increase padding and spacing.
+
+A frame's `fill` colours its whole interior. A frame nested inside it still shows the [canvas](palette.md#canvas) unless it has a fill of its own. Use `"none"` to let the outer frame's colour through. If only one of light and dark sets a frame's fill, the other shows the canvas.
 
 ## Transit header and divider
 

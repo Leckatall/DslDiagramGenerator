@@ -98,7 +98,7 @@ tests a successful render followed by a failed one at a narrower width.
 
 ## Inspect the SVG
 
-[`render_svg`](../../dsl_diagram/svg.py#L428) takes the scene's
+[`render_svg`](../../dsl_diagram/svg.py#L439) takes the scene's
 natural dimensions for `width`, `height` and the `viewBox`. The root has
 `role="img"` and `aria-labelledby` pointing to a `<title>` containing
 the escaped alternative text. When `Scene.title` is present, the SVG

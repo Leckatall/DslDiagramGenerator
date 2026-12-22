@@ -70,6 +70,7 @@ GEOMETRIC_SHAPE_KEYS = ("stroke_width", "radius")
 """Author-set shape keys a provider must declare ``styles`` to accept."""
 
 _BUILTIN_DASH: Mapping[str, tuple[int, ...]] = {"solid": (), "dashed": (7, 4)}
+_BUILTIN_FRAME = "frame"
 
 
 def _config_error(span: Span | None, message: str, fix: str,
@@ -297,12 +298,17 @@ class _Resolver:
         return tuple(found)
 
     def shape(self, role: Role, kind: str | None, groups: Iterable[Frame],
-              style: str | None) -> ShapeStyle:
+              style: str | None, provider: str | None = None) -> ShapeStyle:
         layers = self.layers(role, kind, groups, style)
         light = ColourMode.LIGHT
         container = role is Role.CONTAINER
+        fill = "paper" if container else "fill"
+        if provider == _BUILTIN_FRAME and any("fill" in layers.won[mode] for mode in MODES):
+            # It paints the canvas when no mode sets a fill, so a mode without
+            # one shows the canvas too.
+            fill = CANVAS_TOKEN
         return ShapeStyle(
-            fill=self._colour(layers, "fill", "paper" if container else "fill"),
+            fill=self._colour(layers, "fill", fill),
             stroke=self._colour(layers, "stroke", "line"),
             header_fill=self._colour(layers, "header_fill", "none"),
             divider=self._colour(layers, "divider", "line"),
@@ -377,7 +383,7 @@ def _resolve(diagram: ResolvedDiagram, config: ProjectConfig,
             continue
         frames[frame.key] = resolver.shape(
             Role.CONTAINER, frame.kind, _chain(diagram, frame.key[:-1]),
-            frame.style.name if frame.style else None)
+            frame.style.name if frame.style else None, frame.provider)
     elements: dict[str, ShapeStyle] = {}
     for element in diagram.elements:
         elements[element.id] = resolver.shape(

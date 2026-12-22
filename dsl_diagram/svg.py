@@ -196,6 +196,9 @@ class _Writer:
         if width <= 0 or height <= 0:
             raise ValueError(f"rect {r} is too small for its stroke")
         radius = _int(command.radius, "radius")
+        if command.radius and command.flat_bottom:
+            outline = _flat_bottom(r.x + pad, r.y + pad, width, height, command.radius)
+            return f'<path class="{" ".join(classes)}" d="{outline}"{_dash(command.dash, "rect")}/>'
         rx = f' rx="{radius}"' if command.radius else ""
         return (
             f'<rect class="{" ".join(classes)}"'
@@ -313,6 +316,14 @@ class _Writer:
                 lines.append(f'<tspan class="{classes}"{attrs}>{self.literal(line.text)}</tspan>')
             parts.append(f'<text class="label">{" ".join(lines)}</text>')
         return f"<g {' '.join(attributes)}>{''.join(parts)}</g>"
+
+
+def _flat_bottom(x: float, y: float, width: float, height: float, radius: int) -> str:
+    """The path of a rectangle whose upper corners alone are rounded."""
+    left, right, bottom, turn = map(number, (x, x + width, y + height, y + radius))
+    arc = f"A{radius} {radius} 0 0 1"
+    return (f"M{left} {bottom}V{turn}{arc} {number(x + radius)} {number(y)}"
+            f"H{number(x + width - radius)}{arc} {right} {turn}V{bottom}Z")
 
 
 def _path(points: Sequence[Point], what: str) -> str:

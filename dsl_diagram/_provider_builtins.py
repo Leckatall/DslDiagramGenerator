@@ -4,6 +4,7 @@ title helpers other providers share (spec H)."""
 from __future__ import annotations
 
 from ._strokes import reach
+from ._style import is_transparent
 from .model import (
     NO_CONTENT,
     Anchor,
@@ -84,7 +85,9 @@ def header_band(bounds: Rect, band: int, style, body: Paint) -> tuple[Command, .
     gives it a colour; none by default (``header_fill = "none"``), so the band
     shows the body fill. The band sits inside the outline and follows the
     rounded top corners; a square strip of ``body`` under the divider hides
-    the band's own lower corners. Paint only: geometry never changes."""
+    the band's own lower corners, unless ``body`` is ``Paint.NONE``: nothing
+    hides them, so the band is drawn without any. Paint only: geometry never
+    changes."""
     if style is None or (style.header_fill.light, style.header_fill.dark) == ("none", "none"):
         return ()
     inset = style.stroke_width
@@ -92,6 +95,9 @@ def header_band(bounds: Rect, band: int, style, body: Paint) -> tuple[Command, .
     width = bounds.width - 2 * inset
     if width <= 0 or band <= inset:
         return ()
+    if body is Paint.NONE:
+        return (DrawRect(Rect(inset, inset, width, band - inset), Paint.HEADER, Paint.NONE, radius,
+                         flat_bottom=True),)
     below = min(radius, bounds.height - inset - band)
     commands: list[Command] = [DrawRect(Rect(inset, inset, width, band - inset + below), Paint.HEADER,
                                         Paint.NONE, radius if band - inset + below >= 2 * radius else 0)]
@@ -170,11 +176,21 @@ class FrameProvider:
         b, t, s = request.bounds, request.title, request.spacing
         header = frame_header(t, s)
         top = (header - t.height) // 2
+        body = _frame_body(request.style)
+        clear = body is Paint.FILL and any(map(is_transparent, (request.style.fill.light,
+                                                                request.style.fill.dark)))
         return (
-            DrawRect(b, Paint.PAPER, Paint.LINE, _radius(request), _dash(request, FRAME_DASH)),
-            *header_band(b, header, request.style, Paint.PAPER),
+            DrawRect(b, body, Paint.LINE, _radius(request), _dash(request, FRAME_DASH)),
+            *header_band(b, header, request.style, Paint.NONE if clear else body),
             *text_lines(t, frame_title_x(s), top, Anchor.START),
         )
+
+
+def _frame_body(style) -> Paint:
+    """``FILL`` once a style layer sets the frame's fill in either mode, else
+    the canvas."""
+    keys = ("fill", "light.fill", "dark.fill")
+    return Paint.FILL if style is not None and any(k in style.sources for k in keys) else Paint.PAPER
 
 
 def frame_header(title: TextBlock, spacing: Spacing) -> int:

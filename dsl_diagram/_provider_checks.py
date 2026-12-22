@@ -352,13 +352,16 @@ def _paint_fields(command: Command, outline: int = 2) -> str | None:
             return f"{kind} fill and stroke must be Paint tokens"
         if not _is_int(command.radius, 0):
             return f"{kind} radius {command.radius!r} is not a nonnegative integer"
+        if type(command.flat_bottom) is not bool:
+            return f"{kind} flat_bottom {command.flat_bottom!r} must be True or False"
         w = 0 if Paint(command.stroke) is Paint.NONE else (outline if command.width is None else command.width)
         r = command.rect
         if r.width <= w or r.height <= w:
             return f"{kind} {r.width} x {r.height} is too small to paint its {w} px stroke"
-        if command.radius and 2 * command.radius + w > min(r.width, r.height):
+        tall = r.height * 2 if command.flat_bottom else r.height  # one rounded corner per side
+        if command.radius and 2 * command.radius + w > min(r.width, tall):
             return (f"{kind} {r.width} x {r.height} is too small for radius {command.radius} with a {w} px "
-                    f"stroke: it needs 2 x radius + stroke <= {min(r.width, r.height)}")
+                    f"stroke: it needs 2 x radius + stroke <= {min(r.width, tall)}")
     elif isinstance(command, DrawLine):
         if not _all(command.points, _is_point) or len(command.points) < 2:
             return f"{kind} points must be a tuple of two or more integer (x, y) points, not {command.points!r}"

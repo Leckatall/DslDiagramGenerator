@@ -95,13 +95,16 @@ class Anchor(StrEnum):
 
 @dataclass(frozen=True)
 class DrawRect:
+    """A rectangle. ``flat_bottom`` keeps the lower corners square whatever
+    the radius: it is a heading band's outline."""
+
     rect: Rect
     fill: Paint = Paint.FILL
     stroke: Paint = Paint.LINE
     radius: int = 0
     dash: tuple[int, ...] = ()
     width: int | None = None  # outline width; None = the element's resolved style
-
+    flat_bottom: bool = False
 
 
 @dataclass(frozen=True)
@@ -146,7 +149,7 @@ def command_key(c: Command) -> tuple:
     """A command's geometric fields: positions, sizes, radius, outline width
     and measured text. Paint tokens, dash patterns and text roles are left out."""
     if isinstance(c, DrawRect):
-        return ("rect", c.rect, c.radius, c.width)
+        return ("rect", c.rect, c.radius, c.width) + (("flat bottom",) if c.flat_bottom else ())
     if isinstance(c, DrawLine):
         return ("line", c.points, c.width)
     if isinstance(c, DrawPolygon):

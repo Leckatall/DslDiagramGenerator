@@ -4,7 +4,7 @@ Each of `[light]` and `[dark]` must define exactly four opaque `#RRGGBB` colours
 
 | Token | Light | Dark | Default use |
 | --- | --- | --- | --- |
-| `paper` | `#ffffff` | `#121821` | Canvas and frame interiors |
+| `paper` | `#ffffff` | `#121821` | Canvas, which frames show unless they set a `fill` |
 | `fill` | `#e8f0fb` | `#1d2e45` | Box interiors |
 | `ink` | `#16263d` | `#e6efff` | Text |
 | `line` | `#2f5d8a` | `#9cc4ff` | Outlines, shafts, arrowheads and dividers |

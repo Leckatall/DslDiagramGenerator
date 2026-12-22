@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from ._diagnostics import Code, Diagnostic, DiagramError, Span, Stage
 from ._project import ProjectConfig
-from ._scene import Scene
+from ._scene import DrawRect, Paint, Scene
 from ._style import (
     DEFAULT_FONT,
     MODES,
@@ -440,18 +440,40 @@ class _Check:
     against: str
 
 
-def _checks(look: ShapeStyle | EdgeStyle, mode: ColourMode) -> list[_Check]:
+def _frame_bodies(scene: Scene, mode: ColourMode) -> dict[int, list[tuple[str, ...]]]:
+    """What lies behind the heading band of the frames with each look: the
+    fills of the frames around it, outermost first, then its own. Empty for a
+    frame that paints the canvas, which covers what is around it."""
+    bodies: dict[tuple[int, ...], tuple[str, ...]] = {}
+    found: dict[int, list[tuple[str, ...]]] = {}
+    for frame in scene.frames:  # each after the frame around it
+        fills = {c.fill for c in frame.commands if isinstance(c, DrawRect)}
+        if Paint.PAPER in fills and Paint.FILL not in fills:
+            body = ()
+        else:
+            body = bodies.get(frame.key[:-1], ()) + (scene.looks[frame.look].fill.mode(mode),)
+        bodies[frame.key] = body
+        if body not in found.setdefault(frame.look, []):
+            found[frame.look].append(body)
+    return found
+
+
+def _checks(look: ShapeStyle | EdgeStyle, mode: ColourMode,
+            bodies: Sequence[tuple[str, ...]] = ()) -> list[_Check]:
+    """``bodies`` holds what a frame's look is painted on; other shapes have
+    only their own fill."""
     out = []
     if isinstance(look, ShapeStyle):
-        fill = look.fill.mode(mode)
         header = look.header_fill.mode(mode)
-        for role, style in look.texts:
-            strong = role in (TextRole.TITLE, TextRole.HEADING)
-            layers = (fill, header) if strong else (fill,)
-            out.append(_Check(f"{role.value} text", style.colour.mode(mode), layers,
-                              text_minimum(style.size_px, style.weight),
-                              f"{role.value}_colour", "ink",
-                              "header" if strong and header != _NONE else "fill"))
+        for body in bodies or [(look.fill.mode(mode),)]:
+            for role, style in look.texts:
+                strong = role in (TextRole.TITLE, TextRole.HEADING)
+                banded = strong and header != _NONE
+                out.append(_Check(f"{role.value} text", style.colour.mode(mode),
+                                  (*body, header) if strong else body,
+                                  text_minimum(style.size_px, style.weight),
+                                  f"{role.value}_colour", "ink",
+                                  "header" if banded else "fill" if body else "canvas surface"))
         return out
     backing = look.label_backing.mode(mode)
     out.append(_Check("label text", look.label.colour.mode(mode), (backing,),
@@ -495,7 +517,8 @@ def _cited(look: ShapeStyle | EdgeStyle, config: ProjectConfig, mode: ColourMode
 def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
     """Contrast findings (CONFIG) for every look and mode, deduplicated by
     location and mode. Text is measured against its backdrop composited
-    over the canvas surface; lines and heads against the surface. Outlines
+    over the canvas surface, a frame's heading with the fills of the frames
+    around it too; lines and heads against the surface. Outlines
     are not checked. Legacy palettes are checked as one look. A finding is at
     the setting that gave its mode the colour, else at the mode's palette
     value. A diagram title in the default colour is reported at the title,
@@ -509,11 +532,13 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
     for mode in MODES:
         # The surface is opaque by contract (D17); composite over white if not.
         surface = _backdrop((1.0, 1.0, 1.0), canvas_.surface.mode(mode))
+        bodies = {} if legacy else _frame_bodies(scene, mode)
         for index, look in enumerate(looks):
             titled = scene.title is not None and not legacy and index == scene.title.look
             keyed = scene.key is not None and not legacy and index == scene.key.look
             for check in ([_title_check(look, mode)] if titled else
-                          [_key_check(look, mode)] if keyed else _checks(look, mode)):
+                          [_key_check(look, mode)] if keyed else
+                          _checks(look, mode, bodies.get(index, ()))):
                 if check.fg == _NONE:
                     continue
                 back = _backdrop(surface, *check.layers)

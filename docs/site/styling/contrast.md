@@ -1,6 +1,6 @@
 # Contrast checking
 
-`contrast_check` controls what happens when a measured colour pair falls below its required ratio. The renderer checks both schemes. It checks diagram titles, key labels, message shafts and heads against the canvas surface. Review nested fills visually too.
+`contrast_check` controls what happens when a measured colour pair falls below its required ratio. The renderer checks both schemes. It checks diagram titles, key labels, message shafts and heads against the canvas surface. It checks a frame's heading against the fills painted behind it, including those of the frames around it. Review other nested fills visually too.
 
 | Content | Minimum ratio |
 | --- | --- |
