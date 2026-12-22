@@ -26,6 +26,7 @@ from .model import (
     Diagnostic,
     DiagramError,
     DrawLine,
+    DrawPolygon,
     DrawRect,
     DrawText,
     Frame,
@@ -541,10 +542,10 @@ def _with_role(c: Command, role: TextRole) -> Command:
 
 
 def move(c: Command, dx: int, dy: int) -> Command:
-    """Translate a provider command, keeping every other field."""
+    """Translate a paint command, keeping every other field."""
     if isinstance(c, DrawRect):
         return replace(c, rect=c.rect.translate(dx, dy))
-    if isinstance(c, DrawLine):
+    if isinstance(c, (DrawLine, DrawPolygon)):
         return replace(c, points=tuple((x + dx, y + dy) for x, y in c.points))
     if isinstance(c, DrawText):
         return replace(c, x=c.x + dx, y=c.y + dy)

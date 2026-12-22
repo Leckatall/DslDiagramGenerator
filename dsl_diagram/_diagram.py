@@ -130,7 +130,8 @@ class Placement:
 class ResolvedDiagram:
     """``styles`` is filled by ``language.resolve`` and serves the whole
     render; it is None only in hand-built diagrams, whose consumers call
-    ``fallback_styles(diagram, config)``."""
+    ``fallback_styles(diagram, config)``. ``title`` is the diagram's own
+    title, if it has one."""
 
     source: str
     root: Frame
@@ -138,6 +139,7 @@ class ResolvedDiagram:
     messages: tuple[Message, ...]  # ordinal order
     placements: tuple[Placement, ...]  # statement order
     styles: ResolvedStyles | None = None
+    title: Text | None = None
 
     def element(self, id: str) -> Element:
         for element in self.elements:

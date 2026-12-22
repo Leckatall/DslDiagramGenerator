@@ -22,11 +22,14 @@ from ._style import (
     DEFAULT_FONT,
     MODES,
     PROPERTIES,
+    TITLE_KEYS,
+    TITLE_PROPERTIES,
     ColourMode,
     ContrastCheck,
     Domain,
     FontDelivery,
     FontFamily,
+    Property,
     StyleBlock,
     StyleRule,
     StyleValueError,
@@ -55,7 +58,7 @@ _SCALARS = ("width", "numbered", "font", "regular", "bold",
 _PALETTE = ("paper", "fill", "ink", "line")
 _TABLES = ("kinds", "light", "dark")
 _OPTIONAL = ("mode", "font_delivery", "font_license", "contrast_check",
-             "canvas", "fonts", "role_styles", "kind_styles", "styles")
+             "canvas", "title", "fonts", "role_styles", "kind_styles", "styles")
 _CHOICES = (("mode", ColourMode), ("font_delivery", FontDelivery),
             ("contrast_check", ContrastCheck))
 _FONT_TABLE = ("family", "regular", "bold", "license")
@@ -269,6 +272,7 @@ class _ThemeLoader:
             roles=self.roles(),
             kinds=self.rules("kind_styles", self.kind_alias),
             styles=self.rules("styles", self.style_name),
+            title=self.title(),
         )
 
     # -- reporting -----------------------------------------------------------
@@ -415,6 +419,37 @@ class _ThemeLoader:
             return
         into[key] = colour
 
+    def title(self) -> StyleBlock | None:
+        table = self.table("title", self.data["title"]) if "title" in self.data else None
+        if table is None:
+            return None
+        shared: dict[str, object] = {}
+        modes: dict[ColourMode, dict[str, object]] = {mode: {} for mode in MODES}
+        for key, value in table.items():
+            if key in ("light", "dark"):
+                sub = self.table(f"title.{key}", value)
+                for name, item in (sub or {}).items():
+                    self.title_value(f"title.{key}.{name}", name, item, modes[ColourMode(key)],
+                                     by_mode=True)
+            else:
+                self.title_value(f"title.{key}", key, value, shared)
+        return StyleBlock("title", shared, modes[ColourMode.LIGHT], modes[ColourMode.DARK])
+
+    def title_value(self, dotted: str, key: str, value: object, into: dict,
+                    by_mode: bool = False) -> None:
+        prop = TITLE_PROPERTIES.get(key)
+        if prop is None:
+            self.key_error(dotted, f"Unknown title key '{key}'{_suggest(key, TITLE_KEYS)}",
+                           "Use size, colour and font.")
+        elif by_mode and prop.geometric:
+            self.key_error(dotted, f"'{key}' changes geometry and cannot differ by mode; "
+                           "move it to [title].",
+                           "Light and dark share one geometry; only colours may differ.")
+        else:
+            parsed = self.parse_as(prop, dotted, value)
+            if parsed is not None:
+                into[key] = parsed
+
     def roles(self) -> dict[Role, StyleBlock]:
         table = self.table("role_styles", self.data["role_styles"]) \
             if "role_styles" in self.data else None
@@ -532,7 +567,11 @@ class _ThemeLoader:
                 into[key] = parsed
 
     def parse(self, dotted: str, key: str, value: object, role: Role | None) -> object:
-        prop = PROPERTIES[key]
+        return self.parse_as(PROPERTIES[key], dotted, value, role)
+
+    def parse_as(self, prop: Property, dotted: str, value: object,
+                 role: Role | None = None) -> object:
+        """The validated value of ``prop``, or None (reported)."""
         try:
             parsed = parse_value(prop, dotted, value, role)
         except StyleValueError as error:

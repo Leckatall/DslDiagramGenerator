@@ -460,11 +460,19 @@ def _checks(look: ShapeStyle | EdgeStyle, mode: ColourMode) -> list[_Check]:
     return out
 
 
+def _title_check(look: ShapeStyle, mode: ColourMode) -> _Check:
+    """The diagram title sits on the canvas, not on a shape's fill."""
+    style = look.text(TextRole.TITLE)
+    return _Check("diagram title", style.colour.mode(mode), (),
+                  text_minimum(style.size_px, style.weight), "title_colour", "canvas surface")
+
+
 def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
     """Contrast findings (CONFIG) for every look and mode, deduplicated by
     location and mode. Text is measured against its backdrop composited
     over the canvas surface; lines and heads against the surface. Outlines
-    are not checked. Legacy palettes are checked as one look."""
+    are not checked. Legacy palettes are checked as one look. A diagram
+    title in the default colour is reported at the title itself."""
     canvas_ = canvas(scene, config)
     found: dict[tuple, Diagnostic] = {}
     looks: Sequence[ShapeStyle | EdgeStyle] = scene.looks
@@ -474,8 +482,9 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
     for mode in MODES:
         # The surface is opaque by contract (D17); composite over white if not.
         surface = _backdrop((1.0, 1.0, 1.0), canvas_.surface.mode(mode))
-        for look in looks:
-            for check in _checks(look, mode):
+        for index, look in enumerate(looks):
+            titled = scene.title is not None and not legacy and index == scene.title.look
+            for check in [_title_check(look, mode)] if titled else _checks(look, mode):
                 if check.fg == _NONE:
                     continue
                 back = _backdrop(surface, *check.layers)
@@ -487,6 +496,12 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
                                                 else "line")
                 else:
                     dotted, span = check.key, _look_span(look.sources, mode, check.key)
+                fix = "Choose a colour with more contrast, or set contrast_check."
+                if titled:
+                    span = (look.sources.get(f"{mode.value}.title_colour") or span
+                            or scene.title.span)
+                    fix = ("Set colour under [title] to one with more contrast, or set "
+                           "contrast_check.")
                 key = (dotted, span, mode, check.what)
                 if key in found:
                     continue
@@ -495,7 +510,7 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
                     f"{check.what.capitalize()} contrast is {measured:.2f}:1 against the "
                     f"{check.against} in {mode.value} mode; it needs {check.minimum:g}:1.",
                     Stage.CONFIG, span=span, option=None if span else dotted,
-                    fix="Choose a colour with more contrast, or set contrast_check.")
+                    fix=fix)
     return tuple(found.values())
 
 

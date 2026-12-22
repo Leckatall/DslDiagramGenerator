@@ -2,6 +2,8 @@
 
 The SVG keeps its measured width, height and viewBox. Text stays selectable. The root has `role="img"` and an accessible name supplied by the host's alternative text. Describe what changes hands and in which direction. Use labels and line styles when readers need to distinguish steps without colour.
 
+With a [diagram title](../language/titles.md), the SVG draws each line as selectable text. The `<desc>` starts with the full title, then lists the messages. The SVG `<title>` still contains the required alt text.
+
 ## Inline instances
 
 Each inline figure needs its own instance key so its IDs and style rules remain distinct. For example, render the same input twice with `instance="before"` and `instance="after"` or with the corresponding `--instance` values. The default key is `diagram`. Sphinx assigns keys automatically.

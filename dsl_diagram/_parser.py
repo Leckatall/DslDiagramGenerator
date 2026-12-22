@@ -88,16 +88,27 @@ class _PlacementStmt:
 
 
 @dataclass(frozen=True)
+class _TitleStmt:
+    """``title "text"``: the diagram's own title. With a ``{`` the line opens
+    a frame of a kind called ``title`` instead."""
+
+    text: Text
+    span: Span
+
+
+@dataclass(frozen=True)
 class Document:
-    """Parsed statements: the declaration tree plus root-level relations."""
+    """Parsed statements: the declaration tree plus root-level relations and
+    the diagram's title."""
 
     source: str
     root: _Block
     messages: tuple[_MessageStmt, ...]
     placements: tuple[_PlacementStmt, ...]
+    title: _TitleStmt | None = None
 
 
-Statement: TypeAlias = _Decl | _Block | _MessageStmt | _PlacementStmt | _Token
+Statement: TypeAlias = _Decl | _Block | _MessageStmt | _PlacementStmt | _TitleStmt | _Token
 """One parsed line. A ``_Block`` opens a frame; a ``_Token`` is its closing ``}``."""
 
 
@@ -124,6 +135,7 @@ _FORMS = ('Write one statement per line: '
           'id = kind "title" ["description"] ["type" | type "type"] [@style], '
           'kind "title" [across|down] [@style] {, }, '
           'a -> b "label" [kind] [via t] [@style] (--> for a dashed line), '
+          'title "text", '
           "or child under anchor. Imports and code are not supported.")
 
 
@@ -351,6 +363,24 @@ def _frame(cur: _Cursor, span: Span) -> _Block:
     return _Block(kind, title.text, direction, span, brace.span, style=style)
 
 
+def _title(cur: _Cursor, span: Span) -> _TitleStmt:
+    cur.keyword("title")
+    text = cur.take(_STR, "a quoted title")
+    token = cur.peek()
+    if token is None:
+        return _TitleStmt(text.text, span)
+    if token.type == _STR:
+        raise _syntax(token.span, "A title takes one string.",
+                      "Remove the extra string or join it to the title.")
+    if token.type == _STYLE:
+        raise _syntax(token.span, "A title takes no style.",
+                      "Remove the style; set the title's size, colour and font under "
+                      "[title] in the project file.")
+    raise _syntax(token.span, "Expected the end of a title.",
+                  'Write title "text" alone on its line, or add { to open a frame of '
+                  "kind title.")
+
+
 def _message(cur: _Cursor, span: Span) -> _MessageStmt:
     source = cur.ident("a source ID")
     arrow = cur.take(_ARROW, "->")
@@ -404,6 +434,8 @@ def _statement(tokens: list[_Token]) -> Statement:
         cur.end()
         return _PlacementStmt(child, anchor, span)
     if second is not None and second.type == _STR:
+        if first.value == "title" and all(token.type != _LBRACE for token in tokens):
+            return _title(cur, span)
         return _frame(cur, span)
     if first.value in RESERVED:
         raise _syntax(first.span, f"'{first.value}' is reserved.",
@@ -434,6 +466,7 @@ def parse(text: str, source: str) -> Document:
     stack = [root]
     messages: list[_MessageStmt] = []
     placements: list[_PlacementStmt] = []
+    title: _TitleStmt | None = None
     for item in parsed:
         if isinstance(item, _Decl):
             stack[-1].children.append(item)
@@ -451,6 +484,19 @@ def parse(text: str, source: str) -> Document:
                 errors.append(_parse_error(Code.SYNTAX, block.span,
                                            "A frame must contain an element or frame.",
                                            "Add a child or remove the frame."))
+        elif isinstance(item, _TitleStmt):
+            if len(stack) > 1:
+                errors.append(_parse_error(Code.SYNTAX, item.span,
+                                           "A title must be at root level.",
+                                           "Move it outside every frame, or add { to open a "
+                                           "frame of kind title."))
+            elif title is not None:
+                errors.append(_parse_error(Code.SYNTAX, item.span,
+                                           "A diagram has one title.",
+                                           "Remove this title or join it to the first.",
+                                           (Related(title.span, "first title"),)))
+            else:
+                title = item
         elif len(stack) > 1:
             form = "message" if isinstance(item, _MessageStmt) else "placement"
             errors.append(_parse_error(Code.SYNTAX, item.span,
@@ -469,6 +515,10 @@ def parse(text: str, source: str) -> Document:
     if not parsed:
         errors.append(_parse_error(Code.SYNTAX, Span(source, 1, 1, 1, 1),
                                    "The diagram is empty.", "Declare an element."))
+    if title is not None and not (root.children or messages or placements):
+        errors.append(_parse_error(Code.SYNTAX, title.span,
+                                   "The diagram has a title but no elements.",
+                                   "Declare an element."))
     if errors:
         raise DiagramError(errors)
-    return Document(source, root, tuple(messages), tuple(placements))
+    return Document(source, root, tuple(messages), tuple(placements), title)

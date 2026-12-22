@@ -106,6 +106,7 @@ from ._scene import (
     SceneEdge,
     SceneFrame,
     SceneNode,
+    SceneTitle,
     Side,
 )
 from ._text_metrics import FontMetrics, Fonts, Glyph, TextBlock
@@ -162,6 +163,7 @@ __all__ = [
     "SceneEdge",
     "SceneFrame",
     "SceneNode",
+    "SceneTitle",
     "Side",
     "Slot",
     "SlotPlan",

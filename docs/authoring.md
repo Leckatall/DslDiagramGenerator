@@ -27,6 +27,12 @@ Compare [Package](examples/themed/plain.diagram), which relies on kind
 defaults alone, and [the water lab](examples/themed/lab.diagram), which
 uses only the station, sample and call aliases.
 
+To name the whole drawing, put `title "Release pipeline"` above the
+`stage` line. The title wraps to the drawing's width. Use
+[`[title]`](site/configuration/settings.md#diagram-title) in `theme.toml`
+to change its size, colour or font. Keep the alt text in the CLI or
+MyST directive.
+
 To dash just the Build message, change it to
 `compile --> output "publishes" @highlight`. The line uses a 7 px dash
 and a 4 px gap. For a [custom pattern](site/styling/messages.md#dash-patterns),
@@ -101,6 +107,9 @@ uv run --locked python -m dsl_diagram.starter demo
   configuration directory and `diagram_providers = ["elbow"]` only
   for trusted installed providers. Move selector colours to role, kind
   and named styles. Set the site attribute in the host.
+- If `title` names a frame kind, keep the opening `{` on its line.
+  Without it, `title "Build"` is a diagram title and the closing brace
+  can be unmatched.
 - Check existing message styles for `dash`. Earlier versions ignored it
   on messages. To keep a pattern on boxes alone, move it to a node style.
 - Keep IDs and relationship order. Strip `#` and `//` comments. Use

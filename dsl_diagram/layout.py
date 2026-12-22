@@ -17,7 +17,8 @@ stages only read, by convention:
 6. ``_routing.route_messages``: transit passages, routes and label boxes.
 
 Coordinates are computed unshifted; ``_geometry.Draft`` validates, checks
-the width cap, normalises and paints.
+the width cap, normalises and paints. ``_bands.add_bands`` then puts the
+diagram's title above the finished scene.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from dataclasses import dataclass, replace
 from . import _provider_calls as checked
 from . import metrics  # noqa: F401  (kept: callers patch text measurement through layout.metrics)
 from ._advice import advise
+from ._bands import add_bands, check_bands
 from ._geometry import Blocked, Draft, TooWide
 from ._horizontal import place_horizontally, place_lanes, width_limits
 from ._measurement import (
@@ -59,18 +61,22 @@ def layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
     """Lay out ``diagram``. A ``WIDTH`` failure gains verified ``wrap_px``
     advice when a trial layout fits; trials use ``_layout_once`` and never
     advise again. Style geometry no layout can satisfy fails first, as
-    CONFIG at the winning TOML value."""
-    problems = geometry_problems(render_styles(diagram, config, providers),
+    CONFIG at the winning TOML value, then a title no page can hold. The
+    title is added to the scene a search returns, so it never causes one."""
+    styles = render_styles(diagram, config, providers)
+    problems = geometry_problems(styles,
                                  lambda key: next(m.span for m in diagram.messages if m.key == key))
     if problems:
         raise DiagramError(problems)
+    check_bands(diagram, config, fonts, styles)
     try:
-        return _layout_once(diagram, config, fonts, providers)
+        scene = _layout_once(diagram, config, fonts, providers)
     except DiagramError as error:
         if not any(d.code is Code.WIDTH for d in error.diagnostics):
             raise
         advised = advise(error, diagram, config, fonts, providers, _advice_layout)
         raise advised from advised.__cause__
+    return add_bands(scene, diagram, fonts, styles)
 
 
 SEARCH_ATTEMPTS = 64  # layouts per search (phases 1 and 2 together)
@@ -102,7 +108,9 @@ def _layout_once(diagram: ResolvedDiagram, config, fonts, providers, budget: int
 
 
 def _advice_layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
-    return _layout_once(diagram, config, fonts, providers, ADVICE_ATTEMPTS)
+    """One advice trial: the finished page, so the advised size counts the title."""
+    scene = _layout_once(diagram, config, fonts, providers, ADVICE_ATTEMPTS)
+    return add_bands(scene, diagram, fonts, render_styles(diagram, config, providers))
 
 
 class _Search:

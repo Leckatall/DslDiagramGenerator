@@ -7,6 +7,7 @@ Use the [grammar](language/syntax.md) to check a statement or the [settings refe
 
 | Form | Reference |
 | --- | --- |
+| `title "Release pipeline"` | [Diagram titles](language/titles.md) and [title settings](configuration/settings.md#diagram-title) |
 | `a = component "API"` | [Nodes](language/nodes.md), [identifiers and escaping](language/syntax.md) |
 | `a = component "API" "Handles requests" type "Service"` | [Description and type](language/nodes.md#description-and-type) |
 | `group "App" across {` … `}` | [Frames](language/frames.md) and [nesting](layout/nesting.md) |

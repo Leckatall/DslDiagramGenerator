@@ -89,9 +89,9 @@ class Fonts:
 
 @dataclass(frozen=True)
 class TextBlock:
-    """Measured lines, top to bottom. Titles have one line; labels include
-    the ``N. `` prefix when numbered. ``width`` is the widest line plus any
-    ink overhang; ``height`` is ``line_height * len(lines)``.
+    """Measured lines, top to bottom. Item titles have one line; labels
+    include the ``N. `` prefix when numbered. ``width`` is the widest line
+    plus any ink overhang; ``height`` is ``line_height * len(lines)``.
 
     ``role`` is the text role it was measured for (``None``: inferred, as
     for API 1 blocks), ``family`` the measured face's family (``""``:

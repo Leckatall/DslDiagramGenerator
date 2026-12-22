@@ -21,7 +21,7 @@ group "Lookup" across {
 ```
 
 The first line is legal even though neither name has been declared yet.
-[`parse`](../../dsl_diagram/_parser.py#L418) can record the two
+[`parse`](../../dsl_diagram/_parser.py#L450) can record the two
 names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L53).
 Inside the braces, `a` comes before `b`, so it goes on the left.
 Move the message below the closing brace and it still has key 1. Swap
@@ -56,7 +56,9 @@ dotted message links represent lookups by ID.*
 
 The [statement grammar](../spec.md#a-statements) is line-based.
 Each line holds one statement, including a closing brace. Only declarations
-and frames nest. Messages and placements belong at the root. A frame
+and frames nest. Messages, placements and the optional diagram title
+belong at the root. `Document.title` holds the statement and
+`ResolvedDiagram.title` keeps its text. A frame
 defaults to `down`. Indentation helps the reader, while braces determine
 the tree. There is no comment syntax.
 

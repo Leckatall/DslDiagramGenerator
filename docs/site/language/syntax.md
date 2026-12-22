@@ -7,6 +7,7 @@ A diagram is a UTF-8 text file with one statement per line. Use LF or CRLF line 
 Square brackets below mark optional parts. A vertical bar separates alternatives. Quoted symbols are literal tokens.
 
 ```text
+title     = "title" string
 element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
 open      = kind string [ "across" | "down" ] [ style ] "{"
 close     = "}"
@@ -17,11 +18,11 @@ kind      = id
 id        = [A-Za-z_][A-Za-z0-9_]*
 ```
 
-Only [elements](nodes.md) and [frames](frames.md) can occur inside frames. Write [messages](messages.md) and [placement constraints](../layout/under.md) at the outermost level. They can refer to elements declared later. Every frame needs at least one child.
+Only [elements](nodes.md) and [frames](frames.md) can occur inside frames. Write the optional [diagram title](titles.md), [messages](messages.md) and [placement constraints](../layout/under.md) at the outermost level. Messages and placements can refer to elements declared later. Every frame needs at least one child.
 
 ## Identifiers
 
-Identifiers are case-sensitive. `log_1` and `Log_1` name different elements. `1log` fails at the first character. Reserve `via`, `under`, `across` and `down`. The word `type` can still be an identifier.
+Identifiers are case-sensitive. `log_1` and `Log_1` name different elements. `1log` fails at the first character. Reserve `via`, `under`, `across` and `down`. Both `type` and `title` can be identifiers.
 
 An element ID must be unique throughout the file, even across separate frames. Two elements may have identical titles. A [kind](../configuration/kinds.md) belongs to a different namespace, so `component = component "API"` is valid with the starter settings.
 

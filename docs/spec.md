@@ -67,7 +67,8 @@ outside strings delimits tokens. No comments, interpolation, includes or code.
 
 ```text
 body      = statement+
-statement = element | open | "}" | message | placement
+statement = element | open | "}" | message | placement | title
+title     = "title" string
 element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
 open      = kind string [ "across" | "down" ] [ style ] "{"
 message   = id ( "->" | "-->" ) id string [ kind ] [ "via" id ] [ style ]
@@ -84,6 +85,10 @@ the declarations they reference. Identifiers are case sensitive. Reserve
 Only `\"` and `\\` escape a quote and backslash. Reject control characters,
 invalid escapes and multiline strings. Collapse runs of ASCII spaces and trim
 them for display. Preserve the decoded original and source span.
+
+Allow one optional diagram title anywhere at root. It takes one string
+and no style. A title alone is a `SYNTAX` error. A second cites the first.
+`title` remains a legal ID and kind. With `{`, `title "Build" {` opens a frame.
 
 ### B. Meaning and order
 
@@ -159,7 +164,7 @@ silently substitute metrics. Disable kerning and ligatures in measurement and SV
 Sum unhinted horizontal advances in font units, multiply by size, divide by units
 per em and round the **line** up once. Reserve ink overhang if present.
 
-Load all registered pairs. Keep titles and frame headings on one line.
+Load all registered pairs. Keep node and transit titles and frame headings on one line.
 Wrap descriptions, types and subtitles to `content_wrap_px` (default 150).
 An unbreakable token can widen the item. Keep every measured line and
 protect the entire block including its ink. See [fitting tests](../tests/test_text_fitting.py).
@@ -245,6 +250,14 @@ reserve space at rounded corners. One wide shaft or large head can
 increase spacing diagram-wide. Include label padding in the reservation.
 See [stroke tests](../tests/test_strokes.py) and [geometry](../tests/test_style_geometry.py).
 
+**Diagram title.** Before layout, check the bold face for missing glyphs
+(`GLYPH`) and each title word against the width cap (`WIDTH` at the title).
+After layout, wrap the title to the drawing's measured width using the
+label break points, independent of `wrap_px`. Centre each line above the
+drawing with a 16 px gap below the block. A wider word widens the page
+without rewrapping other lines. Centre the drawing and translate all its
+geometry together. See [title tests](../tests/test_title.py).
+
 **Width is a cap.** If the measured arrangement exceeds it,
 report the requested cap, measured width, shortfall and contributing
 source locations. Claim a minimum only when proved. A `WIDTH` diagnostic
@@ -301,6 +314,11 @@ are optional. See [schema tests](../tests/test_theme_schema.py) and
   (defaults to the resolved background, required for transparency).
   Style colours take `#RRGGBB`, `#RRGGBBAA`, `none`, a palette token
   or `canvas` (the surface). Canvas settings themselves omit that last token.
+* `[title]` sets the diagram title's `size` (integer 8–72 px, default
+  `title_px` + 4 clamped to that range), `colour` (style colour, default
+  `ink`) and `font` (registered key, default `default`). Only `colour` may
+  vary under `[title.light]` and `[title.dark]`. Weight is always 700.
+  Role, kind and named styles do not apply to the diagram title.
 
 Resolve **each property in each mode** from low to high priority.
 
@@ -337,7 +355,7 @@ paint requires a provider drawing those parts. `content_wrap_px` is 40–1000.
 
 Append `_colour` (ink), `_font` (registered key, default `default`),
 `_size` (8–72) or `_weight` (400 or 700) to a text prefix.
-Title and heading default to `title_px` and 700, others to `label_px`
+Node and transit titles and frame headings default to `title_px` and 700, others to `label_px`
 and 400. For instance `description_size` changes measurement.
 
 Heads default to line colour, size 10 (even 6–24, length equals width),
@@ -450,7 +468,8 @@ unknown styles (`UNKNOWN`), ineffective references or missing content
 capability (`KIND`), incompatible fields (`ROLE`), unsupported or
 impossible style geometry (`CONFIG` at the winning TOML value) and
 delivery problems (`FONT`). Contrast reports `CONFIG` with the ratio
-at the colour. Both schemes are checked. Text needs 4.5:1, or 3:1
+at the colour. Check diagram titles against the canvas surface and cite
+the title statement if the default colour applies. Both schemes are checked. Text needs 4.5:1, or 3:1
 at 24 px and above (19 px for bold integer sizes). Message lines and
 heads need 3:1 against the canvas surface. Check the actual composition
 visually too, especially over nested fills. Under `warn` this enters `RenderResult.diagnostics`,
@@ -530,7 +549,9 @@ Providers are a host setting only.
 
 Keep natural size, matching viewBox, selectable text, messages in order,
 `role="img"` and `aria-labelledby` referencing a unique title with the
-host alt. Provide keyboard scrolling and non-colour cues. Scope rules
+host alt. Begin the SVG description with the diagram title if present,
+then list the messages in order. Draw each title line as a separate
+`<text>`. Provide keyboard scrolling and non-colour cues. Scope rules
 to each instance and support forced colours. Inline style elements need
 a compatible CSP. See [SVG checks](../tests/test_svg_style.py).
 

@@ -57,6 +57,10 @@ so you can move the whole directory together. The starter prints a
 `dsl-diagram` command for an installed CLI. Prefix it with `uv run --locked`
 when working without activating the environment.
 
+For a [diagram title](docs/site/language/titles.md), put
+`title "Request and reply"` on its own line above the first frame.
+Keep the alt text. It supplies the image's accessible name.
+
 To draw a dashed request, change the line to `client --> server "Sends request"`.
 The [dashed arrow](docs/site/language/messages.md#dashed-arrow) keeps the
 default `call` kind and the same route.

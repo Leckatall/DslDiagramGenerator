@@ -33,6 +33,9 @@ from ._style import (
     PALETTE_TOKENS,
     SOLID,
     TEXT_ROLES,
+    TITLE_KEYS,
+    TITLE_PROPERTIES,
+    TITLE_STEP_PX,
     CanvasStyle,
     ColourMode,
     EdgeStyle,
@@ -228,6 +231,35 @@ class _Resolver:
             for mode in MODES))
         return CanvasStyle(background, surface, layers.sources(self.config))
 
+    def title(self) -> ShapeStyle:
+        """The diagram title's look: one TITLE text and no shape. Only
+        ``[title]`` sets it, not role, kind or named styles."""
+        layers = _Layers(frozenset(TITLE_KEYS))
+        layers.apply(self.theme.title)
+        size, light = TITLE_PROPERTIES["size"], ColourMode.LIGHT
+        text = TextStyle(
+            font=str(layers.get("font", light, DEFAULT_FONT)),
+            size_px=int(layers.get("size", light, min(size.high, max(
+                size.low, self.config.title_px + TITLE_STEP_PX)))),
+            weight=700,
+            colour=self._colour(layers, "colour", "ink"),
+        )
+        # Consumers look text settings up as ``title_<key>``. A colour set for
+        # one mode only is under that mode, so the other never cites it.
+        found = layers.sources(self.config)
+        sources = {f"title_{key}": found[key] for key in ("font", "size") if key in found}
+        won = {mode: layers.won[mode].get("colour") for mode in MODES}
+        if all(won.values()):
+            sources["title_colour"] = found["colour"]
+            if "dark.colour" in found:
+                sources["dark.title_colour"] = found["dark.colour"]
+        else:
+            sources |= {f"{mode.value}.title_colour": found["colour"]
+                        for mode in MODES if won[mode]}
+        none = ModeColour("none", "none")
+        return ShapeStyle(none, none, none, none, 0, 0, SOLID, None,
+                          ((TextRole.TITLE, text),), sources)
+
     # -- layers ------------------------------------------------------------
 
     def layers(self, role: Role, kind: str | None, groups: Iterable[Frame],
@@ -353,7 +385,8 @@ def _resolve(diagram: ResolvedDiagram, config: ProjectConfig,
         ends = [message.source, message.target] + ([message.via] if message.via else [])
         common = _common(*(parents.get(end, ()) for end in ends))
         messages[message.key] = resolver.edge(message, _chain(diagram, common))
-    return ResolvedStyles(resolver.canvas, frames, elements, messages)
+    title = resolver.title() if diagram.title is not None else None
+    return ResolvedStyles(resolver.canvas, frames, elements, messages, title)
 
 
 def resolve_styles(diagram: ResolvedDiagram, config: ProjectConfig,

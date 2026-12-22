@@ -252,14 +252,15 @@ def resolve(document: Document, config: ProjectConfig,
 
     if errors:
         raise DiagramError(errors)
+    title = document.title.text if document.title is not None else None
     diagram = ResolvedDiagram(source, root, tuple(order), tuple(messages),
-                              tuple(placements))
+                              tuple(placements), title=title)
     resolved = resolve_styles(diagram, config, providers)
     errors = check_styles(diagram, resolved, config, providers)
     if errors:
         raise DiagramError(errors)
     return ResolvedDiagram(source, root, tuple(order), tuple(messages),
-                           tuple(placements), resolved)
+                           tuple(placements), resolved, title)
 
 
 def _check_placement(stmt: _PlacementStmt, document: Document, root: Frame,

@@ -190,7 +190,7 @@ distinct sets of line breaks. It starts with smaller wrap targets derived
 from the cited labels, then considers other labels. Each trial runs
 up to 16 layouts with the same cap. The first fit supplies the suggestion.
 An unsuccessful search leaves the original error. Other settings may
-still work, and narrower wrapping cannot split a title or a single word.
+still work, and narrower wrapping cannot split a node title or a single word.
 
 An initial failure writes no SVG. The suggestion names the option
 that supplied the current target, even if you explicitly passed 112.

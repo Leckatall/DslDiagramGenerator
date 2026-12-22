@@ -7,7 +7,8 @@ is drawn inset by half its stroke width (C3 ``inset``, possibly ``.5``), so
 the painted stroke ends exactly on the outer bound.
 
 The XML follows the measured sketches in ``docs/examples``: one background
-rectangle, frame and node commands as direct children in paint order, then
+rectangle, the diagram's title if it has one (a ``text`` per line),
+frame and node commands as direct children in paint order, then
 one ``<g data-edge="N">`` per message in ordinal order holding the shaft
 (a ``polyline``, or a ``path`` of lines and circular arcs when a turn is
 rounded), the head (a ``polygon``, or an even-odd ``path`` ring when
@@ -50,6 +51,7 @@ from .model import (
     Role,
     Scene,
     SceneEdge,
+    SceneTitle,
     Spacing,
     Span,
     Stage,
@@ -249,6 +251,16 @@ class _Writer:
             return self.text(command, owner, look)
         raise TypeError(f"unsupported paint command {type(command).__name__}")
 
+    def title(self, title: SceneTitle) -> list[str]:
+        """One ``text`` per line: a space between ``tspan`` lines would count
+        towards a centred line's width and push it off centre."""
+        self.look(title.look)
+        out = []
+        for line in title.lines:
+            classes, attributes = self.text_attributes(line, TextRole.TITLE, title.look)
+            out.append(f'<text class="diagram-title {classes}"{attributes}>{self.literal(line.text)}</text>')
+        return out
+
     def edge(self, edge: SceneEdge) -> str:
         self.paints.update(("stroke-line", "fill-none", "fill-line"))
         key = _int(edge.key, "edge key")
@@ -359,18 +371,23 @@ def _title(node_or_id: object, scene: Scene) -> str:
     return " ".join(titled or [c.text for c in texts[:1]]) or node.id
 
 
+def _sentence(text: str) -> str:
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
 def describe(scene: Scene) -> str:
-    """The relationships in ordinal order, from literal titles and labels:
-    ``1. Client to Server: Sends request.`` (G15, for ``aria-describedby``).
-    A numbered label's own ``N.`` prefix is not repeated."""
-    parts = []
+    """The diagram's title, then the relationships in ordinal order, from
+    literal titles and labels: ``Login. 1. Client to Server: Sends request.``
+    (G15, for ``aria-describedby``). A numbered label's own ``N.`` prefix is
+    not repeated."""
+    parts = [_sentence(scene.title.text)] if scene.title is not None else []
     for edge in sorted(scene.edges, key=lambda e: e.key):
         label = " ".join(line.text for line in edge.label).strip()
         label = label.removeprefix(f"{edge.key}. ").strip()
         via = f" via {_title(edge.via, scene)}" if edge.via is not None else ""
         sentence = f"{edge.key}. {_title(edge.source, scene)} to {_title(edge.target, scene)}{via}"
         sentence += f": {label}" if label else ""
-        parts.append(sentence if sentence.endswith((".", "!", "?")) else sentence + ".")
+        parts.append(_sentence(sentence))
     return " ".join(parts)
 
 
@@ -415,6 +432,9 @@ def render_svg(
         raise ValueError("scene size must be positive")
     writer = _Writer(scene)
     body = []
+    if scene.title is not None:
+        writer.span = scene.title.span
+        body += writer.title(scene.title)
     for frame in scene.frames:
         writer.span = frame.span
         body += [writer.command(c, "frame", frame.look) for c in frame.commands]

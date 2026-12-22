@@ -1,6 +1,6 @@
 # Width limits (`width`)
 
-`width` is a positive integer cap in CSS pixels for the entire SVG, including frames, labels and routes. A smaller drawing keeps its measured size. The renderer preserves font size and tries to fit the geometry inside the cap.
+`width` is a positive integer cap in CSS pixels for the entire SVG, including the diagram title, frames, labels and routes. A smaller drawing keeps its measured size. The renderer preserves font size and tries to fit the geometry inside the cap.
 
 ## A drawing below the limit
 
@@ -53,4 +53,4 @@ a -> b "Load customer profile"
 dsl-diagram wrap.diagram --alt "Client loads a customer profile from API" --width 320 --wrap-px 65 -o profile.svg
 ```
 
-Save {download}`wrap.diagram <wrap.diagram>` in the [starter folder](../quickstart.md) and run the command there with the installed CLI. A width diagnostic may suggest a tested override. If a title or an indivisible word sets the limit, change the text, increase the cap or switch to [vertical layout](down.md).
+Save {download}`wrap.diagram <wrap.diagram>` in the [starter folder](../quickstart.md) and run the command there with the installed CLI. A width diagnostic may suggest a tested override. If a [diagram title](../language/titles.md#wrapping) contains a word wider than the cap, shorten the word, reduce the title size or increase the cap.

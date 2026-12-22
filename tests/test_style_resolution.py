@@ -7,6 +7,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from dsl_diagram._style import ModeColour, TextRole
 from dsl_diagram._style_resolution import fallback_styles
@@ -291,6 +292,36 @@ class Compatibility(unittest.TestCase):
         title = d.styles.elements["j"].text(TextRole.TITLE)
         self.assertEqual((title.size_px, title.weight), (config.title_px, 700))
         self.assertEqual(d.element("j").role, Role.NODE)
+
+
+class Title(Base):
+    TEXT = 'title "T"\nx = api "X"\n'
+
+    def test_title_defaults_and_size_limits(self):
+        self.assertIsNone(self.styles("", 'x = api "X"\n').title)
+        look = self.styles("", self.TEXT).title
+        (role, text), = look.texts
+        self.assertEqual((role, text.font, text.size_px, text.weight, text.colour),
+                         (TextRole.TITLE, "default", 20, 700, ModeColour("#111111", "#eeeeee")))
+        self.assertEqual({look.fill, look.stroke, look.header_fill, look.divider}, {c("none")})
+        self.assertEqual(look.sources, {})
+        for title_px, size in ((2, 8), (68, 72), (90, 72)):
+            with mock.patch(f"{__name__}.BASE", BASE.replace("title_px = 16", f"title_px = {title_px}")):
+                self.assertEqual(self.styles("", self.TEXT).title.texts[0][1].size_px, size)
+
+    def test_title_mode_colours(self):
+        look = self.styles('[title]\ncolour = "line"\nsize = 30\n[title.dark]\ncolour = "canvas"\n',
+                           self.TEXT).title
+        self.assertEqual(look.texts[0][1].colour, ModeColour("#444444", "#000000"))
+        self.assertEqual(look.texts[0][1].size_px, 30)
+        first = BASE.count("\n")
+        self.assertEqual({k: v.line - first for k, v in look.sources.items()},
+                         {"title_colour": 2, "title_size": 3, "dark.title_colour": 5})
+
+    def test_role_styles_leave_the_title_alone(self):
+        look = self.styles('[role_styles.node]\ntitle_colour = "#ff0000"\ntitle_size = 40\n',
+                           self.TEXT).title
+        self.assertEqual((look.texts[0][1].size_px, look.texts[0][1].colour.light), (20, "#111111"))
 
 
 if __name__ == "__main__":

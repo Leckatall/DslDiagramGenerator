@@ -19,6 +19,7 @@ reference
 :maxdepth: 1
 
 language/syntax
+language/titles
 language/nodes
 language/frames
 language/messages

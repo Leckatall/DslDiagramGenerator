@@ -1,0 +1,4 @@
+title "Release pipeline"
+a = component "Builder"
+b = component "Registry"
+a -> b "Publish"

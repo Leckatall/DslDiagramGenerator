@@ -13,7 +13,8 @@
 # Captions and entries of the root toctrees, in order.
 [toc]
 Introduction = ["quickstart", "reference"]
-"Language reference" = ["language/syntax", "language/nodes", "language/frames", "language/messages",
+"Language reference" = ["language/syntax", "language/titles", "language/nodes", "language/frames",
+                        "language/messages",
                         "language/numbering", "language/styles"]
 Layout = ["layout/order", "layout/across", "layout/down", "layout/nesting", "layout/under",
           "layout/width", "layout/wrapping"]
@@ -63,6 +64,7 @@ fragments = [
 #   between_x         [id, left, right]: id centred midway between the two
 #   left_of / above   [a, b]: a ends before b starts on that axis
 #   text              strings that must appear in the SVG text
+#   title_lines       visible lines of the diagram title, in order
 #   look              {target = {attribute = value}}: a node ID or edge
 #                     number; colours compare the light value unless the
 #                     path ends in .dark; text roles by name (title.weight)
@@ -70,6 +72,14 @@ fragments = [
 
 [examples."language/escape"]
 text = ['Open "C:\data"', "Log"]
+
+[examples."language/title"]
+title_lines = ["Release pipeline"]
+left_of = [["a", "b"]]
+
+[examples."language/title-wrap"]
+title_lines = ["Release", "pipeline"]
+above = [["a", "b"]]
 
 [examples."language/node"]
 text = ["API"]
@@ -249,7 +259,7 @@ sphinx = ["diagram_config", "diagram_providers", "diagram_scheme_attribute",
 # Discovered: compared with the project file reader and the style table.
 settings = ["width", "numbered", "font", "regular", "bold", "title_px", "label_px", "wrap_px",
             "kinds", "light", "dark", "mode", "font_delivery", "font_license",
-            "contrast_check", "canvas", "fonts", "role_styles", "kind_styles", "styles"]
+            "contrast_check", "canvas", "title", "fonts", "role_styles", "kind_styles", "styles"]
 palette = ["paper", "fill", "ink", "line"]
 font_table = ["family", "regular", "bold", "license"]
 styles = ["fill", "stroke", "stroke_width", "radius", "dash", "header_fill", "divider",
@@ -261,51 +271,52 @@ styles = ["fill", "stroke", "stroke_width", "radius", "dash", "header_fill", "di
           "type_colour", "type_font", "type_size", "type_weight",
           "subtitle_colour", "subtitle_font", "subtitle_size", "subtitle_weight",
           "label_colour", "label_font", "label_size", "label_weight",
-          "canvas.background", "canvas.surface"]
+          "canvas.background", "canvas.surface", "title.size", "title.colour", "title.font"]
 
 # Reviewed: no reliable enumeration. Each names its evidence.
 [features.grammar]
 statement = "docs/spec.md#L70"
-element = "docs/spec.md#L71"
-description = "docs/spec.md#L71"
-type = "docs/spec.md#L71"
-frame = "docs/spec.md#L72"
-across = "docs/spec.md#L72"
-down = "docs/spec.md#L72"
-message = "docs/spec.md#L73"
-dashed_arrow = "docs/spec.md#L108"
-message_kind = "docs/spec.md#L102"
-via = "docs/spec.md#L73"
-style = "docs/spec.md#L74"
-under = "docs/spec.md#L75"
-identifier = "docs/spec.md#L77"
-escape = "docs/spec.md#L84"
-kind_alias = "docs/spec.md#L101"
-numbering = "docs/spec.md#L106"
+title = "docs/spec.md#L71"
+element = "docs/spec.md#L72"
+description = "docs/spec.md#L72"
+type = "docs/spec.md#L72"
+frame = "docs/spec.md#L73"
+across = "docs/spec.md#L73"
+down = "docs/spec.md#L73"
+message = "docs/spec.md#L74"
+dashed_arrow = "docs/spec.md#L113"
+message_kind = "docs/spec.md#L107"
+via = "docs/spec.md#L74"
+style = "docs/spec.md#L75"
+under = "docs/spec.md#L76"
+identifier = "docs/spec.md#L78"
+escape = "docs/spec.md#L85"
+kind_alias = "docs/spec.md#L106"
+numbering = "docs/spec.md#L111"
 
 [features.layout]
-declaration_order = "docs/spec.md#L111"
-default_down = "docs/spec.md#L122"
-nesting = "docs/spec.md#L125"
+declaration_order = "docs/spec.md#L116"
+default_down = "docs/spec.md#L127"
+nesting = "docs/spec.md#L130"
 first_leaf = "dsl_diagram/_placement.py#L18"
-frame_restrictions = "dsl_diagram/_resolution.py#L280"
-row_order = "docs/spec.md#L130"
-width_cap = "docs/spec.md#L248"
-label_wrap = "docs/spec.md#L166"
-content_wrap = "docs/spec.md#L163"
+frame_restrictions = "dsl_diagram/_resolution.py#L281"
+row_order = "docs/spec.md#L135"
+width_cap = "docs/spec.md#L261"
+label_wrap = "docs/spec.md#L171"
+content_wrap = "docs/spec.md#L168"
 
 [features.routing]
-direct = "docs/spec.md#L182"
-reverse = "docs/spec.md#L106"
-bypass = "docs/spec.md#L187"
-transit = "docs/spec.md#L184"
-shared_transit = "docs/spec.md#L105"
-limits = "docs/spec.md#L208"
+direct = "docs/spec.md#L187"
+reverse = "docs/spec.md#L111"
+bypass = "docs/spec.md#L192"
+transit = "docs/spec.md#L189"
+shared_transit = "docs/spec.md#L110"
+limits = "docs/spec.md#L213"
 
 [features.providers]
-entry_points = "docs/spec.md#L356"
+entry_points = "docs/spec.md#L374"
 elbow = "dsl_diagram/elbow.py#L172"
-custom = "docs/spec.md#L365"
+custom = "docs/spec.md#L383"
 
 # Feature key (surface.name) -> canonical destination and its evidence, one or more of
 #   examples   example IDs above, observed and shown on some page
@@ -315,6 +326,7 @@ custom = "docs/spec.md#L365"
 #   behaviour  true: docs/examples/check_behaviour.py prints "OK <feature key>"
 [map]
 "grammar.statement" = { page = "language/syntax", anchor = "statements", examples = ["language/plain"] }
+"grammar.title" = { page = "language/titles", examples = ["language/title", "language/title-wrap"], tests = ["tests/test_title.py::OutputTest.test_title_leads_description"] }
 "grammar.identifier" = { page = "language/syntax", anchor = "identifiers", examples = ["language/escape"] }
 "grammar.escape" = { page = "language/syntax", anchor = "quoting-and-escaping", examples = ["language/escape"] }
 "grammar.element" = { page = "language/nodes", examples = ["language/node"] }
@@ -369,6 +381,7 @@ custom = "docs/spec.md#L365"
 "settings.font_license" = { page = "rendering/fonts", tests = ["tests/test_font_delivery.py::CheckTest.test_unreadable_licence_is_reported_at_its_key"] }
 "settings.contrast_check" = { page = "styling/contrast", tests = ["tests/test_acceptance.py::Contrast.test_low_contrast_warns_by_default_and_fails_under_error"] }
 "settings.canvas" = { page = "styling/palette", anchor = "canvas", tests = ["tests/test_theming_contract.py::Contract.test_styled"] }
+"settings.title" = { page = "configuration/settings", anchor = "diagram-title", tests = ["tests/test_theme_schema.py::Accepted.test_title_table", "tests/test_theme_schema.py::Rejected.test_title"] }
 "settings.fonts" = { page = "styling/typography", anchor = "register-another-family", tests = ["tests/test_text_fitting.py::StyledMeasurement.test_registered_families_load_by_key"] }
 "settings.role_styles" = { page = "styling/precedence", anchor = "role-and-kind", examples = ["styling/role"] }
 "settings.kind_styles" = { page = "styling/precedence", anchor = "role-and-kind", examples = ["styling/kind"] }
@@ -422,6 +435,9 @@ custom = "docs/spec.md#L365"
 "styles.label_font" = { page = "styling/messages", probe = true }
 "styles.label_size" = { page = "styling/messages", probe = true }
 "styles.label_weight" = { page = "styling/messages", anchor = "padded-label", examples = ["styling/label"], probe = true }
+"styles.title.size" = { page = "configuration/settings", anchor = "diagram-title", probe = true }
+"styles.title.colour" = { page = "configuration/settings", anchor = "diagram-title", probe = true }
+"styles.title.font" = { page = "configuration/settings", anchor = "diagram-title", probe = true }
 "styles.canvas.background" = { page = "styling/palette", anchor = "canvas", probe = true }
 "styles.canvas.surface" = { page = "styling/palette", anchor = "canvas", probe = true }
 

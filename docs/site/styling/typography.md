@@ -4,6 +4,8 @@ The renderer measures text with the configured regular and bold faces. It sums g
 
 ## Text fields
 
+For the whole diagram, use [`[title]`](../configuration/settings.md#diagram-title). The `title_` fields below apply to nodes and transits.
+
 Append `_colour`, `_font`, `_size` or `_weight` to a field name. Colours default to `ink`, fonts to `"default"`. Sizes in styles are 8–72 px. Weights are 400 or 700.
 
 | Field and target | Default size and weight | Example settings |

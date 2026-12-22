@@ -74,7 +74,7 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual((edge.width, edge.head_inner, edge.backing, edge.radii),
                          (Line().width, None, False, ()))
         scene = Scene(10, 10, (frame,), (node,), (edge,))
-        self.assertEqual((scene.looks, scene.canvas), ((), None))
+        self.assertEqual((scene.looks, scene.canvas, scene.title), ((), None, None))
         hash(scene)
 
     def test_render_result_defaults(self):

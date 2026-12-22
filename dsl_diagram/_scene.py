@@ -219,14 +219,28 @@ class SceneEdge:
 
 
 @dataclass(frozen=True)
+class SceneTitle:
+    """The diagram's title above the drawing. ``rect`` holds its lines,
+    ink overhang included, ``lines`` one DrawText per wrapped line and ``text`` the
+    whole title, for the accessible description."""
+
+    text: str
+    rect: Rect
+    lines: tuple[DrawText, ...]
+    span: Span | None = None
+    look: int = 0  # index into Scene.looks
+
+
+@dataclass(frozen=True)
 class Scene:
     """Final geometry by model key. Paint order: frames (preorder), nodes
     (declaration order), then edges (ordinal order) over the fills.
 
     ``looks`` holds the resolved ShapeStyle/EdgeStyle records, deduplicated by
     value in first-use paint order, and ``canvas`` the CanvasStyle. Empty and
-    None fall back to the project palette. Equality compares everything;
-    ``geometry_key`` compares geometry only."""
+    None fall back to the project palette. ``title`` is painted before the
+    frames; its look is last. Equality compares everything; ``geometry_key``
+    compares geometry only."""
 
     width: int
     height: int
@@ -235,10 +249,14 @@ class Scene:
     edges: tuple[SceneEdge, ...]
     looks: tuple[ShapeStyle | EdgeStyle, ...] = ()
     canvas: CanvasStyle | None = None
+    title: SceneTitle | None = None
 
     def geometry_key(self) -> tuple:
         """The geometric fields only. Two renders that differ only in paint
-        (colours, hollow heads, backing colour, dash) have equal keys."""
+        (colours, hollow heads, backing colour, dash) have equal keys. A
+        title adds an entry, so scenes without one keep their former key."""
+        title = () if self.title is None else (
+            (self.title.rect, tuple(map(command_key, self.title.lines))),)
         return (
             self.width,
             self.height,
@@ -247,6 +265,7 @@ class Scene:
             tuple((e.key, e.source, e.target, e.via, e.points, e.shaft, e.head,
                    tuple(map(command_key, e.label)), e.label_rect, e.width, e.radii)
                   for e in self.edges),
+            *title,
         )
 
     def frame(self, key: FrameKey) -> SceneFrame:

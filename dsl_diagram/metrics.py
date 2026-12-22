@@ -221,6 +221,19 @@ def line_width(face: FontMetrics, text: str, size_px: int) -> int:
     return -(-units * size_px // face.units_per_em)
 
 
+def centred_sides(face: FontMetrics, text: str, size_px: int) -> tuple[int, int]:
+    """Whole pixels a line needs left and right of its centre when its
+    advance width is centred there: half the advance plus that side's ink
+    overhang. Their sum is ``line_width`` or up to 1 px more."""
+    first, last = face.glyphs[ord(text[0])], face.glyphs[ord(text[-1])]
+    advance = sum(face.glyphs[ord(c)].advance for c in text)
+
+    def side(overhang: int) -> int:
+        return -(-(advance + 2 * overhang) * size_px // (2 * face.units_per_em))
+
+    return side(max(0, -first.x_min)), side(max(0, last.x_max - last.advance))
+
+
 def default_text_style(config: ProjectConfig, role: TextRole) -> TextStyle:
     """The fallback style of ``role``: the default family, ``title_px`` bold
     for titles and headings, ``label_px`` regular otherwise. Colour is not
@@ -250,11 +263,12 @@ def label_prefix(message: Message, config: ProjectConfig) -> str:
 
 def measure_text(text: Text, style: TextStyle, fonts: Fonts, *, role: TextRole,
                  prefix: str = "", wrap: int | None = None,
-                 chosen: Span | None = None) -> TextBlock:
+                 chosen: Span | None = None, centred: bool = False) -> TextBlock:
     """Measure ``prefix`` + ``text`` with the face, size and weight of
     ``style``: one line, or wrapped greedily at ``wrap``. Each line's ink,
     from the glyphs it uses, lies inside its line box. ``chosen`` is the
-    style setting that picked the face, cited by GLYPH. Raises GLYPH."""
+    style setting that picked the face, cited by GLYPH. ``centred`` wraps by
+    the room a centred line needs (``centred_sides``). Raises GLYPH."""
     face, size = fonts.face(style.font, style.weight), style.size_px
     _check_text(text, face, role, chosen)
     missing = face.missing(prefix)
@@ -274,7 +288,8 @@ def measure_text(text: Text, style: TextStyle, fonts: Fonts, *, role: TextRole,
     if wrap is None:
         lines = (prefix + text.display,)
     else:
-        lines = _greedy(prefix, text.display, wrap, measure)
+        room = (lambda line: sum(centred_sides(face, line, size))) if centred else measure
+        lines = _greedy(prefix, text.display, wrap, room)
     widths = tuple(measure(line) for line in lines)
     height, baseline = line_box(face, size, lines, role)
     return TextBlock(lines, widths, max(widths, default=0), height * len(lines), height, size,

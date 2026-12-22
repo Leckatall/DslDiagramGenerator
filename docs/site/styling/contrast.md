@@ -1,12 +1,14 @@
 # Contrast checking
 
-`contrast_check` controls what happens when a measured colour pair falls below its required ratio. The renderer checks both schemes. It checks message shafts and heads against the canvas surface. Review nested fills visually too.
+`contrast_check` controls what happens when a measured colour pair falls below its required ratio. The renderer checks both schemes. It checks diagram titles, message shafts and heads against the canvas surface. Review nested fills visually too.
 
 | Content | Minimum ratio |
 | --- | --- |
 | Ordinary text | 4.5 to 1 |
 | Text at least 24 px, or bold text at least 19 px | 3 to 1 |
 | Message lines and heads | 3 to 1 |
+
+A [diagram title](../language/titles.md) is always bold. The starter's 20 px title needs 3 to 1. Below 19 px it needs 4.5 to 1. A `CONFIG` finding points to the title colour in the project file, or to the title statement when the default colour applies.
 
 ## Low contrast example
 

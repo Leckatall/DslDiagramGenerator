@@ -17,14 +17,14 @@ import dsl_diagram
 from dsl_diagram import DiagramError, cli, render
 from dsl_diagram import _project_toml as project_toml
 from dsl_diagram._lexical import RESERVED
-from dsl_diagram._style import CANVAS_KEYS, PROPERTIES
+from dsl_diagram._style import CANVAS_KEYS, PROPERTIES, TITLE_KEYS
 from dsl_diagram.sphinx import DiagramDirective
 from dsl_diagram.sphinx import setup as sphinx_setup
 
 INVENTORY = Path("docs/examples/site_inventory.toml")
 SITE = Path("docs/site")
 PROVIDERS = ["elbow"]  # docs/site/conf.py diagram_providers
-EXPECTATIONS = {"same_x", "same_y", "between_x", "left_of", "above", "text", "look", "error"}
+EXPECTATIONS = {"same_x", "same_y", "between_x", "left_of", "above", "text", "title_lines", "look", "error"}
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LABEL = re.compile(r"^\(([^()\s]+)\)=\s*$")
 DIAGNOSTIC = re.compile(r"^([A-Z]+) (\S+\.diagram):(\d+):(\d+): ")
@@ -71,7 +71,8 @@ def discovered():
         "settings": list(project_toml._SCALARS + project_toml._TABLES + project_toml._OPTIONAL),
         "palette": list(project_toml._PALETTE),
         "font_table": list(project_toml._FONT_TABLE),
-        "styles": list(PROPERTIES) + [f"canvas.{key}" for key in CANVAS_KEYS],
+        "styles": (list(PROPERTIES) + [f"canvas.{key}" for key in CANVAS_KEYS]
+                   + [f"title.{key}" for key in TITLE_KEYS]),
     }
 
 
@@ -242,6 +243,13 @@ def observe(key, expect):
     shown = " ".join(shown.replace("&quot;", '"').replace("&amp;", "&").split())
     for wanted in expect.get("text", []):
         assert wanted in shown, f"{where}: no text {wanted!r}"
+    if "title_lines" in expect:
+        root = ET.fromstring(result.svg)
+        lines = [node.text for node in root.findall("{*}text") if "diagram-title" in node.get("class", "").split()]
+        assert lines == expect["title_lines"], f"{where}: unexpected diagram title lines {lines}"
+        assert root.findtext("{*}title") == "Example", f"{where}: diagram title replaced the alt text"
+        desc = root.findtext("{*}desc") or ""
+        assert desc.startswith(scene.title.text), f"{where}: description omits the diagram title"
     for target, attrs in expect.get("look", {}).items():
         for path, wanted in attrs.items():
             actual = _look(scene, target, path)
@@ -335,7 +343,7 @@ def probe(work, known):
     """
     import dataclasses
 
-    from dsl_diagram._style import Domain, Role, keys_for
+    from dsl_diagram._style import Domain, Role, TextRole, keys_for
 
     folder = SITE / "layout"
     base = (folder / "diagram.toml").read_text(encoding="utf-8")
@@ -391,6 +399,22 @@ def probe(work, known):
         after = render(PROBE.format(node_frame="", node="", transit="", message=""), config=config,
                        providers=PROVIDERS, alt="Probe").svg
         assert after != before, f"canvas.{key} has no visible effect"
+        count += 1
+
+    def draw_title(style):
+        config.write_text(base + "\n[title]\n" + style, encoding="utf-8")
+        result = render('title "Build"\na = component "Client"', config=config,
+                        providers=PROVIDERS, alt="Probe")
+        scene = result.geometry
+        return scene.looks[scene.title.look].text(TextRole.TITLE), result.svg
+
+    original, svg = draw_title("")
+    for key in TITLE_KEYS:
+        value = {"size": 24, "colour": "#123456", "font": "alt"}[key]
+        changed, output = draw_title(f"{key} = {_toml(value)}\n")
+        assert changed != original, f"title.{key} has no effect on the title style"
+        if key != "font":  # alt reuses the same faces
+            assert output != svg, f"title.{key} has no visible effect"
         count += 1
     return count
 

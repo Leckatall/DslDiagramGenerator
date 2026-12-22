@@ -189,12 +189,14 @@ class CanvasStyle:
 @dataclass(frozen=True)
 class ResolvedStyles:
     """Every item's resolved look, for one render: non-root frames by key,
-    elements by ID and messages by ordinal."""
+    elements by ID and messages by ordinal. ``title`` is the diagram title's
+    look, a shape with nothing but one TITLE text; None without a title."""
 
     canvas: CanvasStyle
     frames: Mapping[FrameKey, ShapeStyle]
     elements: Mapping[str, ShapeStyle]
     messages: Mapping[EdgeKey, EdgeStyle]
+    title: ShapeStyle | None = None
 
     def __post_init__(self) -> None:
         freeze_mapping_fields(self, "frames", "elements", "messages")
@@ -293,6 +295,18 @@ PROPERTIES: Mapping[str, Property] = _properties()
 
 CANVAS_KEYS = ("background", "surface")
 """Keys of the ``[canvas]`` block; colours, paint-only."""
+
+TITLE_PROPERTIES: Mapping[str, Property] = MappingProxyType({p.key: p for p in (
+    Property("size", Domain.INT, frozenset(), True, 8, 72),
+    Property("colour", Domain.COLOUR, frozenset(), False),
+    Property("font", Domain.FONT, frozenset(), True),
+)})
+"""Keys of the ``[title]`` block. They style the diagram's title, not an
+item, so no role takes them and they are not style keys."""
+
+TITLE_KEYS = tuple(TITLE_PROPERTIES)
+TITLE_STEP_PX = 4
+"""How much larger than ``title_px`` an unsized diagram title is."""
 
 
 def keys_for(role: Role) -> frozenset[str]:
@@ -436,6 +450,7 @@ class Theme:
     roles: Mapping[Role, StyleBlock] = field(default_factory=dict)
     kinds: Mapping[str, StyleRule] = field(default_factory=dict)
     styles: Mapping[str, StyleRule] = field(default_factory=dict)
+    title: StyleBlock | None = None
 
     def __post_init__(self) -> None:
         freeze_mapping_fields(self, "roles", "kinds", "styles")

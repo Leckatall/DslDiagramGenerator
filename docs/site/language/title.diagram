@@ -1,0 +1,6 @@
+title "Release pipeline"
+group "Build" across {
+    a = component "Builder"
+    b = component "Registry"
+}
+a -> b "Publish"

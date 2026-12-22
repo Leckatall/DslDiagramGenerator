@@ -129,6 +129,16 @@ class Accepted(Base):
                            '[canvas.dark]\nsurface = "paper"\n')
         self.assertEqual(config.theme.canvas.dark["surface"], "paper")
 
+    def test_title_table(self):
+        self.assertIsNone(self.load("").theme.title)
+        config = self.load('[title]\nsize = 24\ncolour = "line"\nfont = "default"\n'
+                           '[title.light]\ncolour = "canvas"\n[title.dark]\ncolour = "#AABBCC80"\n')
+        title = config.theme.title
+        self.assertEqual(title.values, {"size": 24, "colour": "line", "font": "default"})
+        self.assertEqual((title.light, title.dark), ({"colour": "canvas"}, {"colour": "#AABBCC80"}))
+        for size in (8, 72):
+            self.assertEqual(self.load(f"[title]\nsize = {size}\n").theme.title.values, {"size": size})
+
     def test_descendants_on_named_and_container_kind(self):
         config = self.load('[kind_styles.area.descendants.node]\nfill = "#ffffff"\n'
                            '[styles.g.descendants]\nstroke = "line"\n')
@@ -243,6 +253,31 @@ class Rejected(Base):
         self.config_error('[canvas]\nsurface = "none"\n', 2, 12, "must be an opaque colour")
         self.config_error('[canvas]\nbackground = "canvas"\n', 2, 15, "palette token")
         self.config_error('[canvas]\nforeground = "ink"\n', 2, 1, "Unknown canvas key")
+
+
+    def test_title(self):
+        rows = [
+            ('[title]\ncolor = "ink"\n', 2, 1, "Unknown title key 'color'; did you mean 'colour'?"),
+            ('[title]\nweight = 700\n', 2, 1, "Unknown title key 'weight'"),
+            ('[title.dark]\nfill = "ink"\n', 2, 1, "Unknown title key 'fill'"),
+            ("[title]\nsize = 7\n", 2, 8, "integer 8-72, got 7"),
+            ("[title]\nsize = 73\n", 2, 8, "integer 8-72, got 73"),
+            ("[title]\nsize = true\n", 2, 8, "integer 8-72"),
+            ("[title]\nsize = 20.0\n", 2, 8, "integer 8-72"),
+            ('[title]\ncolour = "red"\n', 2, 11, "#RRGGBB"),
+            ('[title.light]\ncolour = "#12345"\n', 2, 11, "#RRGGBB"),
+            ('[title]\nfont = "serif"\n', 2, 9, "Font 'serif' is not registered"),
+            ("[title]\nfont = 3\n", 2, 8, "registered font key"),
+            ("[title.dark]\nsize = 20\n", 2, 1, "cannot differ by mode; move it to [title]"),
+            ('[title.light]\nfont = "default"\n', 2, 1, "cannot differ by mode"),
+            ("[title]\ndark = 3\n", 2, 1, "'title.dark' must be a table"),
+        ]
+        for extra, line, column, phrase in rows:
+            with self.subTest(extra):
+                self.assertTrue(self.config_error(extra, line, column, phrase).fix)
+        self.config_error("", 1, 1, "'title' must be a table", top='title = "Release"\n')
+        d = self.config_error("[title]\nsize = 7\n", 2, 8, "'title.size'")
+        self.assertNotIn("title_size", d.fix)
 
 
 class ControlCharacters(Base):
