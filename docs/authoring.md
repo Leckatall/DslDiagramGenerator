@@ -27,6 +27,13 @@ Compare [Package](examples/themed/plain.diagram), which relies on kind
 defaults alone, and [the water lab](examples/themed/lab.diagram), which
 uses only the station, sample and call aliases.
 
+To dash just the Build message, change it to
+`compile --> output "publishes" @highlight`. The line uses a 7 px dash
+and a 4 px gap. For a [custom pattern](site/styling/messages.md#dash-patterns),
+set `dash = [6, 3]` under `[styles.highlight]`. Both `->` and `-->` keep
+that pattern. Release also gets a dashed outline because it shares
+`@highlight`. Restore the original files before continuing.
+
 Append this to `demo/theme.toml` and rerun all three commands.
 
 ```toml
@@ -94,6 +101,8 @@ uv run --locked python -m dsl_diagram.starter demo
   configuration directory and `diagram_providers = ["elbow"]` only
   for trusted installed providers. Move selector colours to role, kind
   and named styles. Set the site attribute in the host.
+- Check existing message styles for `dash`. Earlier versions ignored it
+  on messages. To keep a pattern on boxes alone, move it to a node style.
 - Keep IDs and relationship order. Strip `#` and `//` comments. Use
   `a = job "Compile" type "Job"` when there is no description.
   `type "[Job]"` includes the brackets. After a description either a

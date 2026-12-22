@@ -10,7 +10,7 @@ Square brackets below mark optional parts. A vertical bar separates alternatives
 element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
 open      = kind string [ "across" | "down" ] [ style ] "{"
 close     = "}"
-message   = id "->" id string [ kind ] [ "via" id ] [ style ]
+message   = id ( "->" | "-->" ) id string [ kind ] [ "via" id ] [ style ]
 placement = id "under" id
 style     = "@" id
 kind      = id

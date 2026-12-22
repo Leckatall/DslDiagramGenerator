@@ -19,7 +19,7 @@ from . import _provider_calls as checked
 from . import _strokes as strokes
 from ._provider_api import NO_CONTENT, provider_capabilities
 from ._strokes import Head, Line
-from ._style import TextRole
+from ._style import DASHED, TextRole
 from .model import (
     Code,
     Command,
@@ -501,6 +501,14 @@ class Draft:
             for n, (line, w) in enumerate(zip(block.lines, block.line_widths))
         )
         dash = checked.message_dash(providers, m.provider, m.span, element=f"e{m.key}")
+        # The resolved pattern wins. A solid one that nothing set may come from
+        # styles resolved without the registry, so the provider's still applies.
+        if style is not None and (style.dash or "dash" in style.sources):
+            dash = style.dash
+        if m.dashed and not dash:
+            dash = DASHED
+        if style is not None and style.dash != dash:
+            style = replace(style, dash=dash)  # the recorded look says what is drawn
         inner = strokes.head_inner(head, route.line.width) if route.head.hollow else None
         backing = style is not None and any(c != "none" for c in (style.label_backing.light,
                                                                    style.label_backing.dark))

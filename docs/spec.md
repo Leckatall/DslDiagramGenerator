@@ -70,7 +70,7 @@ body      = statement+
 statement = element | open | "}" | message | placement
 element   = id "=" kind string [ string [ string ] | [ string ] "type" string ] [ style ]
 open      = kind string [ "across" | "down" ] [ style ] "{"
-message   = id "->" id string [ kind ] [ "via" id ] [ style ]
+message   = id ( "->" | "-->" ) id string [ kind ] [ "via" id ] [ style ]
 style     = "@" id
 placement = id "under" id
 kind      = id
@@ -105,7 +105,8 @@ Both endpoints must be distinct ordinary nodes. A single optional `via` names a
 transit shape, which cannot be an endpoint. A transit may serve multiple messages.
 A reverse message is a new edge. Relationship order alone assigns ordinals
 starting at 1, including when numbers are hidden. Show the prefix `N. ` only
-when numbered. Dashed and solid lines have the same layout behaviour.
+when numbered. Spaces around either arrow are optional. `-->` always draws
+a dashed line. The arrow spelling does not affect layout or routing.
 
 Placement follows **element and frame declaration order** within each parent.
 In [build.diagram](examples/build.diagram), swap the declarations to put the
@@ -345,6 +346,10 @@ the triangle. Try size 18 for a 4 px shaft. Label backing defaults to
 none and padding to 0 (0–8). Turns default to a 6 px `turn_radius`
 (0–32; 0 draws square corners). Colours, dash and head style affect paint
 alone. Other style keys affect geometry and must work in both modes.
+
+For `->`, use the style's `dash` if set, otherwise the message provider's
+pattern. For `-->`, keep that pattern if nonempty. Replace a solid line,
+even an explicit `dash = "solid"`, with `[7, 4]`, the pattern for `"dashed"`.
 
 ### H. Installed providers
 

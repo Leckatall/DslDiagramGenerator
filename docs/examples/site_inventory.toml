@@ -89,6 +89,11 @@ same_x = [["a", "b"]]
 text = ["Read"]
 left_of = [["a", "b"]]
 
+[examples."language/dashed"]
+text = ["Read", "Result"]
+left_of = [["a", "b"]]
+look = { "1" = { dash = [] }, "2" = { dash = [7, 4] } }
+
 [examples."language/reply"]
 text = ["Read", "Result"]
 left_of = [["a", "b"]]
@@ -187,6 +192,7 @@ look = { "1" = { head_size = 18, head_style = "filled" } }
 look = { "1" = { head_size = 18, head_style = "hollow" } }
 
 [examples."styling/label"]
+text = ["Read"]
 look = { "1" = { label_padding = 4, label_backing = "#e8f0fb", "label.weight" = 700, dash = [6, 3] } }
 
 [examples."styling/turns"]
@@ -259,7 +265,7 @@ styles = ["fill", "stroke", "stroke_width", "radius", "dash", "header_fill", "di
 
 # Reviewed: no reliable enumeration. Each names its evidence.
 [features.grammar]
-statement = "docs/spec.md#L69"
+statement = "docs/spec.md#L70"
 element = "docs/spec.md#L71"
 description = "docs/spec.md#L71"
 type = "docs/spec.md#L71"
@@ -267,44 +273,39 @@ frame = "docs/spec.md#L72"
 across = "docs/spec.md#L72"
 down = "docs/spec.md#L72"
 message = "docs/spec.md#L73"
+dashed_arrow = "docs/spec.md#L108"
 message_kind = "docs/spec.md#L102"
 via = "docs/spec.md#L73"
 style = "docs/spec.md#L74"
 under = "docs/spec.md#L75"
 identifier = "docs/spec.md#L77"
 escape = "docs/spec.md#L84"
-kind_alias = "docs/spec.md#L99"
+kind_alias = "docs/spec.md#L101"
 numbering = "docs/spec.md#L106"
 
 [features.layout]
-declaration_order = "docs/spec.md#L110"
-default_down = "docs/spec.md#L121"
-nesting = "docs/spec.md#L124"
+declaration_order = "docs/spec.md#L111"
+default_down = "docs/spec.md#L122"
+nesting = "docs/spec.md#L125"
 first_leaf = "dsl_diagram/_placement.py#L18"
-frame_restrictions = "dsl_diagram/_resolution.py#L279"
-row_order = "docs/spec.md#L129"
-width_cap = "docs/spec.md#L162"
-label_wrap = "docs/spec.md#L165"
-content_wrap = "docs/spec.md#L162"
+frame_restrictions = "dsl_diagram/_resolution.py#L280"
+row_order = "docs/spec.md#L130"
+width_cap = "docs/spec.md#L248"
+label_wrap = "docs/spec.md#L166"
+content_wrap = "docs/spec.md#L163"
 
 [features.routing]
-direct = "docs/spec.md#L181"
+direct = "docs/spec.md#L182"
 reverse = "docs/spec.md#L106"
-bypass = "docs/spec.md#L186"
-transit = "docs/spec.md#L183"
+bypass = "docs/spec.md#L187"
+transit = "docs/spec.md#L184"
 shared_transit = "docs/spec.md#L105"
-limits = "docs/spec.md#L207"
+limits = "docs/spec.md#L208"
 
 [features.providers]
-entry_points = "docs/spec.md#L351"
-elbow = "dsl_diagram/elbow.py#L174"
-custom = "docs/spec.md#L360"
-
-# Contract mismatches found by verification: "key.role" -> evidence and the
-# page that explains it. The probe requires each one to still occur, so a
-# fix in the renderer fails here until the entry and the page are updated.
-[discrepancies]
-"dash.message" = "styling/messages#dash-pattern-limitation: resolved by dsl_diagram/_style_resolution.py#L301 but the shaft keeps the provider dash in dsl_diagram/svg.py#L298"
+entry_points = "docs/spec.md#L356"
+elbow = "dsl_diagram/elbow.py#L172"
+custom = "docs/spec.md#L365"
 
 # Feature key (surface.name) -> canonical destination and its evidence, one or more of
 #   examples   example IDs above, observed and shown on some page
@@ -321,6 +322,7 @@ custom = "docs/spec.md#L360"
 "grammar.type" = { page = "language/nodes", anchor = "type-without-a-description", examples = ["language/type"] }
 "grammar.frame" = { page = "language/frames", examples = ["language/frame"] }
 "grammar.message" = { page = "language/messages", anchor = "default-kind", examples = ["language/message"] }
+"grammar.dashed_arrow" = { page = "language/messages", anchor = "dashed-arrow", examples = ["language/dashed"] }
 "grammar.message_kind" = { page = "language/messages", anchor = "explicit-kind-and-reply", examples = ["language/reply"] }
 "grammar.numbering" = { page = "language/numbering", examples = ["language/reply"] }
 "grammar.style" = { page = "language/styles", anchor = "with-an-annotation", examples = ["language/plain", "language/highlight"] }
@@ -386,7 +388,7 @@ custom = "docs/spec.md#L360"
 "styles.stroke" = { page = "styling/shapes", examples = ["styling/kind", "styling/square"], probe = true }
 "styles.stroke_width" = { page = "styling/shapes", anchor = "square-corners-and-a-dashed-outline", examples = ["styling/square"], probe = true }
 "styles.radius" = { page = "styling/shapes", anchor = "square-corners-and-a-dashed-outline", examples = ["styling/square"], probe = true }
-"styles.dash" = { page = "styling/shapes", anchor = "square-corners-and-a-dashed-outline", examples = ["styling/square"], probe = true }
+"styles.dash" = { page = "styling/messages", anchor = "dash-patterns", examples = ["styling/square", "styling/label"], probe = true }
 "styles.header_fill" = { page = "styling/shapes", anchor = "transit-header-and-divider", probe = true }
 "styles.divider" = { page = "styling/shapes", anchor = "transit-header-and-divider", probe = true }
 "styles.content_wrap_px" = { page = "styling/typography", anchor = "description-wrapping", examples = ["styling/text"], probe = true }

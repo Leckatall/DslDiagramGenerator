@@ -220,7 +220,9 @@ Check these values before returning them.
   must leave positive width and height after subtracting the actual stroke width.
   Use `start`, `middle` or `end` for text anchors and a boolean for `bold`.
   Dash patterns, including a message provider's `dash`, are tuples of
-  positive integers. Use `()` for solid lines. The core draws arrowheads.
+  positive integers. Use `()` for a solid default. A message style can
+  override the provider's pattern. The `-->` arrow replaces a solid
+  result with `(7, 4)`. The core draws arrowheads.
 
 If a passage is blocked, return a `RouteConflict` with a nonempty tuple
 of edge IDs through this transit, a reason and nonnegative extra space

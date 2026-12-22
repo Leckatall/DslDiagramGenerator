@@ -11,6 +11,7 @@ Use the [grammar](language/syntax.md) to check a statement or the [settings refe
 | `a = component "API" "Handles requests" type "Service"` | [Description and type](language/nodes.md#description-and-type) |
 | `group "App" across {` … `}` | [Frames](language/frames.md) and [nesting](layout/nesting.md) |
 | `a -> b "Read"` | [Messages and default kind](language/messages.md) |
+| `b --> a "Result"` | [Dashed messages](language/messages.md#dashed-arrow) |
 | `b -> a "Done" notification` | [Replies](routing/direct.md) and [numbering](language/numbering.md) |
 | `a = component "API" @highlight` | [Named styles](language/styles.md) |
 

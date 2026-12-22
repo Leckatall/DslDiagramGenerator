@@ -24,6 +24,33 @@ a -> b "Read"
 
 :::
 
+## Dashed arrow
+
+Use `-->` to draw a dashed line without changing the message kind. Both messages below use `call`. The arrow changes only the line pattern. The route and label stay in place.
+
+:::{container} comparison
+
+```{literalinclude} dashed.diagram
+:language: text
+```
+
+```{diagram}
+:alt: Client sends Read to API on a solid line. API sends Result back on a dashed line.
+
+group "App" across {
+    a = component "Client"
+    b = component "API"
+}
+a -> b "Read"
+b --> a "Result"
+```
+
+:::
+
+Both arrows take the same optional parts. Spaces around the arrow are optional, so `b-->a "Result"` works too. `--` and `--->` give a [SYNTAX error](../diagnostics/index.md#syntax).
+
+If the [message style](../styling/messages.md#dash-patterns) or kind already supplies a dash pattern, `-->` keeps it. A solid line becomes a repeating 7 px dash and 4 px gap.
+
 ## Explicit kind and reply
 
 A response needs its own statement. Reverse the two IDs and place the kind after the label. The starter maps `notification` to a dashed line. It has the same routing rules as `call`.

@@ -8,6 +8,7 @@ from __future__ import annotations
 import inspect
 import re
 import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from docutils.nodes import make_id
@@ -245,6 +246,14 @@ def observe(key, expect):
         for path, wanted in attrs.items():
             actual = _look(scene, target, path)
             assert actual == wanted, f"{where}: look {target}.{path} is {actual!r}, expected {wanted!r}"
+        if target.isdigit() and "dash" in attrs:
+            group = ET.fromstring(result.svg).find(f".//{{*}}g[@data-edge='{target}']")
+            assert group is not None, f"{where}: missing message {target}"
+            shafts = [child for child in group if "shaft" in child.get("class", "").split()]
+            assert len(shafts) == 1, f"{where}: expected one shaft for message {target}"
+            pattern = shafts[0].get("stroke-dasharray")
+            expected = " ".join(map(str, attrs["dash"])) or None
+            assert pattern == expected, f"{where}: shaft {target} dash is {pattern!r}, expected {expected!r}"
     return result
 
 

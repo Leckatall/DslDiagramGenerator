@@ -20,6 +20,7 @@ from .model import Code, Diagnostic, DiagramError, Direction, Related, Span, Sta
 # ---------------------------------------------------------------------------
 
 _ID, _STR, _EQ, _ARROW, _LBRACE, _RBRACE = "id", "string", "=", "->", "{", "}"
+_DASHED_ARROW = "-->"  # an ``_ARROW`` token value
 _STYLE = "style"  # ``@name``: value is the name, span covers ``@name``
 
 
@@ -64,7 +65,8 @@ class _Block:
 
 @dataclass(frozen=True)
 class _MessageStmt:
-    """``source -> target "label" [kind] [via transit] [@style]``."""
+    """``source -> target "label" [kind] [via transit] [@style]``, or ``-->``
+    for a dashed line."""
 
     source: _Token
     target: _Token
@@ -73,6 +75,7 @@ class _MessageStmt:
     via: _Token | None
     span: Span
     style: _Token | None = None
+    dashed: bool = False
 
 
 @dataclass(frozen=True)
@@ -120,7 +123,7 @@ class _LineError(Exception):
 _FORMS = ('Write one statement per line: '
           'id = kind "title" ["description"] ["type" | type "type"] [@style], '
           'kind "title" [across|down] [@style] {, }, '
-          'a -> b "label" [kind] [via t] [@style], '
+          'a -> b "label" [kind] [via t] [@style] (--> for a dashed line), '
           "or child under anchor. Imports and code are not supported.")
 
 
@@ -146,6 +149,9 @@ def _tokenize(line: str, number: int, source: str) -> list[_Token]:
         elif c in "={}":
             tokens.append(_Token(c, c, line_span(source, number, i, i + 1)))
             i += 1
+        elif c == "-" and line.startswith(_DASHED_ARROW, i):
+            tokens.append(_Token(_ARROW, _DASHED_ARROW, line_span(source, number, i, i + 3)))
+            i += 3
         elif c == "-" and line.startswith("->", i):
             tokens.append(_Token(_ARROW, "->", line_span(source, number, i, i + 2)))
             i += 2
@@ -171,7 +177,7 @@ def _tokenize(line: str, number: int, source: str) -> list[_Token]:
         else:
             raise _syntax(line_span(source, number, i, i + 1),
                           f"Unexpected character {c!r}.",
-                          "Remove it; only IDs, strings, =, ->, { and } "
+                          "Remove it; only IDs, strings, =, ->, -->, { and } "
                           "are allowed.")
     return tokens
 
@@ -347,7 +353,7 @@ def _frame(cur: _Cursor, span: Span) -> _Block:
 
 def _message(cur: _Cursor, span: Span) -> _MessageStmt:
     source = cur.ident("a source ID")
-    cur.take(_ARROW, "->")
+    arrow = cur.take(_ARROW, "->")
     target = cur.ident("a target ID")
     label = cur.take(_STR, "a quoted label")
     if cur.is_(_STR):
@@ -364,7 +370,8 @@ def _message(cur: _Cursor, span: Span) -> _MessageStmt:
         raise _syntax(cur.peek().span, f"Write kind and via before @{style.value}.",
                       f"Move @{style.value} to the end of the statement.")
     cur.end()
-    return _MessageStmt(source, target, label.text, kind, via, span, style)
+    return _MessageStmt(source, target, label.text, kind, via, span, style,
+                        arrow.value == _DASHED_ARROW)
 
 
 def _statement(tokens: list[_Token]) -> Statement:

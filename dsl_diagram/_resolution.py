@@ -233,7 +233,8 @@ def resolve(document: Document, config: ProjectConfig,
             stmt.target.span, stmt.kind.span if stmt.kind else None,
             stmt.via.value if stmt.via else None,
             stmt.via.span if stmt.via else None,
-            style_ref(stmt.style, Role.MESSAGE if found else None)))
+            style_ref(stmt.style, Role.MESSAGE if found else None),
+            stmt.dashed))
 
     placements: list[Placement] = []
     anchored: dict[int, _PlacementStmt] = {}

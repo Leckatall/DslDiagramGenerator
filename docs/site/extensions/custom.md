@@ -14,7 +14,7 @@ Save {download}`pulse.py <pulse/pulse.py>` and {download}`pyproject.toml <pulse/
 :language: toml
 ```
 
-The factory supplies integer API version 1 and a nonempty mapping. `MessageProvider` supplies the message role and the standard layout operations. The renderer draws the line with the supplied dash tuple.
+The factory supplies integer API version 1 and a nonempty mapping. `MessageProvider` supplies the message role and the standard layout operations. Its dash tuple gives the default pattern. A [message style](../styling/messages.md#dash-patterns) can override it.
 
 ## Install and render
 

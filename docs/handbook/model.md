@@ -21,7 +21,7 @@ group "Lookup" across {
 ```
 
 The first line is legal even though neither name has been declared yet.
-[`parse`](../../dsl_diagram/_parser.py#L411) can record the two
+[`parse`](../../dsl_diagram/_parser.py#L418) can record the two
 names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L53).
 Inside the braces, `a` comes before `b`, so it goes on the left.
 Move the message below the closing brace and it still has key 1. Swap
@@ -102,6 +102,11 @@ two ends must be distinct ordinary nodes. A `via` reference must name a
 transit. An omitted kind looks up `call`. In our example the result is
 `Message` key 1, source `a`, target `b`, kind `call`, provider `solid`,
 with both `kind_span` and `via` set to `None`.
+
+Changing `->` to `-->` sets `Message.dashed` and leaves the provider
+as `solid`. The flag records the arrow in the source. To check the
+drawn pattern, read `SceneEdge.dash`. A style or provider can also
+give a `->` message a dashed line.
 
 A declaration also keeps the alias, style reference and individual
 content spans. [Style resolution](../../dsl_diagram/_style_resolution.py)

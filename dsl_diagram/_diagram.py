@@ -111,6 +111,8 @@ class Message:
     via: str | None = None
     via_span: Span | None = None
     style: StyleRef | None = None
+    dashed: bool = False
+    """Written with ``-->``: the line is drawn dashed whatever its kind and style."""
 
 
 @dataclass(frozen=True)

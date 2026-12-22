@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from ._provider_api import provider_capabilities
 from ._style import (
     CANVAS_TOKEN,
+    DASHED,
     DEFAULT_CONTENT_WRAP_PX,
     DEFAULT_TURN_RADIUS,
     DEFAULT_FONT,
@@ -279,10 +280,12 @@ class _Resolver:
             sources=layers.sources(self.config),
         )
 
-    def provider_dash(self, message: Message) -> tuple[int, ...]:
+    def provider_dash(self, message: Message) -> tuple[int, ...] | None:
+        """The provider's pattern; None when it cannot be known, for a provider
+        other than the built-ins resolved without the registry."""
         provider = self.registry.get(message.provider) if self.registry else None
         if provider is None:
-            return _BUILTIN_DASH.get(message.provider, SOLID)
+            return _BUILTIN_DASH.get(message.provider)
         dash = getattr(provider, "dash", SOLID)
         # A malformed dash is reported where edges use it (provider checks);
         # here it only stands in as the fallback value.
@@ -293,12 +296,17 @@ class _Resolver:
                              message.style.name if message.style else None)
         light = ColourMode.LIGHT
         texts = self._texts(layers, Role.MESSAGE)
+        dash = layers.get("dash", light, self.provider_dash(message))
+        if dash is None:  # unknown: left solid, so the edge takes the provider's
+            dash = SOLID
+        elif message.dashed and not dash:
+            dash = DASHED
         return EdgeStyle(
             stroke=self._colour(layers, "stroke", "line"),
             head=self._colour(layers, "head", "line"),
             label_backing=self._colour(layers, "label_backing", "none"),
             stroke_width=int(layers.get("stroke_width", light, 2)),
-            dash=tuple(layers.get("dash", light, self.provider_dash(message))),
+            dash=tuple(dash),
             head_size=int(layers.get("head_size", light, 10)),
             head_style=HeadStyle(layers.get("head_style", light, HeadStyle.FILLED)),
             label_padding=int(layers.get("label_padding", light, 0)),

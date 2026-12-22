@@ -57,6 +57,10 @@ so you can move the whole directory together. The starter prints a
 `dsl-diagram` command for an installed CLI. Prefix it with `uv run --locked`
 when working without activating the environment.
 
+To draw a dashed request, change the line to `client --> server "Sends request"`.
+The [dashed arrow](docs/site/language/messages.md#dashed-arrow) keeps the
+default `call` kind and the same route.
+
 Omit `-o` for stdout or use `-` as the source to read stdin. A failed render
 reports a diagnostic on stderr and leaves an existing output file intact.
 
