@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import re
 import shutil
 import subprocess
 import sys
@@ -423,18 +424,28 @@ class RealRenderTest(SphinxCase):
                                                                   page_uri="index.html"))
 
     def test_override_changes_only_its_fence(self):
-        src, body = self.starter_project("   :width: 360\n   :wrap-px: 108\n", "")
+        src, body = self.starter_project("   :width: 360\n   :wrap-px: 92\n", "")
         _, out = self.build(src, dsl_diagram._pipeline)
         html = (out / "index.html").read_text(encoding="utf-8")
-        first = self.direct(src, body, "index#1", width=360, wrap_px=108)
+        first = self.direct(src, body, "index#1", width=360, wrap_px=92)
         second = self.direct(src, body, "index#2")
-        self.assertEqual((first.geometry.width, first.geometry.height), (340, 256))
-        self.assertEqual((second.geometry.width, second.geometry.height), (382, 216))
+        self.assertEqual((first.geometry.width, first.geometry.height), (324, 256))
+        self.assertEqual((second.geometry.width, second.geometry.height), (366, 216))
         self.assertEqual(html.count(self.as_page(src, body, "index#1", width=360,
-                                                 wrap_px=108)), 1)
+                                                 wrap_px=92)), 1)
         self.assertEqual(html.count(self.as_page(src, body, "index#2")), 1)
         self.assertEqual(len(list((out / "_static" / "dsl-diagram" / "fonts").glob("*/*.ttf"))),
                          2)
+
+    def test_only_a_numbered_fence_shows_numbers(self):
+        src, _ = self.starter_project("", "   :numbered:\n")
+        self.assertNotIn("numbered", (src / "diagram.toml").read_text(encoding="utf-8"))
+        _, out = self.build(src, dsl_diagram._pipeline)
+        plain, numbered = re.findall(r"<svg\b.*?</svg>", (out / "index.html").read_text(encoding="utf-8"),
+                                     re.DOTALL)
+        self.assertNotIn(">1. Sends", plain)
+        self.assertIn(">1. Sends", numbered)
+        self.assertIn(">2. Returns", numbered)
 
     def test_width_failure_names_the_directive_option(self):
         for options, origin in (("   :width: 360\n", ") in diagram.toml,"),
@@ -449,10 +460,10 @@ class RealRenderTest(SphinxCase):
                 line = page.index("   " + body.splitlines()[0]) + 1
                 self.assertEqual(diagnostic.span, Span("index.rst", line, 4, line, 5))
                 self.assertIn("requested width 360 set by :width:", diagnostic.message)
-                self.assertIn("wrap_px = 108 (now 1", diagnostic.fix)
+                self.assertIn("wrap_px = 92 (now 1", diagnostic.fix)
                 self.assertIn(origin, diagnostic.fix)
-                self.assertIn("at 340 x 256 px", diagnostic.fix)
-                self.assertIn("Use :wrap-px: 108 to rewrap only this diagram", diagnostic.fix)
+                self.assertIn("at 324 x 256 px", diagnostic.fix)
+                self.assertIn("Use :wrap-px: 92 to rewrap only this diagram", diagnostic.fix)
                 self.assertNotIn("wrap_px=", diagnostic.fix)
                 self.assertEqual(error.error.exit_status, 1)
                 cited = [r.span.source for r in diagnostic.related]

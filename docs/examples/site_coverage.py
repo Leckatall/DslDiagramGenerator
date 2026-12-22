@@ -440,7 +440,7 @@ def host_options(work):
     config = source.parent / "diagram.toml"
     text = source.read_text(encoding="utf-8")
     base = render(text, config=config, alt="Options").svg
-    for option in ({"instance": "other"}, {"width": 300}, {"numbered": False}, {"wrap_px": 65},
+    for option in ({"instance": "other"}, {"width": 300}, {"numbered": True}, {"wrap_px": 65},
                    {"mode": "dark"}, {"scheme_attribute": "data-theme"},
                    {"scheme_values": {"light": ["day"], "dark": ["night"]}}):
         try:

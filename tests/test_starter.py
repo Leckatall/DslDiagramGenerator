@@ -62,7 +62,7 @@ class Resources(unittest.TestCase):
         with open(ROOT / "pyproject.toml", "rb") as handle:
             version = tomllib.load(handle)["project"]["version"]
         self.assertEqual(dsl_diagram.__version__, version)
-        self.assertTrue(version.startswith("1.3.0"))
+        self.assertTrue(version.startswith("1.4.0"))
 
     def test_provenance_checksums_match_fonts(self):
         recorded = {}

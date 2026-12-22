@@ -48,8 +48,8 @@ cache -> page "Cached price" notification
 
 {download}`Download cache-flat.diagram <cache-flat.diagram>`
 
-The flat version measures 386 × 160. The extra boundary brings it to
-418 × 216. Compare the final two lines of the sources. Neither needs to
+The flat version measures 370 × 160. The extra boundary brings it to
+402 × 216. Compare the final two lines of the sources. Neither needs to
 change when the cache moves. To render the flat version, substitute
 `cache-flat.diagram` for `cache.diagram` below.
 

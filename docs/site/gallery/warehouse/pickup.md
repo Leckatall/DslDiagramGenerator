@@ -7,6 +7,7 @@ The [placement constraints](../../layout/under.md) align two lower frames. Steps
 
 ```{diagram}
 :alt: The packer hands a parcel to the carrier through the loading dock. Confirmation returns through the dock and the office archives the order status.
+:numbered:
 
 site "Warehouse" across @floor {
     intake = desk "Order desk" "Receives and books orders" "Front office"
@@ -56,7 +57,7 @@ Save {download}`pickup.diagram <pickup.diagram>` and
 `elbow` provider, so enable it even when a diagram has no gate.
 
 ```sh
-uv run --locked --extra sphinx dsl-diagram gallery/pickup.diagram --config gallery/portable.toml --provider elbow --alt "The packer hands a parcel to the carrier through the loading dock. Confirmation returns through the dock and the office archives the order status." -o gallery/pickup.svg
+uv run --locked --extra sphinx dsl-diagram gallery/pickup.diagram --config gallery/portable.toml --provider elbow --numbered --alt "The packer hands a parcel to the carrier through the loading dock. Confirmation returns through the dock and the office archives the order status." -o gallery/pickup.svg
 ```
 
 <span id="try-one-change"></span>

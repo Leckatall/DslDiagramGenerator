@@ -9,12 +9,11 @@ extensions = ["myst_parser", "dsl_diagram.sphinx"]
 
 ## Directive options
 
-A `diagram` fence takes no positional argument. Place each option on its own line, followed by a blank line and the diagram source. With a starter `diagram.toml` and `fonts/` beside the page, this renders a single unnumbered arrow.
+A `diagram` fence takes no positional argument. Place each option on its own line, followed by a blank line and the diagram source. With a starter `diagram.toml` and `fonts/` beside the page, this renders a single arrow.
 
 ```text
 ~~~{diagram}
 :alt: Client reads from API
-:unnumbered:
 :width: 360
 :wrap-px: 108
 :mode: light
@@ -29,7 +28,7 @@ a -> b "Read"
 | Option | Behaviour |
 | --- | --- |
 | `:alt:` | Required, nonblank figure description. |
-| `:numbered:` or `:unnumbered:` | Valueless flags that enable or disable numbering. Choose at most one. |
+| `:numbered:` or `:unnumbered:` | Valueless flags. `:numbered:` shows [step numbers](../language/numbering.md), which are off by default. `:unnumbered:` hides them in a project that sets `numbered = true`. Choose at most one. |
 | `:width:` and `:wrap-px:` | Positive integers for total width and label wrapping in CSS pixels. |
 | `:mode:` | `auto`, `light` or `dark`. |
 | `:fonts:` | `link`, `embed` or `name`. Defaults to linked files unless the project specifies otherwise. |

@@ -57,7 +57,7 @@ In the [horizontal skip example](../routing/limits.md#horizontal-skip), the mess
 
 ### WIDTH
 
-Render the starter with `--width 360`. The drawing needs 382 px, a shortfall of 22 px reported at **1:1**. Add `--wrap-px 108` to produce [a 340 × 256 result](../gallery/core/starter.md#fit-the-same-words-into-360-pixels).
+Render the starter with `--width 360`. The drawing needs 366 px, a shortfall of 6 px reported at **1:1**. Add `--wrap-px 92` to produce [a 324 × 256 result](../gallery/core/starter.md#fit-the-same-words-into-360-pixels).
 
 ## Project and providers
 
@@ -89,7 +89,7 @@ Omitting alternative text or supplying only spaces fails the render. Provide a d
 
 ### OPTIONS
 
-`--wrap-px 0` is invalid. Use a positive value such as `--wrap-px 108`. Passing both `--numbered` and `--unnumbered` also fails. Choose one.
+`--wrap-px 0` is invalid. Use a positive value such as `--wrap-px 92`. Passing both `--numbered` and `--unnumbered` also fails. Choose one.
 
 ### IO
 

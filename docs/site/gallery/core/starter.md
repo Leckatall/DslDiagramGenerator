@@ -37,7 +37,7 @@ separate paths.
 ```{diagram}
 :alt: The same request and reply wrap onto shorter lines to fit a narrow column.
 :width: 360
-:wrap-px: 108
+:wrap-px: 92
 
 group "Starter" across {
     client = component "Client"
@@ -51,12 +51,12 @@ server -> client "Returns result" notification
 
 <!-- /compact -->
 
-The original measures **382 × 216**. Add `--width 360` to the command
-below and the renderer reports `WIDTH`. Its suggested `--wrap-px 108`
+The original measures **366 × 216**. Add `--width 360` to the command
+below and the renderer reports `WIDTH`. Its suggested `--wrap-px 92`
 lets each message use another line. With both options the result is
-**340 × 256**. The letters stay the same size.
+**324 × 256**. The letters stay the same size.
 
-For a MyST fence, add `:width: 360` and `:wrap-px: 108` on separate
+For a MyST fence, add `:width: 360` and `:wrap-px: 92` on separate
 lines above the blank line. Neither change edits the project defaults.
 
 ## Render it locally
@@ -71,9 +71,9 @@ uv run --locked --extra sphinx dsl-diagram gallery/starter.diagram --config gall
 
 <span id="try-one-change"></span>
 
-## Hide the step numbers
+## Show the step numbers
 
-Add `--unnumbered` to the original command. The prefixes disappear.
-The solid request and dashed reply still run in opposite directions.
+Add `--numbered` to the original command. The request becomes step 1 and
+the reply step 2. In a MyST fence, add `:numbered:` instead.
 
 Next, [move the service boundary](cache.md) around an existing participant.

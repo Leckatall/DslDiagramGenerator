@@ -37,7 +37,7 @@ meaning of the exchange to someone who cannot see the arrows.
 uv run --locked --extra sphinx dsl-diagram demo/starter.diagram --alt "Client sends a request to Server, which returns the result." -o demo/starter.svg
 ```
 
-Open `demo/starter.svg` in a browser. You should see this 382 × 216 drawing.
+Open `demo/starter.svg` in a browser. You should see this 366 × 216 drawing.
 
 ```{diagram}
 :alt: Client sends a request to Server, which returns the result.

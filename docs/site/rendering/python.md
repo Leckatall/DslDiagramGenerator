@@ -13,7 +13,7 @@ try:
         source=str(path),
         alt="Client sends a request and Server replies",
         width=360,
-        wrap_px=108,
+        wrap_px=92,
         font_base=path.parent,
     )
 except DiagramError as error:
@@ -29,11 +29,11 @@ else:
 The [starter project](../quickstart.md) supplies the source, TOML and fonts. With those inputs the first line gives the drawing dimensions and the second gives Server's rectangle.
 
 ```text
-340 256
-Rect(x=212, y=80, width=96, height=144)
+324 256
+Rect(x=196, y=80, width=96, height=144)
 ```
 
-Removing `wrap_px=108` produces `WIDTH`.
+Removing `wrap_px=92` produces `WIDTH`.
 
 ## Parameters
 
@@ -46,7 +46,7 @@ Removing `wrap_px=108` produces `WIDTH`.
 | `instance` | `"diagram"` | Nonempty instance key. Use `"flow2"` for a second inline figure. |
 | `alt` | `None` | Supply nonblank text on every render. Missing text produces `ALT`. |
 | `width`, `wrap_px` | `None` | Positive integer cap and wrap target in pixels. Boolean values are invalid. |
-| `numbered` | `None` | `True` shows prefixes, `False` hides them. |
+| `numbered` | `None` | `True` shows prefixes, `False` hides them. `None` uses the project setting. |
 | `mode` | `None` | `"auto"`, `"light"` or `"dark"`. |
 | `scheme_attribute`, `scheme_values` | `None` | [Ancestor attribute and value lists](svg.md), for example `"data-theme"` and `{"light": ["day"], "dark": ["night"]}`. |
 | `fonts` | `None` | `"name"`, `"link"` or `"embed"`. |

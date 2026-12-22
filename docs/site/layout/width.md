@@ -4,7 +4,7 @@
 
 ## A drawing below the limit
 
-The starter cap is 480 px. This drawing needs 354 px.
+The starter cap is 480 px. This drawing needs 338 px.
 
 :::{container} comparison
 
@@ -27,7 +27,7 @@ a -> b "Load customer profile"
 
 ## A drawing above the limit
 
-Changing only the cap to 320 px leaves the measured width at 354 px. The CLI reports `WIDTH` with a shortfall of 34 px. Changing the label wrap target to 65 px produces a 302 × 156 drawing within that same cap.
+Changing only the cap to 320 px leaves the measured width at 338 px. The CLI reports `WIDTH` with a shortfall of 18 px. Changing the label wrap target to 65 px produces a 302 × 156 drawing within that same cap.
 
 :::{container} comparison
 

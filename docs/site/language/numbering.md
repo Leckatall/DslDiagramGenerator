@@ -1,5 +1,7 @@
 # Message numbering
 
+Messages are unnumbered by default. Add `:numbered:` to a diagram whose steps the reader should follow in order.
+
 Only the order of message statements determines their numbers. The first message has ordinal 1. Moving a declaration changes the layout without renumbering messages. A [result](messages.md#result-on-the-same-arrow) has no number of its own.
 
 ## Numbered
@@ -26,6 +28,8 @@ b -> a "Result" notification
 
 ## Unnumbered
 
+Without the flag, the same source draws no prefixes.
+
 :::{container} comparison
 
 ```{literalinclude} reply.diagram
@@ -34,7 +38,6 @@ b -> a "Result" notification
 
 ```{diagram}
 :alt: Read and Result keep their directions without numeric prefixes.
-:unnumbered:
 
 group "App" across {
     a = component "Client"
@@ -46,6 +49,10 @@ b -> a "Result" notification
 
 :::
 
-`numbered = false` in the project hides the prefixes. The renderer still uses the original ordinals for lane order. Removing the prefix also removes its measured width, so a label can wrap differently.
+The renderer still uses the original ordinals for lane order. A prefix adds measured width, so a label can wrap differently with numbers on.
 
-Override the project with `--numbered` or `--unnumbered`, Python `numbered=True` or `False`, or the MyST flags `:numbered:` or `:unnumbered:`. Supplying both flags is an [OPTIONS](../diagnostics/index.md#options) error.
+## Number a whole project
+
+If most diagrams in a project are step-by-step, set `numbered = true` in its [settings](../configuration/settings.md#optional-settings). Mark the exceptions with `:unnumbered:`.
+
+The command line takes `--numbered` or `--unnumbered`, and Python takes `numbered=True` or `False`. Each overrides the project for one render. Supplying both flags is an [OPTIONS](../diagnostics/index.md#options) error.

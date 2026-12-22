@@ -259,30 +259,30 @@ class StarterAdviceTests(unittest.TestCase):
     def test_advice_from_the_project_value(self):
         error, diagnostic = self.width_error()
         self.assertEqual(error.exit_status, 1)
-        self.assertIn("wrap_px = 108 (now 120) in diagram.toml, this diagram fits at 340 x 256 px.",
+        self.assertIn("wrap_px = 92 (now 120) in diagram.toml, this diagram fits at 324 x 256 px.",
                       diagnostic.fix)
-        self.assertIn("Use wrap_px=108 to rewrap only this diagram; diagram.toml applies", diagnostic.fix)
+        self.assertIn("Use wrap_px=92 to rewrap only this diagram; diagram.toml applies", diagnostic.fix)
         toml = self.project / "diagram.toml"
-        self.assertIn(Related(Span(str(toml), 8, 11, 8, 14), "wrap_px 120 set here"),
+        self.assertIn(Related(Span(str(toml), 7, 11, 7, 14), "wrap_px 120 set here"),
                       diagnostic.related)
 
     def test_applying_the_advice_fits_and_matches_the_project_setting(self):
         sibling = self.draw()
-        self.assertEqual((sibling.geometry.width, sibling.geometry.height), (382, 216))
+        self.assertEqual((sibling.geometry.width, sibling.geometry.height), (366, 216))
         with mock.patch.object(_advice, "search", side_effect=AssertionError("advice on success")):
-            local = self.draw(width=360, wrap_px=108)
-        self.assertEqual((local.geometry.width, local.geometry.height), (340, 256))
+            local = self.draw(width=360, wrap_px=92)
+        self.assertEqual((local.geometry.width, local.geometry.height), (324, 256))
         self.assertEqual(self.draw(), sibling)
         shared = self.project / "shared.toml"
         shared.write_text((self.project / "diagram.toml").read_text(encoding="utf-8")
-                          .replace("wrap_px = 120", "wrap_px = 108"), encoding="utf-8")
+                          .replace("wrap_px = 120", "wrap_px = 92"), encoding="utf-8")
         self.assertEqual(self.draw(shared, width=360).geometry, local.geometry)
 
     def test_advice_from_an_explicit_starting_override(self):
         _, diagnostic = self.width_error(wrap_px=118)
-        self.assertIn("wrap_px = 108 (now 118) set by wrap_px, this diagram fits at 340 x 256 px.",
+        self.assertIn("wrap_px = 92 (now 118) set by wrap_px, this diagram fits at 324 x 256 px.",
                       diagnostic.fix)
-        self.assertTrue(diagnostic.fix.endswith("Use wrap_px=108 to rewrap only this diagram."))
+        self.assertTrue(diagnostic.fix.endswith("Use wrap_px=92 to rewrap only this diagram."))
         self.assertNotIn("diagram.toml", diagnostic.fix)
         self.assertNotIn(str(self.project / "diagram.toml"),
                          [r.span.source for r in diagnostic.related])
@@ -302,13 +302,13 @@ class StarterAdviceTests(unittest.TestCase):
             with self.subTest(argv=argv):
                 status, out, err = self.run_cli(*argv, "-o", str(target))
                 self.assertEqual((status, out), (1, b""))
-                self.assertIn("wrap_px = 108 " + now, err)
-                self.assertIn("Use --wrap-px 108 to rewrap only this diagram", err)
-                self.assertNotIn("wrap_px=108", err)
+                self.assertIn("wrap_px = 92 " + now, err)
+                self.assertIn("Use --wrap-px 92 to rewrap only this diagram", err)
+                self.assertNotIn("wrap_px=92", err)
                 self.assertEqual(target.read_text(encoding="utf-8"), "old")
-        status, out, err = self.run_cli("--width", "360", "--wrap-px", "108")
+        status, out, err = self.run_cli("--width", "360", "--wrap-px", "92")
         self.assertEqual((status, err), (0, ""))
-        self.assertEqual(out.decode("utf-8"), self.draw(width=360, wrap_px=108).svg)
+        self.assertEqual(out.decode("utf-8"), self.draw(width=360, wrap_px=92).svg)
 
 
 if __name__ == "__main__":

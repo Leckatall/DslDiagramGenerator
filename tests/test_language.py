@@ -430,6 +430,20 @@ class Config(unittest.TestCase):
         self.assertEqual((config.width, config.numbered, config.wrap_px), (360, False, 140))
         self.assertEqual(set(config.kinds), {"job", "artifact", "call"})
 
+    def test_numbering_is_optional_and_off_by_default(self):
+        rows = self.original()
+        self.assertEqual(rows[1], "numbered = true")
+        del rows[1]
+        config, _ = self.load_text("\n".join(rows) + "\n")
+        self.assertIs(config.numbered, False)
+        self.assertNotIn("numbered", config.key_spans)
+        config, _ = self.load_text(self.mutate())
+        self.assertIs(config.numbered, True)
+
+    def test_other_scalars_stay_required(self):
+        d = self.fails("\n".join(self.original()[1:]) + "\n")
+        self.assertEqual((d.code, d.message), (Code.CONFIG, "Missing required key 'width'."))
+
     def test_font_paths_relative_to_project(self):
         config, path = self.load_text(CHESS.read_text(encoding="utf-8"))
         self.assertEqual(config.regular, path.parent / "fonts" / "arial.ttf")

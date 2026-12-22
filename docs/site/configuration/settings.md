@@ -8,7 +8,6 @@ A project is a closed TOML document. Unknown keys, duplicate assignments and val
 | --- | --- | --- |
 | `width` | `480` | Positive integer. [Maximum drawing width](../layout/width.md). |
 | `wrap_px` | `120` | Positive integer. [Message wrap target](../layout/wrapping.md). |
-| `numbered` | `true` | Boolean. Display the ordinal on each message. |
 | `title_px` | `16` | Positive integer. Base size for node and transit titles and frame headings. |
 | `label_px` | `15` | Positive integer. Size for [key labels](../language/keys.md#reading-the-samples) and base size for other text. |
 | `font` | `"Lato"` | Nonblank family name matching the faces. |
@@ -21,6 +20,7 @@ Supply a nonempty [kinds table](kinds.md) and complete [light and dark palettes]
 
 | Key or table | Default | Example and effect |
 | --- | --- | --- |
+| `numbered` | `false` | `true` shows [step numbers](../language/numbering.md) on every diagram in the project. |
 | `mode` | `"auto"` | `"light"` or `"dark"` fixes the [colour scheme](../rendering/svg.md). |
 | `font_delivery` | Host dependent | `"name"`, `"link"` or `"embed"` selects [font delivery](../rendering/fonts.md). |
 | `font_license` | Omitted | `"fonts/OFL.txt"` accompanies the default family. |

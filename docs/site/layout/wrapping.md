@@ -15,7 +15,7 @@ At `wrap_px = 120` the first line ends after “customer”.
 ```
 
 ```{diagram}
-:alt: The two label lines read 1. Load customer and profile.
+:alt: The two label lines read Load customer and profile.
 :wrap-px: 120
 
 group "App" across {
@@ -27,7 +27,7 @@ a -> b "Load customer profile"
 
 :::
 
-At `wrap_px = 65` each word occupies a separate line. The step number stays with the first word.
+At `wrap_px = 65` each word occupies a separate line. On a [numbered](../language/numbering.md) diagram the step number stays with the first word.
 
 :::{container} comparison
 
@@ -36,7 +36,7 @@ At `wrap_px = 65` each word occupies a separate line. The step number stays with
 ```
 
 ```{diagram}
-:alt: The label wraps to 1. Load, customer and profile.
+:alt: The label wraps to Load, customer and profile.
 :wrap-px: 65
 
 group "App" across {

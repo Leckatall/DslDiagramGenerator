@@ -98,8 +98,10 @@ def replay(page: Page, source: Path, work: Path):
     alt = page.figures[0][0].text
     provider = ["--provider", "elbow"] if source.parent.name == "warehouse" else []
     mode = ["--mode", "light"] if stem == "build" else []
+    first = next(b for b in parse(source.with_suffix(".md")) if b.name == "{diagram}")
+    numbered = ["--numbered"] if "numbered" in first.options else []
     args = [f"gallery/{source.name}", "--config", "gallery/portable.toml",
-            *provider, *mode, "--alt", alt, "-o", f"gallery/{output.name}"]
+            *provider, *mode, *numbered, "--alt", alt, "-o", f"gallery/{output.name}"]
     # Compare against the published command, but execute only these known arguments.
     command = 'uv run --locked --extra sphinx dsl-diagram ' + " ".join(
         f'"{arg}"' if arg == alt else arg for arg in args
@@ -138,7 +140,7 @@ def check_site(root: Path):
             replay(page, source, Path(temp))
         expected.append(signature(page.figures[0]))
         if md.stem == "starter":
-            assert [f.get("viewBox") for f in page.figures] == ["0 0 382 216", "0 0 340 256"]
+            assert [f.get("viewBox") for f in page.figures] == ["0 0 366 216", "0 0 324 256"]
             # Home and the quick start show only the canonical starter, at its default size.
             for other in ("index.html", "quickstart.html"):
                 assert list(map(signature, pages[root / other].figures)) == [signature(page.figures[0])], other

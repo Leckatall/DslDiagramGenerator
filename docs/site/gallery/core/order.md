@@ -7,6 +7,7 @@ Checkout receives a dashed notification while Mailer receives a solid call. The 
 
 ```{diagram}
 :alt: Checkout submits an order. Orders requests a receipt from Mailer and confirms the purchase to Checkout.
+:numbered:
 
 checkout = component "Checkout" "Customer's basket"
 orders = component "Orders" "Stores each purchase" type "Service"
@@ -34,7 +35,7 @@ Save {download}`order.diagram <order.diagram>` and
 [gallery folder](../../quickstart.md#try-a-gallery-example).
 
 ```sh
-uv run --locked --extra sphinx dsl-diagram gallery/order.diagram --config gallery/portable.toml --alt "Checkout submits an order. Orders requests a receipt from Mailer and confirms the purchase to Checkout." -o gallery/order.svg
+uv run --locked --extra sphinx dsl-diagram gallery/order.diagram --config gallery/portable.toml --numbered --alt "Checkout submits an order. Orders requests a receipt from Mailer and confirms the purchase to Checkout." -o gallery/order.svg
 ```
 
 <span id="try-one-change"></span>

@@ -46,7 +46,7 @@ CASES = {
 }
 REVIEWED = {
     "starter": "62211ec008e7fd8f", "python": "a36d67a628f4cea8",
-    "narrow": "4c1aff6495d0eca4", "development": "8e53d2b09fb12930",
+    "narrow": "5a76d645031c182c", "development": "8e53d2b09fb12930",
     "flows": "3bdf61a78706a1ce", "site": "abc0bd7deab95fcf",
     "wheel": "f2913a300f994cdd", "pin": "bc93793501bee5ea",
     "editable": "a9ba25d59a8e181c", "examples": "e5c6de391499f2d5",
@@ -491,13 +491,13 @@ def portable():
     run(printed)
     run(cli)
     original = read("demo/starter.svg")
-    assert dimensions(ET.fromstring(original)) == (382, 216) and "Lato-Regular.ttf" in original
+    assert dimensions(ET.fromstring(original)) == (366, 216) and "Lato-Regular.ttf" in original
     _, error = run(cli + ["--width", "360"], status=1)
-    assert "WIDTH" in error and "108" in error and read("demo/starter.svg") == original
+    assert "WIDTH" in error and "wrap_px = 92" in error and read("demo/starter.svg") == original
     python("python")
     assert "base64," in read("demo/starter.svg")
     execute("narrow")
-    assert dimensions(ET.parse("demo/narrow.svg").getroot()) == (340, 256)
+    assert dimensions(ET.parse("demo/narrow.svg").getroot()) == (324, 256)
     shutil.copytree("docs/examples/themed", "demo", dirs_exist_ok=True)
     execute("flows")
     execute("site")
@@ -760,7 +760,7 @@ def consumer():
         run(commands("pin")[-1], project)
         run(["uv", "run", "--locked", "dsl-diagram", "demo/starter.diagram",
              "--alt", "Client requests a result", "-o", "demo/result.svg"], project)
-        assert dimensions(ET.parse(project / "demo/result.svg").getroot()) == (382, 216)
+        assert dimensions(ET.parse(project / "demo/result.svg").getroot()) == (366, 216)
         if name == "wheel":
             shutil.copytree(project / "demo/fonts", project / "docs/fonts")
             shutil.copytree("docs/examples/themed", project / "docs", dirs_exist_ok=True)

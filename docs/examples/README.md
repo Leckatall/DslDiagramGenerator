@@ -14,7 +14,7 @@ using the documented options, the results were
 
 | Input | Size | Check |
 | --- | --- | --- |
-| [Starter](../../dsl_diagram/starter_data/starter.diagram) | 382 × 216 | Two messages, highlighted Server |
+| [Starter](../../dsl_diagram/starter_data/starter.diagram) | 382 × 216 | Two messages, highlighted Server. 366 × 216 from 1.4.0, which hides numbers by default |
 | [Build](themed/styled.diagram) | 362 × 148 | Highlighted edge and square Release |
 | [Package](themed/plain.diagram) | 158 × 228 | Kind defaults without annotations |
 | [Lab](themed/lab.diagram) | 108 × 172 | Same theme in a second domain |

@@ -88,9 +88,9 @@ or a transit. A frame needs a container and a message needs a message
 provider. See the [role checks](../../dsl_diagram/_resolution.py).
 
 The [configuration reader](../../dsl_diagram/_project_toml.py)
-requires the width, numbering choice, font family, regular and bold paths,
-title and label sizes, wrap target, kinds and both palettes. Relative font
-paths start at the TOML file. Kind aliases follow the same
+requires the width, font family, regular and bold paths, title and label
+sizes, wrap target, kinds and both palettes. Numbering is optional and off
+by default. Relative font paths start at the TOML file. Kind aliases follow the same
 [identifier rules](../../dsl_diagram/_lexical.py) as names in the
 diagram. For example, `under` is reserved in both places.
 

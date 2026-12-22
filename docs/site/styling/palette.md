@@ -51,7 +51,7 @@ a -> b "Read"
 
 :::
 
-Only `mode` changed. Both results measure 290 × 116 px. See [automatic mode and host attributes](../rendering/svg.md).
+Only `mode` changed. Both results measure 274 × 116 px. See [automatic mode and host attributes](../rendering/svg.md).
 
 ## Canvas
 

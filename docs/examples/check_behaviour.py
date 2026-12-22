@@ -132,10 +132,10 @@ CASES = [
          "'db'", "Anchor the first child: `cache under api` (Cache and Database centre at x=172).",
          text(LAYOUT / "under-invalid.diagram"), name="under-invalid.diagram",
          related=("under-invalid.diagram:7:5",), fixed_source=text(LAYOUT / "under-api.diagram"), hosts=MYST),
-    Case("width", "WIDTH", "Render the starter with width 360", "starter.diagram:1:1", "108",
-         "Keep width 360 and add wrap_px 108: the starter renders at 340 x 256.", options={"width": 360},
-         related=("starter.diagram:2:5", "starter.diagram:4:9", "starter.diagram:7:18", "diagram.toml:8:11"),
-         fixed_options={"width": 360, "wrap_px": 108}),
+    Case("width", "WIDTH", "Render the starter with width 360", "starter.diagram:1:1", "92",
+         "Keep width 360 and add wrap_px 92: the starter renders at 324 x 256.", options={"width": 360},
+         related=("starter.diagram:2:5", "starter.diagram:4:9", "starter.diagram:7:18", "diagram.toml:7:11"),
+         fixed_options={"width": 360, "wrap_px": 92}),
     Case("route", "ROUTE", "Across frame Client, Cache, Server with `client -> server` skipping Cache",
          "starter.diagram:6:1", "'server'", "Declare Server next to Client (Cache last).", SKIP,
          related=("starter.diagram:4:5",), fixed_source=ADJACENT, hosts=MYST),
@@ -149,19 +149,19 @@ CASES = [
          fixed_toml=kinds('signal = "pulse.signal"\n'), fixed_options={"providers": ["pulse"]}),
     Case("config-width", "CONFIG", "Set `width = 0` in diagram.toml", "diagram.toml:1:1", "'width'",
          "Restore `width = 480`.", toml=TOML.replace("width = 480", "width = 0")),
-    Case("config-duplicate", "CONFIG", 'Repeat `call = "solid"` on the next line', "diagram.toml:15:1",
+    Case("config-duplicate", "CONFIG", 'Repeat `call = "solid"` on the next line', "diagram.toml:14:1",
          "kinds.call", "Delete the repeated line.",
-         toml=TOML.replace('call = "solid"\n', 'call = "solid"\ncall = "solid"\n'), related=("diagram.toml:14:1",)),
+         toml=TOML.replace('call = "solid"\n', 'call = "solid"\ncall = "solid"\n'), related=("diagram.toml:13:1",)),
     Case("config-missing", "CONFIG", "Pass `--config missing.toml`", "option", "missing.toml",
          "Point --config at diagram.toml.", cli=["--config", "missing.toml"], hosts=("cli",)),
     Case("provider-unregistered", "PROVIDER", 'Add `gate = "elbow.transit"` without enabling elbow',
-         "diagram.toml:16:9", "elbow.transit", "Enable the elbow provider.", toml=kinds('gate = "elbow.transit"\n'),
+         "diagram.toml:15:9", "elbow.transit", "Enable the elbow provider.", toml=kinds('gate = "elbow.transit"\n'),
          fixed_toml=kinds('gate = "elbow.transit"\n'), fixed_options={"providers": ["elbow"]}),
     Case("provider-missing", "PROVIDER", "Enable a provider named `nosuch`", "option", "'nosuch'",
          "Remove `nosuch`.", options={"providers": ["nosuch"]}),
-    Case("font", "FONT", "Point `regular` at fonts/Missing.ttf", "diagram.toml:4:1", "Missing.ttf",
+    Case("font", "FONT", "Point `regular` at fonts/Missing.ttf", "diagram.toml:3:1", "Missing.ttf",
          "Restore fonts/Lato-Regular.ttf.", toml=TOML.replace("fonts/Lato-Regular.ttf", "fonts/Missing.ttf"),
-         related=("diagram.toml:3:1",)),
+         related=("diagram.toml:2:1",)),
     Case("alt", "ALT", "Give blank alternative text", "option", None, "Describe the flow.",
          options={"alt": ""}, hosts=MYST),
     Case("options-wrap", "OPTIONS", "Pass wrap width 0", "option", None, "Use a positive wrap width such as 108.",
@@ -327,8 +327,8 @@ def check_case(case: Case, base: Path, env: dict) -> None:
         centres = {n: scene.node(n).rect.x + scene.node(n).rect.width / 2 for n in ("ui", "api", "cache", "db")}
         assert centres == {"ui": 64, "api": 172, "cache": 172, "db": 172}, centres
     if case.id == "width":
-        assert (scene.width, scene.height) == (340, 256)
-        seen["corrected_size"] = [340, 256]
+        assert (scene.width, scene.height) == (324, 256)
+        seen["corrected_size"] = [324, 256]
     if case.id == "escape":
         assert "bad\\q" in result.svg
     if case.id == "plugin":
@@ -401,9 +401,9 @@ def check_pulse(base: Path, env: dict) -> dict:
     assert out.returncode == 0, out.stderr
     assert signature(ET.parse(folder / "pulse.svg").getroot()) == signature(ET.fromstring(result.svg))
     missing = run(["-c", CLI, "starter.diagram", "--alt", ALT], folder, env)
-    assert missing.returncode == 2 and parse_report(local(missing.stderr, folder))["where"] == "diagram.toml:16:11"
+    assert missing.returncode == 2 and parse_report(local(missing.stderr, folder))["where"] == "diagram.toml:15:11"
     return {"entry_point": "pulse = pulse:register", "requires": ["dsl-diagram"], "kind": 'signal = "pulse.signal"',
-            "dashes": dashes, "without_provider": "PROVIDER diagram.toml:16:11, CLI 2"}
+            "dashes": dashes, "without_provider": "PROVIDER diagram.toml:15:11, CLI 2"}
 
 
 def check_starter(base: Path, env: dict, myst_svg) -> dict:
@@ -414,8 +414,8 @@ def check_starter(base: Path, env: dict, myst_svg) -> dict:
     assert out.returncode == 0, out.stderr
     cli_svg = ET.parse(folder / "starter.svg").getroot()
     assert signature(python_svg) == signature(cli_svg) == signature(myst_svg)
-    assert (python_svg.get("width"), python_svg.get("height")) == ("382", "216")
-    return {"alt": ALT, "size": [382, 216], "hosts": ["python", "cli", "myst"]}
+    assert (python_svg.get("width"), python_svg.get("height")) == ("366", "216")
+    return {"alt": ALT, "size": [366, 216], "hosts": ["python", "cli", "myst"]}
 
 
 def main() -> int:

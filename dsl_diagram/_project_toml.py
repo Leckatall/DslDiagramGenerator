@@ -53,12 +53,12 @@ from .model import (
 
 _INT_KEYS = ("width", "title_px", "label_px", "wrap_px")
 _STR_KEYS = ("font", "regular", "bold")
-_SCALARS = ("width", "numbered", "font", "regular", "bold",
+_SCALARS = ("width", "font", "regular", "bold",
             "title_px", "label_px", "wrap_px")
 _PALETTE = ("paper", "fill", "ink", "line")
 _TABLES = ("kinds", "light", "dark")
-_OPTIONAL = ("mode", "font_delivery", "font_license", "contrast_check",
-             "canvas", "title", "fonts", "role_styles", "kind_styles", "styles")
+_OPTIONAL = ("numbered", "mode", "font_delivery", "font_license",
+             "contrast_check", "canvas", "title", "fonts", "role_styles", "kind_styles", "styles")
 _CHOICES = (("mode", ColourMode), ("font_delivery", FontDelivery),
             ("contrast_check", ContrastCheck))
 _FONT_TABLE = ("family", "regular", "bold", "license")
@@ -223,7 +223,7 @@ def load_config(path: Path) -> ProjectConfig:
     return ProjectConfig(
         path=path,
         width=data["width"],
-        numbered=data["numbered"],
+        numbered=data.get("numbered", False),
         font=data["font"],
         regular=base / data["regular"],
         bold=base / data["bold"],

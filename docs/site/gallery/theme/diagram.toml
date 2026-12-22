@@ -1,7 +1,6 @@
 contrast_check = "error"
 font_license = "../../../../dsl_diagram/starter_data/fonts/OFL.txt"
 width = 480
-numbered = false
 font = "Lato"
 regular = "../../../../dsl_diagram/starter_data/fonts/Lato-Regular.ttf"
 bold = "../../../../dsl_diagram/starter_data/fonts/Lato-Bold.ttf"

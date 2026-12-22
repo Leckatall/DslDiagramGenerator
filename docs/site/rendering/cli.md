@@ -3,10 +3,10 @@
 `dsl-diagram SOURCE --alt TEXT [options]` renders one input. Run the examples after [creating the starter project](../quickstart.md). In a checkout, prefix the command with `uv run --locked --extra sphinx` if the environment is inactive.
 
 ```sh
-dsl-diagram demo/starter.diagram --alt "Client sends a request and Server replies" --width 360 --wrap-px 108 -o demo/narrow.svg
+dsl-diagram demo/starter.diagram --alt "Client sends a request and Server replies" --width 360 --wrap-px 92 -o demo/narrow.svg
 ```
 
-This writes a 340 × 256 SVG. Without `--wrap-px 108` the width cap is too small and the command exits 1.
+This writes a 324 × 256 SVG. Without `--wrap-px 92` the width cap is too small and the command exits 1.
 
 ## Input and output
 
@@ -25,8 +25,8 @@ This writes a 340 × 256 SVG. Without `--wrap-px 108` the width cap is too small
 | Option | Example and effect |
 | --- | --- |
 | `--width` | `--width 360` sets the whole drawing cap in pixels. |
-| `--wrap-px` | `--wrap-px 108` sets the message wrap target. Both pixel options require a positive integer. |
-| `--numbered`, `--unnumbered` | Show or hide ordinal prefixes. Choose at most one. |
+| `--wrap-px` | `--wrap-px 92` sets the message wrap target. Both pixel options require a positive integer. |
+| `--numbered`, `--unnumbered` | Show or hide ordinal prefixes. Without either, the project decides, and its default is hidden. Choose at most one. |
 | `--mode` | `--mode dark` forces dark. Other choices are `light` and `auto`. |
 | `--fonts` | `--fonts embed` includes font data. Other choices are `link` and `name`. |
 | `--instance` | `--instance flow2` sets a nonempty key for inline SVG IDs. Defaults to `diagram`. |

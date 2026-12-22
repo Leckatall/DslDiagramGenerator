@@ -44,8 +44,8 @@ Find [which file is selected](configuration/discovery.md), [all TOML settings](c
 | Project path | `--config` | `config` | `diagram_config` |
 | Enabled providers | `--provider elbow` | `providers=["elbow"]` | `diagram_providers` |
 | [Width](layout/width.md) | `--width 360` | `width=360` | `:width: 360` |
-| [Wrap](layout/wrapping.md) | `--wrap-px 108` | `wrap_px=108` | `:wrap-px: 108` |
-| Numbering | `--numbered` / `--unnumbered` | `numbered=True` / `False` | `:numbered:` / `:unnumbered:` |
+| [Wrap](layout/wrapping.md) | `--wrap-px 92` | `wrap_px=92` | `:wrap-px: 92` |
+| [Numbering](language/numbering.md) | `--numbered` / `--unnumbered` | `numbered=True` / `False` | `:numbered:` / `:unnumbered:` |
 | Mode | `--mode dark` | `mode="dark"` | `:mode: dark` |
 | Delivery | `--fonts embed` | `fonts="embed"` | `:fonts: embed` |
 | Instance key | `--instance fig1` | `instance="fig1"` | Assigned automatically |

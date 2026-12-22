@@ -49,7 +49,7 @@ a -> b "Read" @large
 
 :::
 
-The wider head increases the measured drawing from 290 × 116 to 298 × 122 px. A size of 17 fails with `CONFIG` because it is odd.
+The wider head increases the measured drawing from 274 × 116 to 282 × 122 px. A size of 17 fails with `CONFIG` because it is odd.
 
 ## Head style
 
@@ -79,4 +79,4 @@ a -> b "Read" @hollow
 
 :::
 
-Changing only the fill style preserves the 298 × 122 layout.
+Changing only the fill style preserves the 282 × 122 layout.

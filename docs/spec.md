@@ -341,21 +341,22 @@ output = artifact "CLI & SDK"
 source -> output "emit \"a<b\""
 ```
 
-The TOML schema is closed. Require the scalar keys shown in the two fixtures,
-a nonempty `kinds` table and both palettes. Width, sizes and wrapping target
-are positive integers, numbering is Boolean, font and paths are nonblank
-strings. Each palette supplies exactly `paper`, `fill`, `ink`, `line` as
+The TOML schema is closed. Require the scalar keys shown in the two fixtures
+except `numbered`, a nonempty `kinds` table and both palettes. Width, sizes
+and wrapping target are positive integers, numbering is Boolean, font and
+paths are nonblank strings. Each palette supplies exactly `paper`, `fill`, `ink`, `line` as
 `#RRGGBB`. Use paper for the canvas, fill in shapes, ink for text and line
 for strokes and heads. The core supplies `box` (node), `frame` (container),
 `solid` and `dashed` (message). Only mapped aliases are legal in the DSL.
 
 #### Theme settings
 
-Required top-level fields are `width`, `numbered`, `font`, `regular`,
-`bold`, `title_px`, `label_px` and `wrap_px`. The following additions
-are optional. See [schema tests](../tests/test_theme_schema.py) and
+Required top-level fields are `width`, `font`, `regular`, `bold`,
+`title_px`, `label_px` and `wrap_px`. The following additions are optional. See [schema tests](../tests/test_theme_schema.py) and
 [a complete project](examples/themed/theme.toml).
 
+* `numbered` is `false` (default) or `true`, which shows every message's
+  ordinal.
 * `mode` is `auto` (default), `light` or `dark`. `font_delivery` is
   `name`, `link` or `embed` (host default below). `contrast_check`
   is `warn` (default), `error` or `off`.

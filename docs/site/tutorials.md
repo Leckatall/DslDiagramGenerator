@@ -1,7 +1,7 @@
 (from-a-sketch-to-a-page)=
 # The same diagram in three interfaces
 
-Use the unmodified [starter project](quickstart.md) in `demo/`. In each interface the input below produces the same 382 × 216 drawing. All commands run from the checkout root.
+Use the unmodified [starter project](quickstart.md) in `demo/`. In each interface the input below produces the same 366 × 216 drawing. All commands run from the checkout root.
 
 (give-a-message-a-direction)=
 ## Command line
@@ -52,7 +52,7 @@ print(result.geometry.width, result.geometry.height)
 path.with_suffix(".svg").write_text(result.svg, encoding="utf-8")
 ```
 
-The printed dimensions are `382 216`. The [Python API](rendering/python.md) uses `source` to find the project and `font_base` to calculate font URLs for the saved SVG.
+The printed dimensions are `366 216`. The [Python API](rendering/python.md) uses `source` to find the project and `font_base` to calculate font URLs for the saved SVG.
 
 ## Put the exchange in MyST
 

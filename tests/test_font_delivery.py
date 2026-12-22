@@ -101,7 +101,7 @@ class SelectionTest(TempCase):
         self.assertEqual(default.sha256, hashlib.sha256(default.path.read_bytes()).hexdigest())
         self.assertEqual(default.license, project.root / "fonts" / "OFL.txt")
         self.assertIsNone(mono.license)
-        self.assertEqual((default.span.line, faces[1].span.line), (4, 5))
+        self.assertEqual((default.span.line, faces[1].span.line), (3, 4))
         self.assertIsNotNone(mono.span)
         self.assertIsNotNone(default.license_span)
         self.assertEqual(project.faces("mono")[0].key, "mono")
@@ -249,7 +249,7 @@ class CheckTest(TempCase):
         project = self.project(licence="fonts/MISSING.txt")
         with self.assertRaises(DiagramError) as raised:
             fd.check_faces(project.faces(), FontDelivery.LINK)
-        self.assertFont(raised, "MISSING.txt", line=9)
+        self.assertFont(raised, "MISSING.txt", line=8)
         self.assertEqual(len(raised.exception.diagnostics), 1)
 
 
@@ -281,7 +281,7 @@ class CopyTest(TempCase):
             fd.copy_faces(faces, self.tmp / "_static")
         self.assertEqual(len(raised.exception.diagnostics), 2)
         self.assertIn("changed after it was measured", str(raised.exception))
-        self.assertEqual({d.span.line for d in raised.exception.diagnostics}, {4, 5})
+        self.assertEqual({d.span.line for d in raised.exception.diagnostics}, {3, 4})
         with self.assertRaises(DiagramError):
             fd.plan(faces, FontDelivery.EMBED)
 

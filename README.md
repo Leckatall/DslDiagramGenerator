@@ -40,7 +40,7 @@ uv run --locked python -m dsl_diagram.starter demo
 uv run --locked dsl-diagram demo/starter.diagram --config demo/diagram.toml --alt "Client sends a request to Server, which returns the result." -o demo/starter.svg
 ```
 
-Open `demo/starter.svg` (382 × 216). Both components have 8 px corners.
+Open `demo/starter.svg` (366 × 216). Both components have 8 px corners.
 Server's `@highlight` gives it a 3 px outline, red in light mode and
 salmon in dark mode. Message labels use the canvas as their backing.
 File output links the measured faces using relative URLs. Serve the
@@ -71,6 +71,9 @@ To show what a call gives back without a second arrow, add
 Add a [diagram key](docs/site/language/keys.md) to explain the arrows
 and boxes. For the starter reply, use `-> notification "Reply"` inside
 the key. Copy the arrow as written, even when the line draws dashed.
+
+Messages have no step numbers by default. Add `--numbered` when the order
+matters, or put `:numbered:` in a [MyST fence](docs/site/language/numbering.md).
 
 Omit `-o` for stdout or use `-` as the source to read stdin. A failed render
 reports a diagnostic on stderr and leaves an existing output file intact.
@@ -118,14 +121,14 @@ Custom shapes have [additional limits](docs/handbook/providers.md#where-to-check
 
 `width` caps the whole drawing. `wrap_px` sets the target line width for
 message labels. Try the starter with `--width 360`. The `WIDTH` diagnostic
-suggests a wrap target of 108 px. Apply it to get a **340 × 256** SVG.
+suggests a wrap target of 92 px. Apply it to get a **324 × 256** SVG.
 
 ```sh
-uv run --locked dsl-diagram demo/starter.diagram --width 360 --wrap-px 108 --alt "Client sends a request to Server, which returns the result." -o demo/narrow.svg
+uv run --locked dsl-diagram demo/starter.diagram --width 360 --wrap-px 92 --alt "Client sends a request to Server, which returns the result." -o demo/narrow.svg
 ```
 
-Use `width=360, wrap_px=108` in the Python call or put `:width: 360` and
-`:wrap-px: 108` on separate lines in a MyST fence. The [suggestion](docs/handbook/walkthrough.md#keep-the-original-words)
+Use `width=360, wrap_px=92` in the Python call or put `:width: 360` and
+`:wrap-px: 92` on separate lines in a MyST fence. The [suggestion](docs/handbook/walkthrough.md#keep-the-original-words)
 has been checked for this diagram. Other diagrams keep the project settings.
 
 ## Development

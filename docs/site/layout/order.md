@@ -42,4 +42,4 @@ a -> b "Read"
 
 :::
 
-Only the declarations changed places. The arrow still starts at `a` and ends at `b`. Its [number](../language/numbering.md) is unchanged. To align an item in a later row, use [under](under.md).
+Only the declarations changed places. The arrow still starts at `a` and ends at `b`. Its [step number](../language/numbering.md), if shown, is unchanged. To align an item in a later row, use [under](under.md).

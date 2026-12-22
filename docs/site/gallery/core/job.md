@@ -45,6 +45,6 @@ uv run --locked --extra sphinx dsl-diagram gallery/job.diagram --config gallery/
 
 Move the Orders API declaration below the cleanup declaration.
 The scheduler and cleanup job are now adjacent. Both routes run straight
-between them. The drawing changes from 322 × 344 to 301 × 364 px.
+between them. The drawing changes from 306 × 344 to 269 × 364 px.
 
 See [limits on bypass routes](../../routing/limits.md).

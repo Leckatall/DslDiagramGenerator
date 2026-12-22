@@ -1,12 +1,13 @@
 (data-import)=
 # Step numbering — data import
 
-The three frames run from top to bottom. [Message numbering](../../language/numbering.md) records the forward steps and the two replies in source order.
+The three frames run from top to bottom. [Message numbering](../../language/numbering.md), turned on with `:numbered:`, records the forward steps and the two replies in source order.
 
 <!-- preview -->
 
 ```{diagram}
 :alt: A CSV upload passes through a row checker to a loader. The count goes back to the checker and a summary reaches the form.
+:numbered:
 
 group "Receive" {
     upload = component "Upload form" "Accepts a CSV file"
@@ -42,7 +43,7 @@ Save {download}`import.diagram <import.diagram>` and
 [gallery folder](../../quickstart.md#try-a-gallery-example).
 
 ```sh
-uv run --locked --extra sphinx dsl-diagram gallery/import.diagram --config gallery/portable.toml --alt "A CSV upload passes through a row checker to a loader. The count goes back to the checker and a summary reaches the form." -o gallery/import.svg
+uv run --locked --extra sphinx dsl-diagram gallery/import.diagram --config gallery/portable.toml --numbered --alt "A CSV upload passes through a row checker to a loader. The count goes back to the checker and a summary reaches the form." -o gallery/import.svg
 ```
 
 <span id="try-one-change"></span>

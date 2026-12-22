@@ -56,7 +56,7 @@ desk -> member "Ready to collect" notification
 
 Dropping `across` stacks the two people in Library. Remove the `under`
 line too, and the catalogue follows the group. The drawing changes from
-388 × 320 to 234 × 376. The four messages stay in order. Use
+393 × 280 to 286 × 356. The four messages stay in order. Use
 `library-alt.diagram` in the command below for this version.
 
 ## Render it locally
@@ -73,8 +73,8 @@ uv run --locked --extra sphinx dsl-diagram gallery/library.diagram --config gall
 
 ## Compare the width limits
 
-Add `--width 300` to each render. The first layout needs 388 px and
-reports `WIDTH` with an 88 px shortfall. The stacked version fits at
-234 × 376 px without changing any labels.
+Add `--width 300` to each render. The first layout needs 393 px and
+reports `WIDTH` with a 93 px shortfall. The stacked version fits at
+286 × 356 px without changing any labels.
 
 For another way to save space, [wrap the labels](starter.md).
