@@ -38,7 +38,13 @@ To dash just the Build message, change it to
 and a 4 px gap. For a [custom pattern](site/styling/messages.md#dash-patterns),
 set `dash = [6, 3]` under `[styles.highlight]`. Both `->` and `-->` keep
 that pattern. Release also gets a dashed outline because it shares
-`@highlight`. Restore the original files before continuing.
+`@highlight`.
+
+To explain the two uses of that style, add a [key](site/language/keys.md)
+outside the frame. Put `key {` on its own line, then
+`--> @highlight "Publication"` and `artifact @highlight "Release package"`
+on separate lines. Close with `}` on the next line. The quoted labels
+come last. Restore the original files before continuing.
 
 Append this to `demo/theme.toml` and rerun all three commands.
 

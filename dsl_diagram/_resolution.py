@@ -10,8 +10,9 @@ from __future__ import annotations
 import difflib
 from typing import assert_never
 
-from ._diagram import StyleRef
-from ._parser import Document, _Block, _Decl, _PlacementStmt, _Token
+from ._diagram import DiagramKey, KeyEntry, StyleRef
+from ._key import entry_form, matches
+from ._parser import Document, _Block, _Decl, _KeyEntry, _PlacementStmt, _Token
 from ._placement import placement_issue
 from ._provider_api import provider_capabilities
 from ._style_resolution import (
@@ -107,7 +108,10 @@ def resolve(document: Document, config: ProjectConfig,
                 "content support."))
         return fields
 
-    def kind_role(alias: str, span: Span, wanted: tuple[Role, ...], what: str):
+    def kind_role(alias: str, span: Span, wanted: tuple[Role, ...], what: str,
+                  fix: str = ""):
+        """``(provider name, role)`` of ``alias``, or None with its error.
+        ``fix`` replaces the advice for a role that does not belong."""
         if alias not in config.kinds:
             errors.append(_resolve_error(Code.KIND, span,
                                          f"Unknown {what} kind '{alias}'.",
@@ -126,7 +130,7 @@ def resolve(document: Document, config: ProjectConfig,
             return None
         role = provider.role
         if role not in wanted:
-            fix = {
+            fix = fix or {
                 Role.CONTAINER: "A frame must open a block.",
                 Role.MESSAGE: "A message kind belongs after a message label.",
             }.get(role, "An element must be declared as ID = kind \"title\".")
@@ -194,21 +198,25 @@ def resolve(document: Document, config: ProjectConfig,
             return None
         return elements.get(token.value)  # None if its kind failed
 
+    def message_kind(token: _Token | None, span: Span, fix: str = ""):
+        """The kind a message or key entry names, or the default, with its
+        ``kind_role``. ``span`` locates the statement and ``fix`` replaces
+        the advice for a wrong role."""
+        if token is not None:
+            return token.value, kind_role(token.value, token.span, (Role.MESSAGE,), "message", fix)
+        if DEFAULT_MESSAGE_KIND in config.kinds:
+            return DEFAULT_MESSAGE_KIND, kind_role(DEFAULT_MESSAGE_KIND, span, (Role.MESSAGE,),
+                                                   "message", fix)
+        errors.append(_resolve_error(Code.KIND, span,
+                                     "No kind given and 'call' is not mapped.",
+                                     "Map call under [kinds] or name a message kind."))
+        return DEFAULT_MESSAGE_KIND, None
+
     messages: list[Message] = []
     for ordinal, stmt in enumerate(document.messages, start=1):
         src, dst = lookup(stmt.source), lookup(stmt.target)
         via = lookup(stmt.via) if stmt.via else None
-        if stmt.kind is not None:
-            found = kind_role(stmt.kind.value, stmt.kind.span, (Role.MESSAGE,), "message")
-            kind = stmt.kind.value
-        elif DEFAULT_MESSAGE_KIND in config.kinds:
-            found = kind_role(DEFAULT_MESSAGE_KIND, stmt.span, (Role.MESSAGE,), "message")
-            kind = DEFAULT_MESSAGE_KIND
-        else:
-            errors.append(_resolve_error(Code.KIND, stmt.span,
-                                         "No kind given and 'call' is not mapped.",
-                                         "Map call under [kinds] or name a message kind."))
-            found, kind = None, DEFAULT_MESSAGE_KIND
+        kind, found = message_kind(stmt.kind, stmt.span)
         if stmt.source.value == stmt.target.value and stmt.source.value in declared:
             errors.append(_resolve_error(Code.ENDPOINT, stmt.target.span,
                                          "Self edges are unsupported.",
@@ -250,17 +258,63 @@ def resolve(document: Document, config: ProjectConfig,
         placements.append(Placement(stmt.child.value, stmt.anchor.value,
                                     stmt.span, stmt.child.span, stmt.anchor.span))
 
+    def key_entry(entry: _KeyEntry) -> KeyEntry:
+        if entry.arrow is not None:
+            kind, found = message_kind(
+                entry.kind, entry.span,
+                "Remove the arrow to show a shape, or name a message kind." if entry.kind else
+                "Name a message kind after the arrow, or map call to a message provider under "
+                "[kinds].")
+        else:
+            kind = entry.kind.value
+            found = kind_role(kind, entry.kind.span, (Role.NODE, Role.TRANSIT, Role.CONTAINER), "item",
+                              f'Write -> {kind} "label" to show a line.')
+        role = found[1] if found else Role.MESSAGE
+        return KeyEntry(kind, role, entry.label, entry.span,
+                        entry.arrow is not None and entry.arrow.value == "-->",
+                        style_ref(entry.style, role if found else None),
+                        entry.kind.span if entry.kind else None)
+
+    key = None
+    if document.key is not None:
+        key = DiagramKey(tuple(map(key_entry, document.key.entries)), document.key.span)
     if errors:
         raise DiagramError(errors)
     title = document.title.text if document.title is not None else None
     diagram = ResolvedDiagram(source, root, tuple(order), tuple(messages),
-                              tuple(placements), title=title)
+                              tuple(placements), title=title, key=key)
+    if key is not None:
+        errors = _check_key(key, diagram)
+        if errors:
+            raise DiagramError(errors)
     resolved = resolve_styles(diagram, config, providers)
     errors = check_styles(diagram, resolved, config, providers)
     if errors:
         raise DiagramError(errors)
     return ResolvedDiagram(source, root, tuple(order), tuple(messages),
-                           tuple(placements), resolved, title)
+                           tuple(placements), resolved, title, key)
+
+
+def _check_key(key: DiagramKey, diagram: ResolvedDiagram) -> list[Diagnostic]:
+    """Entries that repeat another one or stand for nothing drawn."""
+    errors: list[Diagnostic] = []
+    seen: dict[tuple, KeyEntry] = {}
+    for entry in key.entries:
+        name = entry.style.name if entry.style else None
+        first = seen.setdefault((entry.kind, entry.dashed, name), entry)
+        if first is not entry:
+            errors.append(_resolve_error(Code.DUPLICATE, entry.span,
+                                         "The key already has an entry for these items.",
+                                         "Remove one of the two entries.",
+                                         (Related(first.span, "first entry"),)))
+        elif not matches(entry, diagram):
+            near = next(iter(matches(entry, diagram, exact=False)), None)
+            errors.append(_resolve_error(
+                Code.UNKNOWN, entry.span, "This key entry matches nothing in the diagram.",
+                f'Write {entry_form(near)} "label" to match the {entry.kind} cited here, or remove '
+                "the entry." if near is not None else "Remove the entry or correct its kind.",
+                (Related(near.span, f"a {entry.kind} drawn here"),) if near is not None else ()))
+    return errors
 
 
 def _check_placement(stmt: _PlacementStmt, document: Document, root: Frame,

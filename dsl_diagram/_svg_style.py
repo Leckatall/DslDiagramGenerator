@@ -467,12 +467,20 @@ def _title_check(look: ShapeStyle, mode: ColourMode) -> _Check:
                   text_minimum(style.size_px, style.weight), "title_colour", "canvas surface")
 
 
+def _key_check(look: ShapeStyle, mode: ColourMode) -> _Check:
+    """The key's labels sit on the canvas too."""
+    style = look.text(TextRole.LABEL)
+    return _Check("diagram key text", style.colour.mode(mode), (),
+                  text_minimum(style.size_px, style.weight), "label_colour", "canvas surface")
+
+
 def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
     """Contrast findings (CONFIG) for every look and mode, deduplicated by
     location and mode. Text is measured against its backdrop composited
     over the canvas surface; lines and heads against the surface. Outlines
     are not checked. Legacy palettes are checked as one look. A diagram
-    title in the default colour is reported at the title itself."""
+    title in the default colour is reported at the title itself, and the key's
+    text at its mode's palette ink, else at the key."""
     canvas_ = canvas(scene, config)
     found: dict[tuple, Diagnostic] = {}
     looks: Sequence[ShapeStyle | EdgeStyle] = scene.looks
@@ -484,7 +492,9 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
         surface = _backdrop((1.0, 1.0, 1.0), canvas_.surface.mode(mode))
         for index, look in enumerate(looks):
             titled = scene.title is not None and not legacy and index == scene.title.look
-            for check in [_title_check(look, mode)] if titled else _checks(look, mode):
+            keyed = scene.key is not None and not legacy and index == scene.key.look
+            for check in ([_title_check(look, mode)] if titled else
+                          [_key_check(look, mode)] if keyed else _checks(look, mode)):
                 if check.fg == _NONE:
                     continue
                 back = _backdrop(surface, *check.layers)
@@ -501,6 +511,10 @@ def contrast(scene: Scene, config: ProjectConfig) -> tuple[Diagnostic, ...]:
                     span = (look.sources.get(f"{mode.value}.title_colour") or span
                             or scene.title.span)
                     fix = ("Set colour under [title] to one with more contrast, or set "
+                           "contrast_check.")
+                elif keyed:
+                    span = look.sources.get(f"{mode.value}.label_colour") or scene.key.span
+                    fix = (f"Set ink under [{mode.value}] to one with more contrast, or set "
                            "contrast_check.")
                 key = (dotted, span, mode, check.what)
                 if key in found:

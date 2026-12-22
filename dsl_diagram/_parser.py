@@ -97,19 +97,45 @@ class _TitleStmt:
 
 
 @dataclass(frozen=True)
+class _KeyEntry:
+    """``-> [kind] [@style] "label"``, the same with ``-->``, or
+    ``kind [@style] "label"`` for a shape (no ``arrow``)."""
+
+    label: Text
+    span: Span
+    arrow: _Token | None = None
+    kind: _Token | None = None
+    style: _Token | None = None
+
+
+@dataclass(frozen=True)
+class _KeyBlock:
+    """``key {``, its entries and the closing ``}``. ``span`` covers the
+    opening line, ``open_span`` and ``close_span`` the braces."""
+
+    span: Span
+    open_span: Span
+    close_span: Span
+    entries: tuple[_KeyEntry, ...]
+
+
+@dataclass(frozen=True)
 class Document:
-    """Parsed statements: the declaration tree plus root-level relations and
-    the diagram's title."""
+    """Parsed statements: the declaration tree plus root-level relations, the
+    diagram's title and its key."""
 
     source: str
     root: _Block
     messages: tuple[_MessageStmt, ...]
     placements: tuple[_PlacementStmt, ...]
     title: _TitleStmt | None = None
+    key: _KeyBlock | None = None
 
 
-Statement: TypeAlias = _Decl | _Block | _MessageStmt | _PlacementStmt | _TitleStmt | _Token
-"""One parsed line. A ``_Block`` opens a frame; a ``_Token`` is its closing ``}``."""
+Statement: TypeAlias = (_Decl | _Block | _MessageStmt | _PlacementStmt | _TitleStmt | _KeyBlock
+                        | _Token)
+"""One parsed line, or a whole key. A ``_Block`` opens a frame; a ``_Token`` is
+its closing ``}``."""
 
 
 def _join(a: Span, b: Span) -> Span:
@@ -135,7 +161,7 @@ _FORMS = ('Write one statement per line: '
           'id = kind "title" ["description"] ["type" | type "type"] [@style], '
           'kind "title" [across|down] [@style] {, }, '
           'a -> b "label" [kind] [via t] [@style] (--> for a dashed line), '
-          'title "text", '
+          'title "text", key { with its entries, '
           "or child under anchor. Imports and code are not supported.")
 
 
@@ -147,8 +173,9 @@ def _is_control(char: str) -> bool:
     return unicodedata.category(char) == "Cc"
 
 
-def _tokenize(line: str, number: int, source: str) -> list[_Token]:
-    tokens: list[_Token] = []
+def _tokenize(line: str, number: int, source: str, tokens: list[_Token]) -> None:
+    """Append the tokens of ``line``. Raises _LineError at the first that is
+    malformed; the ones before it stay in ``tokens``."""
     i, n = 0, len(line)
     while i < n:
         c = line[i]
@@ -191,7 +218,6 @@ def _tokenize(line: str, number: int, source: str) -> list[_Token]:
                           f"Unexpected character {c!r}.",
                           "Remove it; only IDs, strings, =, ->, -->, { and } "
                           "are allowed.")
-    return tokens
 
 
 def _string(line: str, start: int, number: int, source: str,
@@ -447,18 +473,156 @@ def _statement(tokens: list[_Token]) -> Statement:
     raise _syntax(span, "Unrecognised statement.")
 
 
+# ---------------------------------------------------------------------------
+# The key
+# ---------------------------------------------------------------------------
+
+_KEY_FORMS = ('Write -> [kind] [@style] "label" or --> [kind] [@style] "label" for a line, '
+              'or kind [@style] "label" for a shape.')
+_KEY_OPENER = "Write key { alone on its line, then one entry per line, then }."
+
+
+def _opens_key(tokens: list[_Token]) -> bool:
+    """True for ``key {`` and for a malformed attempt at it. ``key`` as an ID
+    or as a frame's kind is not one."""
+    if len(tokens) < 2 or (tokens[0].type, tokens[0].value) != (_ID, "key"):
+        return False
+    second = tokens[1]
+    return (second.type not in (_STR, _EQ, _ARROW) and second.value != "under"
+            and any(token.type == _LBRACE for token in tokens))
+
+
+def _check_opener(tokens: list[_Token]) -> None:
+    """Raise _LineError when more than ``key {`` stands on its line."""
+    if tokens[1].type != _LBRACE:
+        raise _syntax(tokens[1].span, "A key takes no name, direction or style.", _KEY_OPENER)
+    if len(tokens) > 2:
+        raise _syntax(tokens[2].span, "Expected the end of the line after key {.", _KEY_OPENER)
+
+
+class _KeyReader:
+    """The lines of one key. ``errors`` are kept apart from the document's:
+    when the closing ``}`` is missing, the lines after it were never entries
+    and only the open brace is reported. A line that is not ``whole`` ended at
+    a malformed token, already reported: only its braces count."""
+
+    def __init__(self, tokens: list[_Token]):
+        self.span = _join(tokens[0].span, tokens[-1].span)
+        self.open_span = next(token.span for token in tokens if token.type == _LBRACE)
+        ends = [token.span for token in tokens if token.type == _RBRACE]
+        unclosed = sum(token.type == _LBRACE for token in tokens) - len(ends)
+        self.close_span: Span | None = ends[-1] if unclosed <= 0 else None
+        self.entries: list[_KeyEntry] = []
+        self.errors: list[Diagnostic] = []
+        self.depth = max(0, unclosed - 1)  # open braces of a misplaced block
+
+    def read(self, tokens: list[_Token], whole: bool) -> None:
+        """Take one line. Raises _LineError."""
+        first = tokens[0]
+        blocks = any(token.type == _LBRACE for token in tokens)
+        opens = blocks and tokens[-1].type != _RBRACE
+        end = next((token for token in tokens if token.type == _RBRACE), None)
+        closes = end is not None and (end is first or not blocks)
+        if self.depth:
+            self.depth += opens - closes
+        elif closes:
+            self.close_span = end.span
+            if whole and end is not first:
+                raise _syntax(end.span, "The closing } of a key goes on its own line.",
+                              "Move it to the next line.")
+            if whole:
+                cur = _Cursor(tokens, first.span)
+                cur.take(_RBRACE, "}")
+                cur.end()
+        elif blocks:
+            self.depth += opens
+            if not whole:
+                return
+            raise _syntax(_join(first.span, tokens[-1].span), "A key holds entries only.",
+                          "Move the block outside the key, or close the key with } before it.")
+        elif whole:
+            self.entries.append(_key_entry(tokens))
+
+    def block(self) -> _KeyBlock:
+        return _KeyBlock(self.span, self.open_span, self.close_span, tuple(self.entries))
+
+
+def _key_entry(tokens: list[_Token]) -> _KeyEntry:
+    span = _join(tokens[0].span, tokens[-1].span)
+    cur = _Cursor(tokens, span)
+    first = tokens[0]
+    if first.type == _ID and len(tokens) > 1 and tokens[1].type == _ARROW:
+        raise _syntax(first.span, "A key entry names no elements.",
+                      f'Write only the arrow, its kind and style: {tokens[1].value} "label".')
+    if first.type == _ID and len(tokens) > 1 and tokens[1].type == _EQ:
+        raise _syntax(first.span, "A key entry names no elements.",
+                      'Declare elements outside the key; write kind "label" here.')
+    arrow = kind = None
+    if first.type == _ARROW:
+        arrow = cur.take(_ARROW, "an arrow")
+    elif first.type != _ID:
+        raise _syntax(first.span, "A key entry starts with an arrow or a kind.", _KEY_FORMS)
+    if cur.is_(_ID):
+        kind = cur.ident("a kind")
+    style = cur.style()
+    token = cur.peek()
+    if token is None:
+        raise _syntax(span, "A key entry needs a quoted label.", _KEY_FORMS)
+    if token.type == _ID and style is not None and kind is None:
+        raise _syntax(token.span, f"Write the kind before @{style.value}.", _KEY_FORMS)
+    if token.type != _STR:
+        raise _syntax(token.span, "Expected a quoted label.", _KEY_FORMS)
+    label = cur.take(_STR, "a quoted label")
+    token = cur.peek()
+    if token is not None and token.type == _STR:
+        raise _syntax(token.span, "A key entry takes one label.",
+                      "Remove the extra string or join it to the label.")
+    if token is not None and token.type == _STYLE:
+        raise _syntax(token.span, f"Put @{token.value} before the label.",
+                      f'Write @{token.value} "label".')
+    if token is not None and token.type == _ID:
+        raise _syntax(token.span, "Write the kind before the label.",
+                      f'Write {token.value} "label", with any arrow first.')
+    cur.end()
+    return _KeyEntry(label.text, span, arrow, kind, style)
+
+
 def parse(text: str, source: str) -> Document:
     """Parse UTF-8 source text (LF or CRLF). Raises DiagramError."""
     errors: list[Diagnostic] = []
     parsed: list[Statement] = []
+    reader: _KeyReader | None = None  # the key being read
     for number, line in enumerate(text.split("\n"), start=1):
         line = line.removesuffix("\r")
+        tokens: list[_Token] = []
+        whole = True
         try:
-            tokens = _tokenize(line, number, source)
-            if tokens:
+            _tokenize(line, number, source, tokens)
+        except _LineError as error:  # an error whatever the line was meant to be
+            errors.append(error.diagnostic)
+            whole = False
+        if not tokens:
+            continue
+        inside = reader
+        try:
+            if reader is not None:
+                reader.read(tokens, whole)
+            elif _opens_key(tokens):
+                reader = _KeyReader(tokens)
+                if whole:
+                    _check_opener(tokens)
+            elif whole:
                 parsed.append(_statement(tokens))
         except _LineError as error:
-            errors.append(error.diagnostic)
+            (errors if inside is None else inside.errors).append(error.diagnostic)
+        if reader is not None and reader.close_span is not None:
+            errors += reader.errors
+            parsed.append(reader.block())
+            reader = None
+    if reader is not None:
+        errors.append(_parse_error(Code.SYNTAX, reader.open_span,
+                                   "Unmatched opening brace.",
+                                   "Close the key with } on its own line."))
     if errors:
         raise DiagramError(errors)
 
@@ -467,6 +631,7 @@ def parse(text: str, source: str) -> Document:
     messages: list[_MessageStmt] = []
     placements: list[_PlacementStmt] = []
     title: _TitleStmt | None = None
+    key: _KeyBlock | None = None
     for item in parsed:
         if isinstance(item, _Decl):
             stack[-1].children.append(item)
@@ -497,6 +662,22 @@ def parse(text: str, source: str) -> Document:
                                            (Related(title.span, "first title"),)))
             else:
                 title = item
+        elif isinstance(item, _KeyBlock):
+            if len(stack) > 1:
+                errors.append(_parse_error(Code.SYNTAX, item.span,
+                                           "A key must be at root level.",
+                                           "Move it outside every frame."))
+            elif key is not None:
+                errors.append(_parse_error(Code.SYNTAX, item.span,
+                                           "A diagram has one key.",
+                                           "Move these entries into the first key.",
+                                           (Related(key.span, "first key"),)))
+            else:
+                key = item
+                if not item.entries:
+                    errors.append(_parse_error(Code.SYNTAX, item.span,
+                                               "A key must contain an entry.",
+                                               f"Add an entry or remove the key. {_KEY_FORMS}"))
         elif len(stack) > 1:
             form = "message" if isinstance(item, _MessageStmt) else "placement"
             errors.append(_parse_error(Code.SYNTAX, item.span,
@@ -515,10 +696,11 @@ def parse(text: str, source: str) -> Document:
     if not parsed:
         errors.append(_parse_error(Code.SYNTAX, Span(source, 1, 1, 1, 1),
                                    "The diagram is empty.", "Declare an element."))
-    if title is not None and not (root.children or messages or placements):
-        errors.append(_parse_error(Code.SYNTAX, title.span,
-                                   "The diagram has a title but no elements.",
+    band, what = (title, "title") if title is not None else (key, "key")
+    if band is not None and not (root.children or messages or placements):
+        errors.append(_parse_error(Code.SYNTAX, band.span,
+                                   f"The diagram has a {what} but no elements.",
                                    "Declare an element."))
     if errors:
         raise DiagramError(errors)
-    return Document(source, root, tuple(messages), tuple(placements), title)
+    return Document(source, root, tuple(messages), tuple(placements), title, key)

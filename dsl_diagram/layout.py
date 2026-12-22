@@ -18,7 +18,7 @@ stages only read, by convention:
 
 Coordinates are computed unshifted; ``_geometry.Draft`` validates, checks
 the width cap, normalises and paints. ``_bands.add_bands`` then puts the
-diagram's title above the finished scene.
+diagram's title above the finished scene and its key below.
 """
 
 from __future__ import annotations
@@ -61,8 +61,8 @@ def layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
     """Lay out ``diagram``. A ``WIDTH`` failure gains verified ``wrap_px``
     advice when a trial layout fits; trials use ``_layout_once`` and never
     advise again. Style geometry no layout can satisfy fails first, as
-    CONFIG at the winning TOML value, then a title no page can hold. The
-    title is added to the scene a search returns, so it never causes one."""
+    CONFIG at the winning TOML value, then a title or key no page can hold.
+    Both are added to the scene a search returns, so they never cause one."""
     styles = render_styles(diagram, config, providers)
     problems = geometry_problems(styles,
                                  lambda key: next(m.span for m in diagram.messages if m.key == key))
@@ -108,7 +108,8 @@ def _layout_once(diagram: ResolvedDiagram, config, fonts, providers, budget: int
 
 
 def _advice_layout(diagram: ResolvedDiagram, config, fonts, providers) -> Scene:
-    """One advice trial: the finished page, so the advised size counts the title."""
+    """One advice trial: the finished page, so the advised size counts the
+    title and the key."""
     scene = _layout_once(diagram, config, fonts, providers, ADVICE_ATTEMPTS)
     return add_bands(scene, diagram, fonts, render_styles(diagram, config, providers))
 

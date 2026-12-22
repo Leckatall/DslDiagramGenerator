@@ -23,6 +23,7 @@ language/titles
 language/nodes
 language/frames
 language/messages
+language/keys
 language/numbering
 language/styles
 ```

@@ -650,7 +650,7 @@ def reference():
         assert BODY[name].split("\n\n", 1)[1].strip() == read(d / (name + ".diagram")).strip()
     assert "692 752" in python("synthetic")
     assert list(map(int, re.findall(r"\d+", BODY["sum"]))) == [16, 96, 83, 128, 16, 339]
-    assert hashlib.sha256(BODY["grammar"].encode()).hexdigest().startswith("45f51eeecdd0b78d"), LOCATION["grammar"]
+    assert hashlib.sha256(BODY["grammar"].encode()).hexdigest().startswith("6fd8690e606ae51b"), LOCATION["grammar"]
     for family, project in (("Consolas", "build"), ("Arial", "chess")):
         try:
             folder = reference_fonts.locate(family)

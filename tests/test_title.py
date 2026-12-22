@@ -237,6 +237,20 @@ class AdviceTest(unittest.TestCase):
         self.assertEqual(self.draw("W" * 25, width=width).geometry.width, width)
 
 
+def ink(face, text: str, size: int) -> tuple[float, float]:
+    """How far the glyphs of ``text`` reach left and right of its start, each
+    where its advance puts it."""
+    at, left, right = 0, 0, 0
+    for glyph in (face.glyphs[ord(c)] for c in text):
+        left, right = min(left, at + glyph.x_min), max(right, at + glyph.x_max)
+        at += glyph.advance
+    return -left * size / face.units_per_em, max(right, at) * size / face.units_per_em
+
+
+INNER = "[k\u0251\u02de]"
+"""Its second to last glyph reaches past the end of the text."""
+
+
 class InkTest(Base):
     def test_page_contains_all_title_ink(self):
         """Glyphs that reach outside their advance, such as Lato's ``j``, stay
@@ -244,15 +258,13 @@ class InkTest(Base):
         moved, wide = 0, BASE.replace("width = 900", "width = 2000")
         for size in (8, 21, 40, 72):
             extra = f"[title]\nsize = {size}\n"
-            for words in ("jobs", "j", "f", "jobs in jeopardy", "Wolf jaw", "jjjjjjjjjj ffff", LONG):
+            for words in ("jobs", "j", "f", "jobs in jeopardy", "Wolf jaw", "jjjjjjjjjj ffff", LONG, INNER):
                 scene = self.draw(f'title "{words}"\na = job "A"\n', extra, base=wide).geometry
                 face = metrics.load_fonts(load_config(self.config)).face("default", 700)
                 for line in scene.title.lines:
-                    first, last = face.glyphs[ord(line.text[0])], face.glyphs[ord(line.text[-1])]
-                    scale = size / face.units_per_em
-                    half = sum(face.glyphs[ord(c)].advance for c in line.text) * scale / 2
-                    left = line.x - half - max(0, -first.x_min) * scale
-                    right = line.x + half + max(0, last.x_max - last.advance) * scale
+                    half = sum(face.glyphs[ord(c)].advance for c in line.text) * size / face.units_per_em / 2
+                    before, after = ink(face, line.text, size)
+                    left, right = line.x - half - before, line.x - half + after
                     with self.subTest(size=size, line=line.text):
                         self.assertGreaterEqual(left, 0)
                         self.assertLessEqual(right, scene.width)
@@ -280,13 +292,14 @@ class InkTest(Base):
                 self.assertEqual(self.draw(text, extra, base=fits).geometry, scene)
 
 
-def untitled(text: str) -> str:
-    """``text`` with its title line, if any, left blank."""
-    title = parse(text, "t.diagram").title
-    if title is None:
-        return text
-    lines = text.split("\n")
-    lines[title.span.line - 1] = ""
+def bare(text: str) -> str:
+    """``text`` with the lines of its title and key, if any, left blank."""
+    document, lines = parse(text, "t.diagram"), text.split("\n")
+    if document.title is not None:
+        lines[document.title.span.line - 1] = ""
+    if document.key is not None:
+        for number in range(document.key.span.line, document.key.close_span.line + 1):
+            lines[number - 1] = ""
     return "\n".join(lines)
 
 
@@ -297,20 +310,22 @@ def shifted(p, dx, dy):
 class UnchangedGeometryTest(Base):
     def test_routes_only_shift(self):
         """Every renderable example, with and without a title."""
-        own = Path(self.tmp.name) / "own.diagram"  # examples may have a title already
-        own.write_text('title "Its own"\n' + PAIR, encoding="utf-8")
+        own = Path(self.tmp.name) / "own.diagram"  # examples may have a title or key already
+        own.write_text('title "Its own"\n' + PAIR + 'key {\n  job "Service"\n}\n',
+                       encoding="utf-8")
         self.config.write_text(BASE, encoding="utf-8")
         found = [*corpus(), (own, self.config)]
         self.assertGreater(len(found), 20)
         hollow = turns = 0
         for path, config in found:
             with self.subTest(path.name):
-                text = untitled(path.read_text(encoding="utf-8")).rstrip("\n") + "\n"
+                text = bare(path.read_text(encoding="utf-8")).rstrip("\n") + "\n"
                 plain, titled = (
                     dsl_diagram.render(body, source=str(path), config=config,
                                        providers=["elbow"], alt="T").geometry
                     for body in (text, text + 'title "A title of several words"\n'))
                 self.assertIsNone(plain.title)
+                self.assertIsNone(plain.key)
                 dx = (titled.width - plain.width) // 2
                 dy = titled.title.rect.height + _bands.TITLE_GAP
                 self.assertEqual(titled.height, plain.height + dy)

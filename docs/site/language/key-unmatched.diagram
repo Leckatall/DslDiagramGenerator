@@ -1,0 +1,4 @@
+api = component "API" @highlight
+key {
+    component "Partner API"
+}

@@ -1,0 +1,13 @@
+group "Lookup" across {
+    app = component "Client"
+    api = component "API" @highlight
+}
+app -> api "Read"
+api --> app "Result"
+
+key {
+    -> "Request"
+    --> "Reply"
+    component "Our service"
+    component @highlight "Partner API"
+}

@@ -2,6 +2,8 @@
 
 `wrap_px` controls message labels. `content_wrap_px` controls descriptions, types and transit subtitles. Both are targets. An unbreakable word can exceed the target. Node titles, transit titles and frame headings stay on one line. A [diagram title](../language/titles.md#wrapping) wraps to the width of the drawing.
 
+A [key](../language/keys.md#wrapping-and-width) wraps entries into rows. Each label can wrap beside its sample, independently of both wrap targets.
+
 ## Message labels
 
 At `wrap_px = 120` the first line ends after “customer”.

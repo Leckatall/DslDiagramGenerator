@@ -1,6 +1,6 @@
 # Grammar, identifiers and strings
 
-A diagram is a UTF-8 text file with one statement per line. Use LF or CRLF line endings. Spaces and tabs separate words. Indentation and blank lines have no effect. Put each closing brace on a separate line. The language has no comments, interpolation, includes or multiline strings.
+A diagram is a UTF-8 text file with one statement or key entry per line. Use LF or CRLF line endings. Spaces and tabs separate words. Indentation and blank lines have no effect. Put each closing brace on a separate line. The language has no comments, interpolation, includes or multiline strings.
 
 ## Statements
 
@@ -13,16 +13,20 @@ open      = kind string [ "across" | "down" ] [ style ] "{"
 close     = "}"
 message   = id ( "->" | "-->" ) id string [ kind ] [ "via" id ] [ style ]
 placement = id "under" id
+key       = "key" "{" newline ( entry newline )+ "}"
+entry     = ( "->" | "-->" ) [ kind ] [ style ] string | kind [ style ] string
 style     = "@" id
 kind      = id
 id        = [A-Za-z_][A-Za-z0-9_]*
 ```
 
-Only [elements](nodes.md) and [frames](frames.md) can occur inside frames. Write the optional [diagram title](titles.md), [messages](messages.md) and [placement constraints](../layout/under.md) at the outermost level. Messages and placements can refer to elements declared later. Every frame needs at least one child.
+Only [elements](nodes.md) and [frames](frames.md) can occur inside frames. Write the optional [diagram title](titles.md), [key](keys.md), [messages](messages.md) and [placement constraints](../layout/under.md) at the outermost level. Messages and placements can refer to elements declared later. Every frame needs at least one child.
+
+In a key, `newline` marks a line break and `+` means one or more entries. Put the label last.
 
 ## Identifiers
 
-Identifiers are case-sensitive. `log_1` and `Log_1` name different elements. `1log` fails at the first character. Reserve `via`, `under`, `across` and `down`. Both `type` and `title` can be identifiers.
+Identifiers are case-sensitive. `log_1` and `Log_1` name different elements. `1log` fails at the first character. Reserve `via`, `under`, `across` and `down`. `type`, `title` and `key` can be identifiers.
 
 An element ID must be unique throughout the file, even across separate frames. Two elements may have identical titles. A [kind](../configuration/kinds.md) belongs to a different namespace, so `component = component "API"` is valid with the starter settings.
 

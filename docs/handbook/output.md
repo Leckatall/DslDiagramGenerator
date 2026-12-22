@@ -98,13 +98,18 @@ tests a successful render followed by a failed one at a narrower width.
 
 ## Inspect the SVG
 
-[`render_svg`](../../dsl_diagram/svg.py#L398) takes the scene's
+[`render_svg`](../../dsl_diagram/svg.py#L428) takes the scene's
 natural dimensions for `width`, `height` and the `viewBox`. The root has
 `role="img"` and `aria-labelledby` pointing to a `<title>` containing
 the escaped alternative text. When `Scene.title` is present, the SVG
 description starts with the diagram title before the messages. The
 writer paints one `<text>` per title line above the drawing, after the
 background and before frames, nodes and messages in ordinal order.
+
+When `Scene.key` is present, the writer finishes with the rule, samples
+and labels. Each arrow sample is a group with class `sample` and no
+`data-edge`. Count only message groups when checking the number of
+arrows in the drawing. The description ends with the key entries.
 
 If a character cannot appear in XML, check where the text came from.
 The [paint checks](../../dsl_diagram/_provider_checks.py)
@@ -131,7 +136,7 @@ Three details explain many apparent differences between XML and geometry.
    the fallback face may draw wider text at the same coordinates.
 
 When inlining several diagrams, pass a different `instance` for each.
-The Python and CLI default is `diagram`. [`instance_prefix`](../../dsl_diagram/svg.py#L99)
+The Python and CLI default is `diagram`. [`instance_prefix`](../../dsl_diagram/svg.py#L103)
 encodes the key for XML IDs and CSS selectors. Repeating it also repeats
 the title ID. Sphinx supplies a key such as `page#1` automatically.
 

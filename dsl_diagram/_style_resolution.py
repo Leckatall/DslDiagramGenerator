@@ -260,6 +260,18 @@ class _Resolver:
         return ShapeStyle(none, none, none, none, 0, 0, SOLID, None,
                           ((TextRole.TITLE, text),), sources)
 
+    def key(self) -> ShapeStyle:
+        """The look of the key's labels and rule, from the palette alone. Each
+        mode's ink has its own source, so neither mode cites the other's."""
+        text = TextStyle(DEFAULT_FONT, self.config.label_px, 400,
+                         ModeColour(self.config.light.ink, self.config.dark.ink))
+        line = ModeColour(self.config.light.line, self.config.dark.line)
+        none = ModeColour("none", "none")
+        spans = {mode: self.config.value_spans.get(f"{mode.value}.ink") for mode in MODES}
+        return ShapeStyle(none, line, none, none, 0, 0, SOLID, None, ((TextRole.LABEL, text),),
+                          {f"{mode.value}.label_colour": span for mode, span in spans.items()
+                           if span is not None})
+
     # -- layers ------------------------------------------------------------
 
     def layers(self, role: Role, kind: str | None, groups: Iterable[Frame],
@@ -386,7 +398,8 @@ def _resolve(diagram: ResolvedDiagram, config: ProjectConfig,
         common = _common(*(parents.get(end, ()) for end in ends))
         messages[message.key] = resolver.edge(message, _chain(diagram, common))
     title = resolver.title() if diagram.title is not None else None
-    return ResolvedStyles(resolver.canvas, frames, elements, messages, title)
+    key = resolver.key() if diagram.key is not None else None
+    return ResolvedStyles(resolver.canvas, frames, elements, messages, title, key)
 
 
 def resolve_styles(diagram: ResolvedDiagram, config: ProjectConfig,

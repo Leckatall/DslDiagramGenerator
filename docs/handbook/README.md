@@ -84,13 +84,14 @@ combines the resulting coordinates into rectangles, arrows and label boxes.
 **Geometry is checked before output.** [`Draft.scene`](../../dsl_diagram/_geometry.py)
 checks the routes, measures the drawing and applies the cap. On `WIDTH`,
 [advice](walkthrough.md#keep-the-original-words) can explain how to fit
-the diagram. For a diagram title, [`check_bands`](../../dsl_diagram/_bands.py)
-checks glyphs and indivisible words before layout. After layout,
-`add_bands` wraps the title to the drawing's width and shifts the whole
-drawing to make room. Width advice includes the title in the reported size.
+the diagram. [`check_bands`](../../dsl_diagram/_bands.py) checks title and key
+text and compares line samples before layout. Shape samples need the
+painted rectangles, so [`flow_key`](../../dsl_diagram/_key.py) compares
+them after layout. `add_bands` fits the title and key independently to
+the drawing's width. Width advice includes both in the reported size.
 On success, the
 [`Scene`](../../dsl_diagram/_scene.py) holds the boxes, text and
-arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L398) serialises.
+arrow geometry that [`render_svg`](../../dsl_diagram/svg.py#L428) serialises.
 The SVG also uses the project's palettes and font family. The Python
 result keeps both geometry and markup. If an arrow looks wrong, compare
 `result.geometry.edge(3).points` with the group marked `data-edge="3"` in

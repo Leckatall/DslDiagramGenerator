@@ -14,6 +14,8 @@ one ``<g data-edge="N">`` per message in ordinal order holding the shaft
 rounded), the head (a ``polygon``, or an even-odd ``path`` ring when
 hollow), an optional label backing ``rect`` and a ``text`` of ``tspan``
 label lines. Arcs come from the scene's ``radii``; turn ends stay integers.
+The diagram's key comes last: a thin rule, then per entry a sample (a ``rect``,
+or a ``<g class="sample">`` without ``data-edge``) and a ``text`` per line.
 
 Colours come from ``_svg_style`` (C5): every painted element carries its
 look's slot class ``k<n>`` and its paint-token classes. Stroke widths, font
@@ -51,6 +53,8 @@ from .model import (
     Role,
     Scene,
     SceneEdge,
+    SceneKey,
+    SceneKeyLine,
     SceneTitle,
     Spacing,
     Span,
@@ -261,6 +265,28 @@ class _Writer:
             out.append(f'<text class="diagram-title {classes}"{attributes}>{self.literal(line.text)}</text>')
         return out
 
+    def key(self, key: SceneKey) -> list[str]:
+        """The rule, then each entry's sample and its label, one ``text`` per
+        line. Samples take the look of the items they stand for."""
+        out = [self.rect(key.rule, "rule", key.look)]
+        for entry in key.entries:
+            self.span = entry.span
+            if isinstance(entry.sample, SceneKeyLine):
+                out.append(self.line_sample(entry.sample, entry.look))
+            else:
+                out.append(self.rect(entry.sample, "sample", entry.look))
+            for line in entry.label:
+                classes, attributes = self.text_attributes(line, TextRole.LABEL, key.look)
+                out.append(f'<text class="diagram-key {classes}"{attributes}>'
+                           f"{self.literal(line.text)}</text>")
+        return out
+
+    def line_sample(self, sample: SceneKeyLine, look: int) -> str:
+        self.paints.update(("stroke-line", "fill-none", "fill-line"))
+        w = self.width(sample.width, look)
+        return (f'<g class="sample k{look}">{_shaft(sample.shaft, sample.dash, (), w)}'
+                f"{_head(sample.head, sample.head_inner)}</g>")
+
     def edge(self, edge: SceneEdge) -> str:
         self.paints.update(("stroke-line", "fill-none", "fill-line"))
         key = _int(edge.key, "edge key")
@@ -274,13 +300,7 @@ class _Writer:
         if edge.via is not None:
             attributes.append(f'data-via="{_escape(edge.via, "edge via")}"')
         w = self.width(edge.width, look)
-        parts = [_shaft(edge, w)]
-        if edge.head_inner is not None:
-            parts.append(f'<path class="head hollow fill-line"'
-                         f' d="{_ring(edge.head)} {_ring(edge.head_inner)}"/>')
-        else:
-            parts.append(f'<polygon class="head fill-line"'
-                         f' points="{_points(edge.head, "head", 3)}"/>')
+        parts = [_shaft(edge.shaft, edge.dash, edge.radii, w), _head(edge.head, edge.head_inner)]
         if edge.backing:
             r = edge.label_rect
             parts.append(f'<rect class="backing" x="{_int(r.x, "backing x")}"'
@@ -304,15 +324,22 @@ def _path(points: Sequence[Point], what: str) -> str:
     )
 
 
-def _shaft(edge: SceneEdge, w: int) -> str:
+def _shaft(shaft: Sequence[Point], dash: Sequence[int], radii: Sequence[int], w: int) -> str:
     """The shaft: a polyline, or a path when a turn is rounded."""
-    shaft = _points(edge.shaft, "shaft", 2)
-    dash = _dash(edge.dash, "shaft")
-    radii = _radii(edge.shaft, edge.radii)
+    points = _points(shaft, "shaft", 2)
+    dashes = _dash(dash, "shaft")
+    radii = _radii(shaft, radii)
     if not any(radii):
-        return f'<polyline class="shaft stroke-line fill-none w{w}" points="{shaft}"{dash}/>'
+        return f'<polyline class="shaft stroke-line fill-none w{w}" points="{points}"{dashes}/>'
     return (f'<path class="shaft stroke-line fill-none w{w}"'
-            f' d="{_shaft_d(edge.shaft, radii)}"{dash}/>')
+            f' d="{_shaft_d(shaft, radii)}"{dashes}/>')
+
+
+def _head(head: Sequence[Point], inner: Sequence[tuple[float, float]] | None) -> str:
+    """The arrowhead: a polygon, or an even-odd ring when hollow."""
+    if inner is not None:
+        return f'<path class="head hollow fill-line" d="{_ring(head)} {_ring(inner)}"/>'
+    return f'<polygon class="head fill-line" points="{_points(head, "head", 3)}"/>'
 
 
 def _radii(shaft: Sequence[Point], radii: Sequence[int]) -> tuple[int, ...]:
@@ -379,7 +406,7 @@ def describe(scene: Scene) -> str:
     """The diagram's title, then the relationships in ordinal order, from
     literal titles and labels: ``Login. 1. Client to Server: Sends request.``
     (G15, for ``aria-describedby``). A numbered label's own ``N.`` prefix is
-    not repeated."""
+    not repeated. The key comes last: ``Key: solid arrow: Request.``"""
     parts = [_sentence(scene.title.text)] if scene.title is not None else []
     for edge in sorted(scene.edges, key=lambda e: e.key):
         label = " ".join(line.text for line in edge.label).strip()
@@ -388,6 +415,9 @@ def describe(scene: Scene) -> str:
         sentence = f"{edge.key}. {_title(edge.source, scene)} to {_title(edge.target, scene)}{via}"
         sentence += f": {label}" if label else ""
         parts.append(_sentence(sentence))
+    for n, entry in enumerate(scene.key.entries if scene.key is not None else ()):
+        words = entry.words if n else f"Key: {entry.words}"
+        parts.append(_sentence(f"{words[0].upper()}{words[1:]}: {entry.text}"))
     return " ".join(parts)
 
 
@@ -445,6 +475,9 @@ def render_svg(
     for edge in sorted(scene.edges, key=lambda e: e.key):
         writer.span = edge.span
         body.append(writer.edge(edge))
+    if scene.key is not None:
+        writer.span = scene.key.span
+        body += writer.key(scene.key)
     writer.span = None
     description = describe(scene)
     desc_id = f"{prefix}-desc"

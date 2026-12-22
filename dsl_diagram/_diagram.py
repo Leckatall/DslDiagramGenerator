@@ -127,11 +127,34 @@ class Placement:
 
 
 @dataclass(frozen=True)
+class KeyEntry:
+    """One line of the key: the items it stands for and their label. A message
+    entry matches the arrow as written (``dashed``); ``kind`` is resolved, and
+    ``kind_span`` is None when the default ``call`` applies."""
+
+    kind: str
+    role: Role
+    label: Text
+    span: Span
+    dashed: bool = False
+    style: StyleRef | None = None
+    kind_span: Span | None = None
+
+
+@dataclass(frozen=True)
+class DiagramKey:
+    """The diagram's key; ``span`` covers its opening line."""
+
+    entries: tuple[KeyEntry, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
 class ResolvedDiagram:
     """``styles`` is filled by ``language.resolve`` and serves the whole
     render; it is None only in hand-built diagrams, whose consumers call
     ``fallback_styles(diagram, config)``. ``title`` is the diagram's own
-    title, if it has one."""
+    title and ``key`` its key, if it has them."""
 
     source: str
     root: Frame
@@ -140,6 +163,7 @@ class ResolvedDiagram:
     placements: tuple[Placement, ...]  # statement order
     styles: ResolvedStyles | None = None
     title: Text | None = None
+    key: DiagramKey | None = None
 
     def element(self, id: str) -> Element:
         for element in self.elements:

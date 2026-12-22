@@ -12,7 +12,9 @@ from __future__ import annotations
 import functools
 import hashlib
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
+from typing import TypeAlias
 
 from ._style import DEFAULT_FONT, TextRole, TextStyle
 from ._text_metrics import BOLD_WEIGHT, REGULAR_WEIGHT
@@ -221,17 +223,43 @@ def line_width(face: FontMetrics, text: str, size_px: int) -> int:
     return -(-units * size_px // face.units_per_em)
 
 
+def _reach(face: FontMetrics, text: str) -> tuple[int, int, int]:
+    """``(left, advance, right)`` in font units: how far the ink of ``text``
+    reaches before its start, its advance width, and how far advance and ink
+    reach after the start. Every glyph counts, not only the first and last: a
+    wide one can reach past a narrow last one."""
+    at = left = right = 0
+    for glyph in (face.glyphs[ord(c)] for c in text):
+        left, right = min(left, at + glyph.x_min), max(right, at + glyph.x_max)
+        at += glyph.advance
+    return -left, at, max(right, at)
+
+
 def centred_sides(face: FontMetrics, text: str, size_px: int) -> tuple[int, int]:
     """Whole pixels a line needs left and right of its centre when its
     advance width is centred there: half the advance plus that side's ink
-    overhang. Their sum is ``line_width`` or up to 1 px more."""
-    first, last = face.glyphs[ord(text[0])], face.glyphs[ord(text[-1])]
-    advance = sum(face.glyphs[ord(c)].advance for c in text)
+    overhang."""
+    left, advance, right = _reach(face, text)
 
-    def side(overhang: int) -> int:
-        return -(-(advance + 2 * overhang) * size_px // (2 * face.units_per_em))
+    def side(doubled: int) -> int:
+        return -(-doubled * size_px // (2 * face.units_per_em))
 
-    return side(max(0, -first.x_min)), side(max(0, last.x_max - last.advance))
+    return side(advance + 2 * left), side(2 * right - advance)
+
+
+def start_sides(face: FontMetrics, text: str, size_px: int) -> tuple[int, int]:
+    """Whole pixels a line needs left and right of its start: its left ink
+    overhang, then the advance and the right one."""
+    left, _, right = _reach(face, text)
+
+    def pixels(units: int) -> int:
+        return -(-units * size_px // face.units_per_em)
+
+    return pixels(left), pixels(right)
+
+
+Sides: TypeAlias = Callable[[FontMetrics, str, int], tuple[int, int]]
+"""The room a placed line needs either side of its anchor point."""
 
 
 def default_text_style(config: ProjectConfig, role: TextRole) -> TextStyle:
@@ -263,12 +291,13 @@ def label_prefix(message: Message, config: ProjectConfig) -> str:
 
 def measure_text(text: Text, style: TextStyle, fonts: Fonts, *, role: TextRole,
                  prefix: str = "", wrap: int | None = None,
-                 chosen: Span | None = None, centred: bool = False) -> TextBlock:
+                 chosen: Span | None = None, sides: Sides | None = None) -> TextBlock:
     """Measure ``prefix`` + ``text`` with the face, size and weight of
     ``style``: one line, or wrapped greedily at ``wrap``. Each line's ink,
     from the glyphs it uses, lies inside its line box. ``chosen`` is the
-    style setting that picked the face, cited by GLYPH. ``centred`` wraps by
-    the room a centred line needs (``centred_sides``). Raises GLYPH."""
+    style setting that picked the face, cited by GLYPH. ``sides`` wraps by
+    the room a line needs once placed (``centred_sides`` or ``start_sides``)
+    instead of its width. Raises GLYPH."""
     face, size = fonts.face(style.font, style.weight), style.size_px
     _check_text(text, face, role, chosen)
     missing = face.missing(prefix)
@@ -288,7 +317,7 @@ def measure_text(text: Text, style: TextStyle, fonts: Fonts, *, role: TextRole,
     if wrap is None:
         lines = (prefix + text.display,)
     else:
-        room = (lambda line: sum(centred_sides(face, line, size))) if centred else measure
+        room = measure if sides is None else lambda line: sum(sides(face, line, size))
         lines = _greedy(prefix, text.display, wrap, room)
     widths = tuple(measure(line) for line in lines)
     height, baseline = line_box(face, size, lines, role)

@@ -10,7 +10,7 @@ A project is a closed TOML document. Unknown keys, duplicate assignments and val
 | `wrap_px` | `120` | Positive integer. [Message wrap target](../layout/wrapping.md). |
 | `numbered` | `true` | Boolean. Display the ordinal on each message. |
 | `title_px` | `16` | Positive integer. Base size for node and transit titles and frame headings. |
-| `label_px` | `15` | Positive integer. Base size for other text. |
+| `label_px` | `15` | Positive integer. Size for [key labels](../language/keys.md#reading-the-samples) and base size for other text. |
 | `font` | `"Lato"` | Nonblank family name matching the faces. |
 | `regular` | `"fonts/Lato-Regular.ttf"` | Nonblank path to the 400 face. |
 | `bold` | `"fonts/Lato-Bold.ttf"` | Nonblank path to the 700 face. |

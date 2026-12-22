@@ -74,6 +74,8 @@ b -> a "Result" notification
 
 :::
 
+In a [diagram key](keys.md#writing-entries), write `-> notification "Reply"` for the second message. Keep the same arrow and kind and put the label last.
+
 ## Optional parts
 
 ```text

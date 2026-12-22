@@ -14,8 +14,7 @@
 [toc]
 Introduction = ["quickstart", "reference"]
 "Language reference" = ["language/syntax", "language/titles", "language/nodes", "language/frames",
-                        "language/messages",
-                        "language/numbering", "language/styles"]
+                        "language/messages", "language/keys", "language/numbering", "language/styles"]
 Layout = ["layout/order", "layout/across", "layout/down", "layout/nesting", "layout/under",
           "layout/width", "layout/wrapping"]
 "Message routing" = ["routing/direct", "routing/bypass", "routing/via", "routing/limits"]
@@ -65,6 +64,7 @@ fragments = [
 #   left_of / above   [a, b]: a ends before b starts on that axis
 #   text              strings that must appear in the SVG text
 #   title_lines       visible lines of the diagram title, in order
+#   key_rows          key labels grouped by row, in reading order
 #   look              {target = {attribute = value}}: a node ID or edge
 #                     number; colours compare the light value unless the
 #                     path ends in .dark; text roles by name (title.weight)
@@ -108,6 +108,14 @@ look = { "1" = { dash = [] }, "2" = { dash = [7, 4] } }
 text = ["Read", "Result"]
 left_of = [["a", "b"]]
 look = { "1" = { dash = [] }, "2" = { dash = [7, 4] } }
+
+[examples."language/key"]
+key_rows = [["Request", "Reply"], ["Our service", "Partner API"]]
+left_of = [["app", "api"]]
+look = { "1" = { dash = [] }, "2" = { dash = [7, 4] }, api = { stroke = "#c0392b", stroke_width = 3 } }
+
+[examples."language/key-unmatched"]
+error = "UNKNOWN 3:5"
 
 [examples."language/plain"]
 above = [["a", "b"]]
@@ -277,46 +285,48 @@ styles = ["fill", "stroke", "stroke_width", "radius", "dash", "header_fill", "di
 [features.grammar]
 statement = "docs/spec.md#L70"
 title = "docs/spec.md#L71"
-element = "docs/spec.md#L72"
-description = "docs/spec.md#L72"
-type = "docs/spec.md#L72"
-frame = "docs/spec.md#L73"
-across = "docs/spec.md#L73"
-down = "docs/spec.md#L73"
-message = "docs/spec.md#L74"
-dashed_arrow = "docs/spec.md#L113"
-message_kind = "docs/spec.md#L107"
-via = "docs/spec.md#L74"
-style = "docs/spec.md#L75"
-under = "docs/spec.md#L76"
-identifier = "docs/spec.md#L78"
-escape = "docs/spec.md#L85"
-kind_alias = "docs/spec.md#L106"
-numbering = "docs/spec.md#L111"
+key = "docs/spec.md#L72"
+key_entry = "docs/spec.md#L73"
+element = "docs/spec.md#L74"
+description = "docs/spec.md#L74"
+type = "docs/spec.md#L74"
+frame = "docs/spec.md#L75"
+across = "docs/spec.md#L75"
+down = "docs/spec.md#L75"
+message = "docs/spec.md#L76"
+dashed_arrow = "docs/spec.md#L121"
+message_kind = "docs/spec.md#L115"
+via = "docs/spec.md#L76"
+style = "docs/spec.md#L77"
+under = "docs/spec.md#L78"
+identifier = "docs/spec.md#L80"
+escape = "docs/spec.md#L87"
+kind_alias = "docs/spec.md#L114"
+numbering = "docs/spec.md#L119"
 
 [features.layout]
-declaration_order = "docs/spec.md#L116"
-default_down = "docs/spec.md#L127"
-nesting = "docs/spec.md#L130"
+declaration_order = "docs/spec.md#L131"
+default_down = "docs/spec.md#L142"
+nesting = "docs/spec.md#L145"
 first_leaf = "dsl_diagram/_placement.py#L18"
-frame_restrictions = "dsl_diagram/_resolution.py#L281"
-row_order = "docs/spec.md#L135"
-width_cap = "docs/spec.md#L261"
-label_wrap = "docs/spec.md#L171"
-content_wrap = "docs/spec.md#L168"
+frame_restrictions = "dsl_diagram/_resolution.py#L335"
+row_order = "docs/spec.md#L150"
+width_cap = "docs/spec.md#L300"
+label_wrap = "docs/spec.md#L186"
+content_wrap = "docs/spec.md#L183"
 
 [features.routing]
-direct = "docs/spec.md#L187"
-reverse = "docs/spec.md#L111"
-bypass = "docs/spec.md#L192"
-transit = "docs/spec.md#L189"
-shared_transit = "docs/spec.md#L110"
-limits = "docs/spec.md#L213"
+direct = "docs/spec.md#L202"
+reverse = "docs/spec.md#L119"
+bypass = "docs/spec.md#L207"
+transit = "docs/spec.md#L204"
+shared_transit = "docs/spec.md#L118"
+limits = "docs/spec.md#L228"
 
 [features.providers]
-entry_points = "docs/spec.md#L374"
+entry_points = "docs/spec.md#L413"
 elbow = "dsl_diagram/elbow.py#L172"
-custom = "docs/spec.md#L383"
+custom = "docs/spec.md#L422"
 
 # Feature key (surface.name) -> canonical destination and its evidence, one or more of
 #   examples   example IDs above, observed and shown on some page
@@ -327,6 +337,8 @@ custom = "docs/spec.md#L383"
 [map]
 "grammar.statement" = { page = "language/syntax", anchor = "statements", examples = ["language/plain"] }
 "grammar.title" = { page = "language/titles", examples = ["language/title", "language/title-wrap"], tests = ["tests/test_title.py::OutputTest.test_title_leads_description"] }
+"grammar.key" = { page = "language/keys", examples = ["language/key"], tests = ["tests/test_key.py::OutputTest.test_description_ends_with_the_key"] }
+"grammar.key_entry" = { page = "language/keys", anchor = "matching-items", examples = ["language/key", "language/key-unmatched"], tests = ["tests/test_key.py::LookTest.test_frame_defaults_that_change_the_sample_are_an_error"] }
 "grammar.identifier" = { page = "language/syntax", anchor = "identifiers", examples = ["language/escape"] }
 "grammar.escape" = { page = "language/syntax", anchor = "quoting-and-escaping", examples = ["language/escape"] }
 "grammar.element" = { page = "language/nodes", examples = ["language/node"] }

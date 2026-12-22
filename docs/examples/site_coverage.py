@@ -24,7 +24,7 @@ from dsl_diagram.sphinx import setup as sphinx_setup
 INVENTORY = Path("docs/examples/site_inventory.toml")
 SITE = Path("docs/site")
 PROVIDERS = ["elbow"]  # docs/site/conf.py diagram_providers
-EXPECTATIONS = {"same_x", "same_y", "between_x", "left_of", "above", "text", "title_lines", "look", "error"}
+EXPECTATIONS = {"same_x", "same_y", "between_x", "left_of", "above", "text", "title_lines", "key_rows", "look", "error"}
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LABEL = re.compile(r"^\(([^()\s]+)\)=\s*$")
 DIAGNOSTIC = re.compile(r"^([A-Z]+) (\S+\.diagram):(\d+):(\d+): ")
@@ -250,6 +250,18 @@ def observe(key, expect):
         assert root.findtext("{*}title") == "Example", f"{where}: diagram title replaced the alt text"
         desc = root.findtext("{*}desc") or ""
         assert desc.startswith(scene.title.text), f"{where}: description omits the diagram title"
+    if "key_rows" in expect:
+        assert scene.key is not None, f"{where}: missing diagram key"
+        rows = {}
+        for entry in scene.key.entries:
+            rows.setdefault(entry.label[0].y, []).append(entry.text)
+        assert list(rows.values()) == expect["key_rows"], f"{where}: unexpected key rows {rows}"
+        root = ET.fromstring(result.svg)
+        samples = [node for node in root if "sample" in node.get("class", "").split()]
+        assert len(samples) == len(scene.key.entries), f"{where}: expected one sample per entry"
+        assert all("data-edge" not in node.attrib for node in samples), f"{where}: sample marked as a message"
+        labels = [node.text for node in root.findall("{*}text") if "diagram-key" in node.get("class", "").split()]
+        assert labels == [line.text for entry in scene.key.entries for line in entry.label], f"{where}: key labels"
     for target, attrs in expect.get("look", {}).items():
         for path, wanted in attrs.items():
             actual = _look(scene, target, path)

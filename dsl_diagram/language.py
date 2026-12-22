@@ -20,6 +20,8 @@ from ._parser import (
     Document,
     _Block,  # noqa: F401
     _Decl,  # noqa: F401
+    _KeyBlock,  # noqa: F401
+    _KeyEntry,  # noqa: F401
     _MessageStmt,  # noqa: F401
     _PlacementStmt,  # noqa: F401
     _Token,  # noqa: F401

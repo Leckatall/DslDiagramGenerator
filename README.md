@@ -65,6 +65,10 @@ To draw a dashed request, change the line to `client --> server "Sends request"`
 The [dashed arrow](docs/site/language/messages.md#dashed-arrow) keeps the
 default `call` kind and the same route.
 
+Add a [diagram key](docs/site/language/keys.md) to explain the arrows
+and boxes. For the starter reply, use `-> notification "Reply"` inside
+the key. Copy the arrow as written, even when the line draws dashed.
+
 Omit `-o` for stdout or use `-` as the source to read stdin. A failed render
 reports a diagnostic on stderr and leaves an existing output file intact.
 

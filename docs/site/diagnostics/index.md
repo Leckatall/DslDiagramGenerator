@@ -9,6 +9,8 @@ The source edits below each start with a fresh copy of the [starter project](../
 :linenos:
 ```
 
+For a [diagram key](../language/keys.md), check [which items each entry matches](../language/keys.md#matching-items) and [why samples can differ](../language/keys.md#different-samples).
+
 ## Syntax and names
 
 ### SYNTAX

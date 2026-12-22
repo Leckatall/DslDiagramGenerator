@@ -190,13 +190,15 @@ class CanvasStyle:
 class ResolvedStyles:
     """Every item's resolved look, for one render: non-root frames by key,
     elements by ID and messages by ordinal. ``title`` is the diagram title's
-    look, a shape with nothing but one TITLE text; None without a title."""
+    look, a shape with nothing but one TITLE text, and ``key`` the look of the
+    key's own text and rule, with one LABEL text; None without them."""
 
     canvas: CanvasStyle
     frames: Mapping[FrameKey, ShapeStyle]
     elements: Mapping[str, ShapeStyle]
     messages: Mapping[EdgeKey, EdgeStyle]
     title: ShapeStyle | None = None
+    key: ShapeStyle | None = None
 
     def __post_init__(self) -> None:
         freeze_mapping_fields(self, "frames", "elements", "messages")

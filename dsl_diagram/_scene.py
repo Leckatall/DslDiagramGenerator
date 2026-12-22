@@ -232,6 +232,47 @@ class SceneTitle:
 
 
 @dataclass(frozen=True)
+class SceneKeyLine:
+    """A key's sample of a message: a straight shaft and its head, with the
+    fields of ``SceneEdge``."""
+
+    shaft: tuple[Point, Point]
+    head: tuple[Point, Point, Point]
+    width: int
+    dash: tuple[int, ...] = ()
+    head_inner: tuple[tuple[float, float], ...] | None = None
+
+
+@dataclass(frozen=True)
+class SceneKeyEntry:
+    """One entry of the key. ``sample`` is painted with ``look``, the look of
+    the items it stands for; ``label`` has one DrawText per wrapped line and
+    is painted with the key's own look. ``rect`` holds both, ink included.
+    ``words`` and ``text`` are the sample and the whole label, for the
+    accessible description."""
+
+    rect: Rect
+    sample: DrawRect | SceneKeyLine
+    look: int  # index into Scene.looks
+    label: tuple[DrawText, ...]
+    words: str
+    text: str
+    span: Span | None = None
+
+
+@dataclass(frozen=True)
+class SceneKey:
+    """The key below the drawing: a thin ``rule``, then the entries. It is
+    not part of the diagram's edges or nodes."""
+
+    rect: Rect
+    rule: DrawRect
+    entries: tuple[SceneKeyEntry, ...]
+    span: Span | None = None
+    look: int = 0  # index into Scene.looks
+
+
+@dataclass(frozen=True)
 class Scene:
     """Final geometry by model key. Paint order: frames (preorder), nodes
     (declaration order), then edges (ordinal order) over the fills.
@@ -239,7 +280,8 @@ class Scene:
     ``looks`` holds the resolved ShapeStyle/EdgeStyle records, deduplicated by
     value in first-use paint order, and ``canvas`` the CanvasStyle. Empty and
     None fall back to the project palette. ``title`` is painted before the
-    frames; its look is last. Equality compares everything; ``geometry_key``
+    frames and ``key`` after the edges; their looks are last, in that order.
+    Equality compares everything; ``geometry_key``
     compares geometry only."""
 
     width: int
@@ -250,11 +292,13 @@ class Scene:
     looks: tuple[ShapeStyle | EdgeStyle, ...] = ()
     canvas: CanvasStyle | None = None
     title: SceneTitle | None = None
+    key: SceneKey | None = None
 
     def geometry_key(self) -> tuple:
         """The geometric fields only. Two renders that differ only in paint
         (colours, hollow heads, backing colour, dash) have equal keys. A
-        title adds an entry, so scenes without one keep their former key."""
+        title or a key adds an entry, so scenes without one keep their former
+        key."""
         title = () if self.title is None else (
             (self.title.rect, tuple(map(command_key, self.title.lines))),)
         return (
@@ -266,6 +310,7 @@ class Scene:
                    tuple(map(command_key, e.label)), e.label_rect, e.width, e.radii)
                   for e in self.edges),
             *title,
+            *(() if self.key is None else (_band_key(self.key),)),
         )
 
     def frame(self, key: FrameKey) -> SceneFrame:
@@ -276,6 +321,17 @@ class Scene:
 
     def edge(self, key: EdgeKey) -> SceneEdge:
         return next(e for e in self.edges if e.key == key)
+
+
+def _band_key(key: SceneKey) -> tuple:
+    """A key's geometric fields, marked so that they never equal a title's.
+    A shape sample counts as its rectangle only: colours decide which of an
+    item's outlines and corners it copies."""
+    def sample(s: DrawRect | SceneKeyLine) -> tuple:
+        return (s.rect,) if isinstance(s, DrawRect) else (s.shaft, s.head, s.width)
+
+    return ("key", key.rect, command_key(key.rule),
+            tuple((e.rect, sample(e.sample), tuple(map(command_key, e.label))) for e in key.entries))
 
 
 @dataclass(frozen=True)

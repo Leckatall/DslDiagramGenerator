@@ -9,6 +9,8 @@ Each property resolves separately for each colour scheme. Later layers override 
 
 At each layer, `.light` and `.dark` override shared colours. Geometry, typography and spacing remain common to both schemes. A message inherits from a frame only if it contains both endpoints and any transit together.
 
+If frame defaults make two items look different in a [diagram key](../language/keys.md#different-samples), give one a named style and its own entry.
+
 ## Role and kind
 
 Use the {download}`styling project <portable.toml>` beside the [starter fonts](../quickstart.md) as `diagram.toml` to reproduce these examples. Both `worker` and `service` map to `box`.

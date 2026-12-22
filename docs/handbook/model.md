@@ -21,8 +21,8 @@ group "Lookup" across {
 ```
 
 The first line is legal even though neither name has been declared yet.
-[`parse`](../../dsl_diagram/_parser.py#L450) can record the two
-names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L53).
+[`parse`](../../dsl_diagram/_parser.py#L590) can record the two
+names now and leave their meaning to [`resolve`](../../dsl_diagram/_resolution.py#L54).
 Inside the braces, `a` comes before `b`, so it goes on the left.
 Move the message below the closing brace and it still has key 1. Swap
 the declarations and the arrow now points left.
@@ -55,12 +55,16 @@ dotted message links represent lookups by ID.*
 ## What survives parsing
 
 The [statement grammar](../spec.md#a-statements) is line-based.
-Each line holds one statement, including a closing brace. Only declarations
-and frames nest. Messages, placements and the optional diagram title
-belong at the root. `Document.title` holds the statement and
-`ResolvedDiagram.title` keeps its text. A frame
-defaults to `down`. Indentation helps the reader, while braces determine
-the tree. There is no comment syntax.
+Messages, placements, the diagram title and the key belong at the root.
+`Document.title` holds the title statement and `ResolvedDiagram.title`
+keeps its text. A frame defaults to `down`. Braces determine the tree.
+There is no comment syntax.
+
+The parser collects a whole `key {` block in `Document.key`, one entry per
+line. Resolution checks kinds, roles and named styles, then rejects
+duplicates and entries that match nothing. [`matches`](../../dsl_diagram/_key.py)
+compares the kind, style name and, for messages, `Message.dashed`.
+The entry label is independent of the message text.
 
 The parser first collects line errors. Only after those clear does it check
 brace balance, empty frames and statements inside the wrong block. A second

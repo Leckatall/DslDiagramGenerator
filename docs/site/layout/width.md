@@ -1,6 +1,6 @@
 # Width limits (`width`)
 
-`width` is a positive integer cap in CSS pixels for the entire SVG, including the diagram title, frames, labels and routes. A smaller drawing keeps its measured size. The renderer preserves font size and tries to fit the geometry inside the cap.
+`width` is a positive integer cap in CSS pixels for the entire SVG, including the diagram title, frames, labels, routes and [key](../language/keys.md#wrapping-and-width). A smaller drawing keeps its measured size. The renderer preserves font size and tries to fit the geometry inside the cap.
 
 ## A drawing below the limit
 

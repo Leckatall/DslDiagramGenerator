@@ -1,4 +1,4 @@
-"""Bands around a finished drawing: the title above it.
+"""Bands around a finished drawing: the title above it and the key below.
 
 ``check_bands`` runs before the layout search and raises what no layout can
 cure. ``add_bands`` runs on the scene a search returned: each band is measured
@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 
 from . import metrics
 from ._geometry import move
+from ._key import check_entries, flow_key, move_key
 from ._scene import Anchor, DrawText, Point, Rect, Scene, SceneEdge, SceneTitle
 from ._style import ResolvedStyles, ShapeStyle, TextRole
 from .model import (
@@ -34,28 +35,51 @@ from .model import (
 TITLE_GAP = 16
 """Between the title's last line box and the drawing."""
 
+KEY_GAP = 16
+"""Between the drawing and the key's rule."""
+
 
 def check_bands(diagram: ResolvedDiagram, config: ProjectConfig, fonts: Fonts,
                 styles: ResolvedStyles) -> None:
     """Raise what no layout can cure, before any layout runs: GLYPH, and
-    WIDTH when a word of the title is wider than the project allows. A
-    drawing within the width cap then always has room for its bands, so
+    WIDTH when a word of the title or an entry of the key is wider than the
+    project allows, and KIND when lines that share a key entry look different.
+    A drawing within the width cap then always has room for its bands, so
     width advice about the drawing holds for the finished page."""
     if diagram.title is not None:
         _check_title(diagram.title, styles.title, config, fonts)
+    if diagram.key is not None:
+        size = config.value_spans.get("label_px")
+        for entry, word, width in check_entries(diagram.key, diagram, styles, fonts):
+            check_page(width, config, entry.span, f"the key entry with the word '{word}'",
+                       f"shorten the word, or set a smaller label_px in {config.path.name}.",
+                       (Related(size, "label size set here"),) if size is not None else ())
 
 
 def add_bands(scene: Scene, diagram: ResolvedDiagram, fonts: Fonts,
               styles: ResolvedStyles) -> Scene:
-    """``scene`` with the diagram's title above it, or ``scene`` itself when
-    there is none. The page grows past the drawing only for a single word
-    wider than it, which ``check_bands`` has compared with the width cap."""
-    if diagram.title is None:
-        return scene
-    title = measure_title(diagram.title, styles.title, fonts, scene.width)
-    page = max(scene.width, title.width)
-    scene = make_room(scene, page, above=title.block.height + TITLE_GAP)
-    return _place_title(scene, diagram.title, title, styles.title)
+    """``scene`` with the diagram's title above it and its key below, or
+    ``scene`` itself when it has neither. Both are measured against the
+    drawing's own width, so neither changes the other. The page grows past the
+    drawing only for a single word that does not fit it, which ``check_bands``
+    has compared with the width cap. Raises KIND when shapes that share a key
+    entry look different."""
+    title = key = None
+    page, above, below = scene.width, 0, 0
+    if diagram.title is not None:
+        title = measure_title(diagram.title, styles.title, fonts, scene.width)
+        page, above = max(page, title.width), title.block.height + TITLE_GAP
+    if diagram.key is not None:
+        key = flow_key(scene, diagram, styles, fonts, scene.width)
+        page, below = max(page, key.rect.width), KEY_GAP + key.rect.height
+    scene = make_room(scene, page, above, below)
+    if title is not None:
+        scene = _place_title(scene, diagram.title, title, styles.title)
+    if key is not None:
+        key = move_key(key, (page - key.rect.width) // 2, scene.height - key.rect.height)
+        scene = replace(scene, looks=(*scene.looks, styles.key),
+                        key=replace(key, look=len(scene.looks)))
+    return scene
 
 
 # ---------------------------------------------------------------------------
@@ -90,6 +114,7 @@ def shift(scene: Scene, dx: int, dy: int) -> Scene:
                     for n in scene.nodes),
         edges=tuple(map(edge, scene.edges)),
         title=title,
+        key=move_key(scene.key, dx, dy) if scene.key is not None else None,
     )
 
 
@@ -146,7 +171,7 @@ def measure_title(text: Text, look: ShapeStyle, fonts: Fonts, width: int) -> Tit
     wider than that stands alone on its line. Raises GLYPH."""
     style = look.text(TextRole.TITLE)
     block = metrics.measure_text(text, style, fonts, role=TextRole.TITLE, wrap=width,
-                                 chosen=look.sources.get("title_font"), centred=True)
+                                 chosen=look.sources.get("title_font"), sides=metrics.centred_sides)
     face = fonts.face(style.font, style.weight)
     return TitleBlock(block, tuple(metrics.centred_sides(face, line, style.size_px)
                                    for line in block.lines))
@@ -164,7 +189,7 @@ def _check_title(text: Text, look: ShapeStyle, config: ProjectConfig, fonts: Fon
 
 def _place_title(scene: Scene, text: Text, title: TitleBlock, look: ShapeStyle) -> Scene:
     """Centre the measured title at the top of the page and add its look
-    last, so no other slot is renumbered. A line whose ink would leave the
+    after the drawing's, so none of its slots is renumbered. A line whose ink would leave the
     page moves in by as much."""
     block, centre = title.block, scene.width // 2
     anchors = [min(max(centre, left), scene.width - right) for left, right in title.sides]
